@@ -1805,6 +1805,21 @@ public:
     // A on the "Sign In" card, if it reaches here.
     HRESULT OnKeyDown(XUIMessageInput* in, BOOL& bHandled)
     {
+        // System is the last blade: the tab after it is 1888's first-run setup
+        // (scOOBE), which the tab scene would move to on RB or right, focus
+        // going into it unseen (System still showing).
+        if (!HudOpen() && (in->dwKeyCode == VK_PAD_RSHOULDER || in->dwKeyCode == VK_PAD_DPAD_RIGHT ||
+                           in->dwKeyCode == VK_PAD_LTHUMB_RIGHT))
+        {
+            wchar_t next[16];
+            _snwprintf_s(next, 16, _TRUNCATE, L"Tab%d", CurrentBlade() + 1);
+            HXUIOBJ tab = Child(m_hObj, next);
+            if (tab && Find(tab, L"scOOBE"))
+            {
+                bHandled = TRUE;
+                return S_OK;
+            }
+        }
         if (HudOpen() || in->dwKeyCode != VK_PAD_A)
             return S_OK;
         if (ElementId(XuiElementGetFocus()) == L"fakeGamerCard")
