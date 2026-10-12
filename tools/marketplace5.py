@@ -8,7 +8,7 @@ under it (Add Repo, Active Downloads, File Manager).
 
 Real parts only: 6717's own tile button (its skin's btn_BannerBtnToplevel:
 a picture with its label along the bottom) and link button (btn_oneline_icon),
-reached under the prefix RetroDash loads 6717's skin with (M6); the links'
+reached under the prefix SlopDash loads 6717's skin with (M6); the links'
 icons are 1888's own for those actions (dashmark: ico_64x_PrepaidCard,
 ico_64x_DownloadHistory, ico_64x_Memberships). The tile pictures and the
 banner were Xbox Live's and aren't in any file: left empty (the user's choice).
