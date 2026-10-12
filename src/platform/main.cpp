@@ -208,6 +208,7 @@ static const float kDesignWidth = 1120.0f, kDesignHeight = 770.0f;
 static const bool kOwnDevice = false;       // our own D3D device, XUI in "shared" mode
 static const bool kScaleToScreen = false;   // XuiRenderSetViewTransform to fill the TV
 static const bool kPlayBoot = false;        // play the BootGames animation at start
+static IXAudio2* g_audio = NULL;            // the title's XAudio2 (XUI's sounds play through it)
 static const bool kSilentSounds = false;    // XuiSoundXAudio replaced by a silent stand-in
 // 0.0.12: scale the loaded scene element itself (not the view) to fill the screen.
 static const bool kScaleScene = true;
@@ -800,14 +801,6 @@ public:
         // B in an opened screen whose B handling was the dashboard's code (e.g.
         // Network Settings): if focus is still in that screen two frames
         // later, nothing went back, so navigate back to its back scene here.
-        // Blades (launch) has no Themes screen of its own (1888 had none): LB + RB +
-        // Back runs the 6717 Blades theme instead, for one run.
-        if (g_launch && (pressed & XINPUT_GAMEPAD_BACK) && (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER) &&
-            (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER))
-        {
-            Log("LB + RB + Back: switching to the 6717 Blades theme");
-            SwitchTheme("blades");
-        }
         if ((pressed & XINPUT_GAMEPAD_A) && !g_launch)
             PressSignInCard(XuiElementGetFocus());
         if ((pressed & XINPUT_GAMEPAD_B) && m_currentFull && !g_launch)
@@ -909,6 +902,21 @@ public:
         if (detail || now - m_lastBeat >= 1000)
         {
             Log("frame %u: alive, %u s", m_frame, (unsigned)((now - m_started) / 1000));
+            // Sounds: are XUI's voices made and playing? (changes only)
+            if (g_audio)
+            {
+                XAUDIO2_PERFORMANCE_DATA perf;
+                ZeroMemory(&perf, sizeof(perf));
+                g_audio->GetPerformanceData(&perf);
+                static UINT32 lastTotal = (UINT32)-1, lastGlitch = (UINT32)-1;
+                if (perf.TotalSourceVoiceCount != lastTotal || perf.GlitchesSinceEngineStarted != lastGlitch ||
+                    perf.ActiveSourceVoiceCount)
+                    Log("audio: %u voices (%u playing, %u XMA), %u glitches, latency %u", perf.TotalSourceVoiceCount,
+                        perf.ActiveSourceVoiceCount, perf.ActiveXmaSourceVoices, perf.GlitchesSinceEngineStarted,
+                        perf.CurrentLatencyInSamples);
+                lastTotal = perf.TotalSourceVoiceCount;
+                lastGlitch = perf.GlitchesSinceEngineStarted;
+            }
             m_lastBeat = now;
         }
     }
@@ -1146,6 +1154,15 @@ int __cdecl main()
     if (SUCCEEDED(hr))
         hr = audio->CreateMasteringVoice(&master);
     Log("XAudio2: %08X", (unsigned)hr);
+    g_audio = audio;
+    if (master)
+    {
+        XAUDIO2_VOICE_DETAILS md;
+        master->GetVoiceDetails(&md);
+        float vol = 0;
+        master->GetVolume(&vol);
+        Log("XAudio2 master: %u channels, %u Hz, volume %.2f", md.InputChannels, md.InputSampleRate, vol);
+    }
 
     XUIInitParams params;
     XUI_INIT_PARAMS(params);

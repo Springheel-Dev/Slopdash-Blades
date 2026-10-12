@@ -15,17 +15,16 @@ const char* const kNextKey = "theme.next";      // a switch in progress (one run
 std::vector<ThemeInfo> MakeThemes()
 {
     std::vector<ThemeInfo> t;
-    ThemeInfo blades = { "blades", L"Blades",
-                         L"The Xbox 360's first dashboard (2005), with its five sliding blades.", true };
-    ThemeInfo launch = { "blades1888", L"Blades (launch)",
-                         L"The Xbox 360's dashboard as it shipped in November 2005 (2.0.1888), with its four blades.",
-                         true };
+    // One Blades theme (the user's choice): the launch dashboard's blades with
+    // the Marketplace's added. "blades" (the 6717 build) is no longer listed;
+    // a default still naming it falls back to this one.
+    ThemeInfo launch = { "blades1888", L"Blades Homebrew",
+                         L"The Xbox 360's Blades dashboard, with its Marketplace blade.", true };
     ThemeInfo xbox = { "xbox", L"Original Xbox",
                        L"The original Xbox dashboard (2001), with its green orb and memory pods. Not built yet.",
                        false };
     ThemeInfo nxe = { "nxe", L"New Xbox Experience",
                       L"The Xbox 360's 2008 dashboard, with avatars and its channel of tiles. Not built yet.", false };
-    t.push_back(blades);
     t.push_back(launch);
     t.push_back(xbox);
     t.push_back(nxe);
