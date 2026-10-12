@@ -789,7 +789,7 @@ public:
             k.Flags = XINPUT_KEYSTROKE_KEYUP;
             XuiProcessInput(&k);
             pressed |= AutoKeyButton(vk);       // RetroDash's own checks below see it too
-            Log("auto key %04X", (unsigned)vk);
+            Log("auto key %04X at %u", (unsigned)vk, (unsigned)GetTickCount());
             g_autoKey = 0;
         }
         // Exit: click both thumbsticks (Back + Start is the console's screenshot).
