@@ -7,6 +7,11 @@
 // Starts the network stack (once). False if it couldn't.
 bool NetStartup();
 
+// A TCP connection to host:port (DNS, the plain-internet socket option,
+// 15 s timeouts); the socket, or false (error says why).
+bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::string& error);
+void NetClose(unsigned socket);
+
 // The outcome of the most recent request: 0 none yet, 1 succeeded, -1 failed.
 int LastRequestResult();
 
