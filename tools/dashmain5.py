@@ -769,6 +769,15 @@ def main():
                         if isinstance(v, tuple):
                             k[3] = dict(k[3])
                             k[3][pnm] = ("V", v[1] + dx * w, v[2] + dy * w, v[3])
+            # Media <-> System has no 1888 switch for the Marketplace's tab to
+            # follow: pinned at both ends it crept the whole switch long, after
+            # the other tabs had stopped (the user's report: it slid down
+            # oddly). Over the switch's movement (frames 0 to 9), as they do.
+            if name in ("4To5", "5To4") and el in LEFTMOST:
+                n_from, n_to = (int(x) for x in name.split("To"))
+                keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
+                        [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
+                        [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
             # A blade switch's contents, as the System switch did (the user's
             # choice): the old blade's fades out across the switch, the new one
             # fades in over its last four frames (1888's own), the rest stay hidden.
