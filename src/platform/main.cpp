@@ -40,6 +40,10 @@ static bool g_launch = false;
 // XBDM (setmem; the address from build/RetroDash.map) is pressed and released
 // on the next frame, as if from controller 1, then cleared.
 volatile DWORD g_autoKey = 0;
+// Test automation: frame f + 1 written here holds the blades' scene (dashmain's
+// RootScene) on its frame f, still (tools/xbauto.py frame:F), to look at an
+// animation frame by frame; cleared once done.
+volatile DWORD g_showFrame = 0;
 
 // The same for the console's Guide (it's xam's, not ours): a key code is
 // pressed and released there with xam's own XuiProcessInput (export 841), run
@@ -711,6 +715,16 @@ public:
         WORD pressed = buttons & ~m_prevButtons;
         m_prevButtons = buttons;
         guideauto::Start();
+        if (DWORD f = g_showFrame)
+        {
+            if (m_root)
+            {
+                int at = (int)f - 1;
+                HRESULT hr = XuiElementPlayTimeline(m_root, at, at, at, FALSE, FALSE);
+                Log("auto: frame %d: %08X", at, (unsigned)hr);
+            }
+            g_showFrame = 0;
+        }
         if (g_autoKey == 0xF004)
         {
             // Test automation: the Xbox (Guide) button itself, as xam's input
@@ -1139,6 +1153,17 @@ int __cdecl main()
     Log("XUI init: %08X", (unsigned)hr);
     if (FAILED(hr))
         return 1;
+    // XUI's own device presents at once (about 113 frames a second, unsynced):
+    // the GPU drew twice what the TV shows and the blades tore mid-move. One
+    // frame per refresh, as the dashboard draws.
+    IDirect3DDevice9* xuiDevice = NULL;
+    if (SUCCEEDED(XuiRenderGetDevice(g_app.GetDC(), &xuiDevice)) && xuiDevice)
+    {
+        DWORD was = 0;
+        xuiDevice->GetRenderState(D3DRS_PRESENTINTERVAL, &was);
+        xuiDevice->SetRenderState(D3DRS_PRESENTINTERVAL, D3DPRESENT_INTERVAL_ONE);
+        Log("present interval %08X -> one", (unsigned)was);
+    }       // (no reference added: the XDK's samples don't release it)
 
     // Fonts: the dashboard's text uses "ConvectionUI", which is XenonCLatin.xtt
     // on the console's flash; any other font found is only a fallback.
