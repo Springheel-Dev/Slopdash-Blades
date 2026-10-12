@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xbox Dash Preview</title>
+<style>
+  :root { --bg: #000; --fg: #9f6; --muted: #4a7; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; left: 12px; top: 10px; color: var(--muted); pointer-events: none; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .label { position: absolute; transform: translate(-0%, -50%); font: 600 22px "Arial Black", sans-serif; letter-spacing: 1px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="hud">Drag: orbit &middot; wheel: zoom &middot; R: dashboard camera &middot; W: wireframe &middot; L: labels</div>
+<script>
+const SCENE = /*SCENE*/null;
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: true });
+gl.getExtension('OES_element_index_uint');
+
+function b64(s, Type) {
+  const bin = atob(s); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Type(u8.buffer);
+}
+
+// --- shaders -----------------------------------------------------------------------
+const vs = `
+attribute vec3 p; attribute vec3 n; attribute vec2 t;
+uniform mat4 M, V, P;
+varying vec3 vn; varying vec3 vp; varying vec2 vt;
+void main() {
+  vt = t;
+  vec4 w = M * vec4(p, 1.0);
+  vp = (V * w).xyz;
+  vn = normalize((V * vec4(mat3(M) * n, 0.0)).xyz);
+  gl_Position = P * V * w;
+}`;
+const fs = `
+precision mediump float;
+uniform vec3 col; uniform float rim; uniform float alpha; uniform float useTex; uniform sampler2D tex;
+uniform float mode; uniform vec4 c1; uniform vec4 c2;
+varying vec3 vn; varying vec3 vp; varying vec2 vt;
+void main() {
+  vec3 e = normalize(-vp);
+  float d = abs(dot(normalize(vn), e));
+  // The dashboard's vertex shader 1 (xboxdash.xbe 001754F0): oD0 = c15 + c16 * |N.V|,
+  // with c15 = colour 1 and c16 = colour 2 - colour 1: colour 1 at the silhouette,
+  // colour 2 where the surface faces the camera. Linear.
+  vec4 diffuse = mix(c1, c2, d);
+  if (mode > 0.5 && mode < 1.5) { gl_FragColor = diffuse; return; }
+  if (mode > 1.5 && mode < 2.5) { gl_FragColor = c1; return; }      // solid
+  if (mode > 2.5 && mode < 3.5) {          // textured, unlit
+    gl_FragColor = texture2D(tex, vt) * c1; return;
+  }
+  if (mode > 3.5) {                         // the cell wall: texture modulated by the same falloff colour
+    gl_FragColor = texture2D(tex, vt) * diffuse; return;
+  }
+  vec3 c = col * (0.35 + 0.65 * d) + col * rim * pow(1.0 - d, 2.0);
+  float a = alpha;
+  if (useTex > 0.5) { vec4 tx = texture2D(tex, vt); c = tx.rgb * col * 1.6; a *= tx.a; }
+  gl_FragColor = vec4(c, a);
+}`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = { p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), t: gl.getAttribLocation(prog, 't') };
+const U = n => gl.getUniformLocation(prog, n);
+const u = { M: U('M'), V: U('V'), P: U('P'), col: U('col'), rim: U('rim'), alpha: U('alpha'), useTex: U('useTex'), tex: U('tex'),
+            mode: U('mode'), c1: U('c1'), c2: U('c2') };
+// How each material draws, from the dashboard's own table: [mode, c1, c2, translucent].
+function look(name, hasTex) {
+  const m = (SCENE.materials || {})[name];
+  if (!m) return [0, [1,1,1,1], [0,0,0,0], false];
+  const k = m.class;
+  // EggGlow (28B60, render 00057000): edge clear, centre FEFFBC; its alpha flashes from 1 to 0
+  // over 1.25 s when its item is chosen, so at rest it's invisible.
+  if (k === '00028B60') return [1, [0, 0, 0, 0], [254/255, 1, 188/255, 0], true];
+  // EggGlowPulse (28B68, render 00056F80): edge B2D000 clear, centre FFFF80 with alpha
+  // (1 - |sin(t * 0.5 * pi)|) * 128 + 64, out of 255.
+  if (k === '00028B68') {
+    const a = ((1 - Math.abs(Math.sin(performance.now() / 1000 * 0.5 * Math.PI))) * 128 + 64) / 255;
+    return [1, [178/255, 208/255, 0, 0], [1, 1, 128/255, a], true];
+  }
+  if (k === '00028BF0' && m.c1 && m.c2) return [1, m.c1, m.c2, true];
+  if (k === '00028BF4' || k === '00028BF8') return [2, m.rgba || [1,1,1,1], [0,0,0,0], (m.rgba || [1,1,1,1])[3] < 1];
+  if (k === '00028B6C' && hasTex) return [4, m.c1, m.c2, true];
+  if (hasTex) return [3, m.rgba || [1,1,1,1], [0,0,0,0], true];
+  return [0, [1,1,1,1], [0,0,0,0], false];
+}
+const textures = {};
+for (const [url, src] of Object.entries(SCENE.textures || {})) {
+  const t = gl.createTexture(); textures[url] = t;
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  const img = new Image();
+  img.onload = () => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); draw(); };
+  img.src = src;
+}
+
+// --- buffers ---------------------------------------------------------------------------
+const bufs = {};
+for (const [k, b] of Object.entries(SCENE.buffers)) {
+  const mk = (data, target) => { const g = gl.createBuffer(); gl.bindBuffer(target, g); gl.bufferData(target, data, gl.STATIC_DRAW); return g; };
+  const idx = b64(b.idx, Uint16Array);
+  bufs[k] = { pos: mk(b64(b.pos, Float32Array), gl.ARRAY_BUFFER), nrm: mk(b64(b.nrm, Float32Array), gl.ARRAY_BUFFER),
+              uv: mk(b64(b.uv, Float32Array), gl.ARRAY_BUFFER),
+              idx: mk(idx, gl.ELEMENT_ARRAY_BUFFER), idxData: idx };
+}
+// A unit sphere.
+const sphere = (() => {
+  const P = [], I = [], S = 24, R = 16;
+  for (let r = 0; r <= R; r++) for (let s = 0; s <= S; s++) {
+    const th = r / R * Math.PI, ph = s / S * 2 * Math.PI;
+    P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+  }
+  for (let r = 0; r < R; r++) for (let s = 0; s < S; s++) {
+    const a = r * (S + 1) + s, b = a + S + 1; I.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const mk = (d, t) => { const g = gl.createBuffer(); gl.bindBuffer(t, g); gl.bufferData(t, d, gl.STATIC_DRAW); return g; };
+  const p = new Float32Array(P);
+  return { pos: mk(p, gl.ARRAY_BUFFER), nrm: mk(p, gl.ARRAY_BUFFER), uv: mk(new Float32Array(p.length / 3 * 2), gl.ARRAY_BUFFER), idx: mk(new Uint16Array(I), gl.ELEMENT_ARRAY_BUFFER), count: I.length };
+})();
+
+// --- maths -------------------------------------------------------------------------------
+function mat4mul(a, b) { const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function axisAngle(x, y, z, a) { const n = Math.hypot(x, y, z) || 1; x /= n; y /= n; z /= n;
+  const c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+  return new Float32Array([t*x*x+c, t*x*y+s*z, t*x*z-s*y, 0, t*x*y-s*z, t*y*y+c, t*y*z+s*x, 0, t*x*z+s*y, t*y*z-s*x, t*z*z+c, 0, 0,0,0,1]); }
+function translate(x, y, z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); }
+function scaleM(s) { return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]); }
+function perspective(fovy, aspect, near, far) { const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return new Float32Array([f / aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]); }
+function invertRigid(m) { // rotation + translation only
+  const r = new Float32Array([m[0],m[4],m[8],0, m[1],m[5],m[9],0, m[2],m[6],m[10],0, 0,0,0,1]);
+  const t = [m[12], m[13], m[14]];
+  r[12] = -(r[0]*t[0] + r[4]*t[1] + r[8]*t[2]); r[13] = -(r[1]*t[0] + r[5]*t[1] + r[9]*t[2]); r[14] = -(r[2]*t[0] + r[6]*t[1] + r[10]*t[2]);
+  return r; }
+
+// --- camera ----------------------------------------------------------------------------------
+const cam = SCENE.camera;
+let orbit = { yaw: 0, pitch: 0, dist: 0 };
+function viewMatrix() {
+  let world = mat4mul(translate(...cam.position), axisAngle(...cam.orientation));
+  // Orbit about a point 200 units in front of the dashboard camera.
+  const pivot = mat4mul(world, translate(0, 0, -200));
+  const o = mat4mul(mat4mul(axisAngle(0, 1, 0, orbit.yaw), axisAngle(1, 0, 0, orbit.pitch)), translate(0, 0, 200 + orbit.dist));
+  const pv = new Float32Array(pivot); const rotOnly = new Float32Array(pv); rotOnly[12] = rotOnly[13] = rotOnly[14] = 0;
+  world = mat4mul(translate(pv[12], pv[13], pv[14]), mat4mul(rotOnly, o));
+  return invertRigid(world);
+}
+
+let wire = false, showLabels = true;
+let drag = null;
+canvas.addEventListener('mousedown', e => drag = [e.clientX, e.clientY]);
+addEventListener('mouseup', () => drag = null);
+addEventListener('mousemove', e => { if (!drag) return; orbit.yaw -= (e.clientX - drag[0]) * 0.005; orbit.pitch -= (e.clientY - drag[1]) * 0.005; drag = [e.clientX, e.clientY]; draw(); });
+canvas.addEventListener('wheel', e => { orbit.dist += e.deltaY * 0.3; draw(); e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => { const k = e.key.toLowerCase();
+  if (k === 'r') orbit = { yaw: 0, pitch: 0, dist: 0 }; if (k === 'w') wire = !wire; if (k === 'l') showLabels = !showLabels; draw(); });
+addEventListener('resize', draw);
+
+// The VRML Sphere is built here, so its winding is ours: cull its near half as the dashboard's does.
+let SPHERE_CULL = gl.BACK;
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 's') SPHERE_CULL = SPHERE_CULL === gl.BACK ? gl.FRONT : gl.BACK; });
+function colourOf(name) { return SCENE.colours[name] || [0.3, 0.6, 0.2]; }
+const GLOW = new Set(['EggGlow', 'EggGlowPulse', 'MainMenuOrb', 'GameHilite', 'XBoxGreen']);
+
+function bind(b) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.pos); gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.nrm); gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.uv); gl.enableVertexAttribArray(loc.t); gl.vertexAttribPointer(loc.t, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.idx);
+}
+
+function draw() {
+  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio;
+  canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+  // VRML fieldOfView is the smaller dimension's angle.
+  const aspect = w / h, fovy = aspect >= 1 ? cam.fov : 2 * Math.atan(Math.tan(cam.fov / 2) / aspect);
+  const P = perspective(fovy, aspect, 1, 5000), V = viewMatrix();
+  gl.uniformMatrix4fv(u.P, false, P); gl.uniformMatrix4fv(u.V, false, V);
+  gl.uniform1f(u.alpha, 1);
+  // Opaque first, then translucent without depth writes (the dashboard's falloff surfaces are see-through).
+  const items = [];
+  for (const s of SCENE.spheres) {
+    items.push({ buf: sphere, count: sphere.count, start: 0, m: mat4mul(new Float32Array(s.m), scaleM(s.r)), material: s.material, tex: null });
+  }
+  for (const d of SCENE.draws)
+    items.push({ buf: bufs[d.buffer], count: d.count, start: d.start, m: new Float32Array(d.m), material: d.material, tex: d.texture && textures[d.texture] });
+  // The dashboard's order: the level's contents first, then its shell (the backdrop sphere,
+  // then the wall). Depth writes stay on for every material (the device default; no falloff
+  // material turns them off), so wherever a menu part is - even its faint, almost clear parts -
+  // the shell behind it fails the depth test: the dark mask behind the orb and the menu.
+  // Within the level, back to front by each shape's centre (so the orb's X, behind its
+  // clear sphere, is drawn first); the shell after everything.
+  const rank = it => it.material === 'InnerWall_02' ? 1 : it.material === 'InnerWall_01' ? 2 : 0;
+  const depth = it => { const m = it.m; return V[2]*m[12] + V[6]*m[13] + V[10]*m[14] + V[14]; };   // view-space z (more negative = further)
+  items.sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true);
+  for (const it of items) {
+    const [mode, c1, c2] = look(it.material, !!it.tex);
+    gl.uniformMatrix4fv(u.M, false, it.m);
+    const mm = (SCENE.materials || {})[it.material];
+    if (mm && !((mm.flags || 0) & 2) && mm.class !== '00028B6C') { gl.enable(gl.CULL_FACE); gl.cullFace(it.buf === sphere ? SPHERE_CULL : gl.FRONT); }  // D3DCULL_CCW (901h), mirrored conventions; the wall's render code turns culling off
+    else gl.disable(gl.CULL_FACE);
+    gl.uniform1f(u.mode, mode); gl.uniform4fv(u.c1, c1); gl.uniform4fv(u.c2, c2);
+    gl.uniform3fv(u.col, colourOf(it.material)); gl.uniform1f(u.rim, GLOW.has(it.material) ? 1.5 : 0.3);
+    gl.uniform1f(u.useTex, it.tex ? 1 : 0);
+    if (it.tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, it.tex); gl.uniform1i(u.tex, 0); }
+    bind(it.buf);
+    gl.drawElements(wire ? gl.LINES : gl.TRIANGLES, it.count, gl.UNSIGNED_SHORT, it.start * 2);
+  }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  // Labels: projected anchor points.
+  const box = document.getElementById('labels'); box.innerHTML = '';
+  if (!showLabels) return;
+  const PV = mat4mul(P, V);
+  for (const l of SCENE.labels) {
+    const m = l.m, x = m[12], y = m[13], z = m[14];
+    const cx = PV[0]*x + PV[4]*y + PV[8]*z + PV[12], cy = PV[1]*x + PV[5]*y + PV[9]*z + PV[13], cw = PV[3]*x + PV[7]*y + PV[11]*z + PV[15];
+    if (cw <= 0) continue;
+    const el = document.createElement('div'); el.className = 'label'; el.textContent = l.text;
+    el.style.left = ((cx / cw) * 0.5 + 0.5) * canvas.clientWidth + 'px';
+    el.style.top = (1 - ((cy / cw) * 0.5 + 0.5)) * canvas.clientHeight + 'px';
+    const lm = (SCENE.materials || {})[l.material];
+    const rgb = lm && lm.rgba ? lm.rgba : [0.6, 1, 0.4, 1];
+    el.style.color = `rgba(${rgb[0]*255|0},${rgb[1]*255|0},${rgb[2]*255|0},${rgb[3]})`;
+    box.appendChild(el);
+  }
+}
+function loop() { draw(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body>
+</html>

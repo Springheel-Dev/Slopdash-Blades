@@ -1,0 +1,46 @@
+// RetroDash's own implementations of Blades classes (the rest are stand-ins).
+#pragma once
+
+#include <xtl.h>
+#include <xui.h>
+
+// Registers the implemented classes. Call before RegisterStandIns, which then
+// skips them.
+HRESULT RegisterBladesClasses();
+void UnregisterBladesClasses();
+
+// The first signed-in user (0-3), or -1.
+int SignedInUser();
+
+// A storage device changed (XN_SYS_STORAGEDEVICESCHANGED): the disc tray looks
+// at the drive again for a few seconds.
+void RequestDiscCheck();
+
+// A pressed with the focus on a "Sign In" card: opens the profile list (true if it was one).
+bool PressSignInCard(HXUIOBJ focus);
+
+// Blades' own options (System > Themes > Y). The Homebrew blade: the
+// Marketplace blade, renamed (for now). Applied at start-up and on a change;
+// `any` is any element of the dashboard.
+bool BladesHomebrewOn();
+void ApplyBladesOptions(HXUIOBJ any);
+bool SetBladesHomebrew(bool on, HXUIOBJ any);
+
+// The image locator the gamer card uses for the signed-in user's gamer picture;
+// the texture loader answers it (XUserReadGamerPicture).
+static const wchar_t* const kGamerPictureLocator = L"retrodash://gamerpicture";
+
+// --- shared with the Blades (launch) theme (theme/blades1888.cpp) -------------------
+// The Games Library (arcade#2502_TitleSelectorScene: its list, views, game menu
+// and Library Settings) and RetroDash's list screens (Themes, on the Language
+// screen's layout) work the same on 2.0.1888's scenes, which have the same
+// classes. Registers those classes (and their bases' DashScene must be in place).
+void RegisterSharedBladesClasses();
+bool OpenRecentArcadeGame(HXUIOBJ from);      // Xbox Live Arcade > Last Played Game
+// System > Themes, opened from `from`.
+HRESULT OpenThemesScreen(HXUIOBJ from);
+// Where a screen opened from the blades goes is the theme's: the opener
+// navigates to `scene` and returns S_OK (or a failure), or E_NOTIMPL when
+// `from` isn't on its blades.
+typedef HRESULT (*ScreenOpener)(HXUIOBJ from, HXUIOBJ scene);
+void SetScreenOpener(ScreenOpener opener);

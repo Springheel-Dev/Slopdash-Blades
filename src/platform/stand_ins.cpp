@@ -1,0 +1,316 @@
+#include "platform/stand_ins.h"
+
+#include "platform/log.h"
+
+#include <stddef.h>
+#include <string.h>
+#include <map>
+#include <new>
+#include <vector>
+
+namespace {
+
+enum { kMaxClasses = 512 };
+
+const DWORD kMagic = 0x52445349;     // "RDSI": a live stand-in instance
+
+struct Instance
+{
+    // Each property's declared storage (its dwOffset). XUI may write a value
+    // straight into the object at that offset instead of calling the setter;
+    // with every offset 0 (before 0.0.20) that overwrote these fields.
+    BYTE raw[kStandInMaxProps][32];
+    HXUIOBJ obj;
+    StandInProc proc;
+    bool set[kStandInMaxProps];
+    XUIElementPropVal vals[kStandInMaxProps];
+    DWORD magic;                        // kMagic while alive; 0 once destroyed
+};
+
+// For some objects (those of 6717's dashmain: DashScene System, the gamer card,
+// ScriptScene...) XUI hands the setters, the getters, the object proc and
+// XuiDynamicCast the object's handle instead of the instance CreateInstance
+// gave it. Used as a pointer, the setters wrote into low memory (0.0.109:
+// Console Settings and the Games blade, signed in, crashed on what they
+// broke). Each handle's instances, in the order made (a stand-in's base
+// first), to find the instance from the handle.
+std::map<HXUIOBJ, std::vector<Instance*> > g_byHandle;
+
+bool IsHandle(const void* p)
+{
+    return (DWORD)(ULONG_PTR)p < 0x00100000;
+}
+
+bool Live(const Instance* inst, const char* where, DWORD index = 0)
+{
+    bool live = false;
+    if (inst && ((DWORD)(ULONG_PTR)inst & 3) == 0)
+    {
+        __try
+        {
+            live = inst->magic == kMagic;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            live = false;
+        }
+    }
+    if (live)
+        return true;
+    static int logged = 0;
+    if (logged++ < 20)
+    {
+        // Small values have been XUI object handles: which object, then.
+        const wchar_t* name = L"?";
+        LPCWSTR id = NULL;
+        XUIClass info;
+        memset(&info, 0, sizeof(info));
+        info.cbSize = sizeof(info);
+        if ((DWORD)(ULONG_PTR)inst < 0x00100000)
+        {
+            HXUICLASS cls = XuiGetObjectClass((HXUIOBJ)inst);
+            if (cls && SUCCEEDED(XuiGetClass(cls, &info)) && info.szClassName)
+                name = info.szClassName;
+            XuiElementGetId((HXUIOBJ)inst, &id);
+        }
+        Log("stand-in: %s (index %u) given %08X (%S %S), not a live instance", where, (unsigned)index,
+            (unsigned)(ULONG_PTR)inst, name, id ? id : L"");
+    }
+    return false;
+}
+
+struct Registered
+{
+    const StandInInfo* info;
+    XUIElementPropDef defs[kStandInMaxProps];
+    wchar_t names[kStandInMaxProps][4];     // "P0".."P9"
+};
+
+Registered g_classes[kMaxClasses];
+int g_count = 0;
+
+// The instance pvObj stands for: itself, or the first one made for a handle
+// (the level that holds the properties when a stand-in is built on another).
+Instance* Resolve(PVOID pvObj, bool withProc = false)
+{
+    if (IsHandle(pvObj))
+    {
+        std::map<HXUIOBJ, std::vector<Instance*> >::iterator it = g_byHandle.find((HXUIOBJ)pvObj);
+        if (it == g_byHandle.end() || it->second.empty())
+            return (Instance*)pvObj;            // Live() logs it
+        if (withProc)
+            for (size_t i = it->second.size(); i-- > 0;)
+                if (it->second[i]->proc)
+                    return it->second[i];
+        return it->second[0];
+    }
+    return (Instance*)pvObj;
+}
+
+template <int P>
+HRESULT APIENTRY SetProp(DWORD dwIndex, PVOID pvObj, const XUIElementPropVal* pVal)
+{
+    Instance* inst = Resolve(pvObj);
+    if (!Live(inst, "SetProp (P<<16 | index)", (DWORD)(P << 16) | dwIndex))
+        return S_OK;                    // dropped: failing it fails the whole scene
+    inst->set[P] = true;
+    return inst->vals[P].Copy(pVal);
+}
+
+template <int P>
+HRESULT APIENTRY GetProp(DWORD dwIndex, PVOID pvObj, XUIElementPropVal* pVal)
+{
+    Instance* inst = Resolve(pvObj);
+    if (!Live(inst, "GetProp", dwIndex))
+        return E_FAIL;
+    return pVal->Copy(&inst->vals[P]);
+}
+
+typedef HRESULT (APIENTRY* SetFn)(DWORD, PVOID, const XUIElementPropVal*);
+typedef HRESULT (APIENTRY* GetFn)(DWORD, PVOID, XUIElementPropVal*);
+const SetFn kSet[kStandInMaxProps] = { SetProp<0>, SetProp<1>, SetProp<2>, SetProp<3>, SetProp<4>,
+                                       SetProp<5>, SetProp<6>, SetProp<7>, SetProp<8>, SetProp<9> };
+const GetFn kGet[kStandInMaxProps] = { GetProp<0>, GetProp<1>, GetProp<2>, GetProp<3>, GetProp<4>,
+                                       GetProp<5>, GetProp<6>, GetProp<7>, GetProp<8>, GetProp<9> };
+
+HRESULT APIENTRY Create(HXUIOBJ hObj, void** ppvObj)
+{
+    Instance* inst = new (std::nothrow) Instance();
+    if (!inst)
+        return E_OUTOFMEMORY;
+    memset(inst->raw, 0, sizeof(inst->raw));
+    inst->obj = hObj;
+    inst->proc = NULL;
+    inst->magic = kMagic;
+    g_byHandle[hObj].push_back(inst);
+    for (int i = 0; i < kStandInMaxProps; i++)
+        inst->set[i] = false;
+    *ppvObj = inst;
+    return S_OK;
+}
+
+HRESULT APIENTRY Destroy(void* pvObj)
+{
+    Instance* inst = Resolve(pvObj);
+    if (!Live(inst, "Destroy"))
+        return S_OK;
+    std::map<HXUIOBJ, std::vector<Instance*> >::iterator it = g_byHandle.find(inst->obj);
+    if (it != g_byHandle.end())
+    {
+        for (size_t i = 0; i < it->second.size(); i++)
+            if (it->second[i] == inst)
+            {
+                it->second.erase(it->second.begin() + i);
+                break;
+            }
+        if (it->second.empty())
+            g_byHandle.erase(it);
+    }
+    inst->magic = 0;
+    delete inst;
+    return S_OK;
+}
+
+// Nothing handled here: every message goes on to the base class.
+HRESULT APIENTRY Proc(HXUIOBJ, XUIMessage*, void*)
+{
+    return S_OK;
+}
+
+// Classes with behaviour: CreateInstance can't tell which class it's creating,
+// so each gets its own instantiation that records its handler.
+enum { kMaxProcClasses = 24 };   // one per class with a handler (the settings screens need many)
+StandInProc g_procs[kMaxProcClasses];
+int g_procCount = 0;
+
+template <int N>
+HRESULT APIENTRY CreateWithProc(HXUIOBJ hObj, void** ppvObj)
+{
+    HRESULT hr = Create(hObj, ppvObj);
+    if (SUCCEEDED(hr))
+        ((Instance*)*ppvObj)->proc = g_procs[N];
+    return hr;
+}
+
+HRESULT APIENTRY ProcWithHandler(HXUIOBJ hObj, XUIMessage* msg, void* pvThis)
+{
+    Instance* inst = Resolve(pvThis, true);
+    if (!Live(inst, "ObjectProc"))
+        return S_OK;
+    return inst->proc ? inst->proc(hObj, msg, inst->vals, inst->set) : S_OK;
+}
+
+typedef HRESULT (APIENTRY* CreateFn)(HXUIOBJ, void**);
+const CreateFn kCreateWithProc[kMaxProcClasses] = {
+    CreateWithProc<0>,  CreateWithProc<1>,  CreateWithProc<2>,  CreateWithProc<3>,  CreateWithProc<4>,
+    CreateWithProc<5>,  CreateWithProc<6>,  CreateWithProc<7>,  CreateWithProc<8>,  CreateWithProc<9>,
+    CreateWithProc<10>, CreateWithProc<11>, CreateWithProc<12>, CreateWithProc<13>, CreateWithProc<14>,
+    CreateWithProc<15>, CreateWithProc<16>, CreateWithProc<17>, CreateWithProc<18>, CreateWithProc<19>,
+    CreateWithProc<20>, CreateWithProc<21>, CreateWithProc<22>, CreateWithProc<23> };
+
+bool RegisterOne(const StandInInfo& info, CreateFn create, PFN_OBJECT_PROC proc)
+{
+    if (g_count >= kMaxClasses || XuiFindClass(info.name))
+        return false;                               // full, or the runtime has its own
+    Registered& r = g_classes[g_count];
+    r.info = &info;
+    memset(r.defs, 0, sizeof(r.defs));
+    for (int p = 0; p < info.count && p < kStandInMaxProps; p++)
+    {
+        r.names[p][0] = L'P';
+        r.names[p][1] = (wchar_t)(L'0' + p);
+        r.names[p][2] = 0;
+        XUIElementPropDef& d = r.defs[p];
+        d.dwId = (DWORD)p;
+        d.dwOffset = (DWORD)(offsetof(Instance, raw) + sizeof(((Instance*)0)->raw[0]) * p);
+        d.szPropName = r.names[p];
+        d.Type = (XUI_ELEMENT_PROPERTY_TYPE)info.types[p];
+        d.pfnGetProp = kGet[p];
+        d.pfnSetProp = kSet[p];
+    }
+    XUIClass cls;
+    memset(&cls, 0, sizeof(cls));
+    cls.szClassName = info.name;
+    cls.szBaseClassName = info.base;
+    cls.Methods.CreateInstance = create;
+    cls.Methods.DestroyInstance = Destroy;
+    cls.Methods.ObjectProc = proc;
+    cls.pPropDefs = info.count ? r.defs : NULL;
+    cls.dwPropDefCount = (DWORD)info.count;
+    HXUICLASS h = NULL;
+    if (FAILED(XuiRegisterClass(&cls, &h)))
+        return false;
+    g_count++;
+    return true;
+}
+
+}  // namespace
+
+int RegisterStandIns(const StandInInfo* table, int count)
+{
+    int added = 0;
+    for (int i = 0; i < count; i++)
+        if (RegisterOne(table[i], Create, Proc))
+            added++;
+    return added;
+}
+
+bool RegisterStandInWithProc(const StandInInfo& info, StandInProc proc)
+{
+    if (g_procCount >= kMaxProcClasses)
+        return false;
+    g_procs[g_procCount] = proc;
+    if (!RegisterOne(info, kCreateWithProc[g_procCount], ProcWithHandler))
+        return false;
+    g_procCount++;
+    return true;
+}
+
+void UnregisterStandIns()
+{
+    for (int i = 0; i < g_count; i++)
+        XuiUnregisterClass(g_classes[i].info->name);
+    g_count = 0;
+    g_procCount = 0;
+}
+
+const XUIElementPropVal* StandInProperty(HXUIOBJ obj, const wchar_t* className, int index)
+{
+    HXUICLASS cls = XuiFindClass(className);
+    if (!cls || index < 0 || index >= kStandInMaxProps)
+        return NULL;
+    for (HXUIOBJ o = obj; o; )
+    {
+        if (XuiGetObjectClass(o) == cls)
+        {
+            Instance* inst = Resolve(XuiDynamicCast(o, cls));
+            if (inst && !Live(inst, "StandInProperty"))
+            {
+                Log("  (%S property %d, object %08X)", className, index, (unsigned)(ULONG_PTR)o);
+                return NULL;
+            }
+            return inst && inst->set[index] ? &inst->vals[index] : NULL;
+        }
+        HXUIOBJ base = NULL;
+        if (FAILED(XuiGetBaseObject(o, &base)))
+            break;
+        o = base;
+    }
+    return NULL;
+}
+
+bool IsStandIn(HXUIOBJ obj)
+{
+    HXUICLASS cls = obj ? XuiGetObjectClass(obj) : NULL;
+    if (!cls)
+        return false;
+    XUIClass info;
+    memset(&info, 0, sizeof(info));
+    info.cbSize = sizeof(info);
+    if (FAILED(XuiGetClass(cls, &info)) || !info.szClassName)
+        return false;
+    for (int i = 0; i < g_count; i++)
+        if (!wcscmp(g_classes[i].info->name, info.szClassName))
+            return true;
+    return false;
+}
