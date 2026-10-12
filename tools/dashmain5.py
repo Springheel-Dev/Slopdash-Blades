@@ -503,6 +503,11 @@ def main():
         # at rest (the user's report).
         if el == "blade_0_grey_left":
             return "blade_1_grey_Left", a, b, (0.0, 0.0)
+        # (the other left tab shapes: none shows with the Marketplace or Xbox
+        # Live selected; following 1888's own, Xbox Live's came in under the
+        # Marketplace's at the end of Marketplace -> Xbox Live: a double edge)
+        if el in ("blade_1_grey_Left", "blade_2_grey_left", "blade_3_grey_left"):
+            return None, a, b, None
         if el in (PICTURE[4], TAB[4]) or el in TOP[4]:
             return None, a, b, None
         return el, a, b, None
@@ -779,6 +784,21 @@ def main():
                         if isinstance(v, tuple):
                             k[3] = dict(k[3])
                             k[3][pnm] = ("V", v[1] + dx * w, v[2] + dy * w, v[3])
+            # And the rest of the resting layout (what shows, its colours, its
+            # turn) at a Close's end and an Open's start: unpinned since
+            # 0.0.113, a Close left the opened screen's stand-in tab up and the
+            # tabs where the screen had them (the user's report: System after
+            # Console Settings, the whole strip out of line).
+            if opened and name[1:] in ("Open", "Close"):
+                rest_n = st if name[1:] == "Open" else en
+                if rest_n and el in REST[rest_n] and keys:
+                    k = keys[0] if name[1:] == "Open" else keys[-1]
+                    k[3] = dict(k[3])
+                    for nm, v in REST[rest_n][el].items():
+                        if not nm.endswith(":Position") or el in TAB.values():
+                            k[3][nm] = v
+                        elif nm not in k[3]:
+                            k[3][nm] = v
             # Media <-> System has no 1888 switch for the Marketplace's tab to
             # follow: pinned at both ends it crept the whole switch long, after
             # the other tabs had stopped (the user's report: it slid down
