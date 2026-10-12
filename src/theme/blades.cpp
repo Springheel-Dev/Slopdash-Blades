@@ -1,4 +1,5 @@
 #include "theme/blades.h"
+#include "theme/blades1888.h"
 
 #include <xui.h>
 #include <xuiapp.h>

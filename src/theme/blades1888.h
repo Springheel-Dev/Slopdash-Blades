@@ -18,3 +18,6 @@ void SetBlades1888Layer(HXUIOBJ layer);
 // B in a screen opened over the blades that nothing handled: back (main.cpp
 // calls it when the focus hasn't moved two frames after B).
 void Blades1888Back();
+
+// A screen was opened from one open over the blades: play its frames now.
+void Blades1888ScreenOpened();

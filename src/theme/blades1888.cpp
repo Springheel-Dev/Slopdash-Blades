@@ -1628,14 +1628,17 @@ DWORD WINAPI TrayThread(LPVOID)
                 g_disc = kDiscUnknown;      // just closed: look again
             g_trayWas = s;
         }
-        // Closed: looked at until the drive answers (up to 30 s), then left alone.
+        // Closed: looked at until the drive answers. An empty drive answers
+        // "not ready" too: still not ready after 10 s, there's no disc.
         static int looks = 0;
         if (s != 0x62)
             looks = 0;
-        if (s == 0x62 && (g_disc == kDiscUnknown || g_disc == kDiscReading) && looks < 60)
+        if (s == 0x62 && (g_disc == kDiscUnknown || g_disc == kDiscReading))
         {
             looks++;
             DiscKind d = LookAtDisc();
+            if (d == kDiscReading && looks > 20)
+                d = kDiscNone;
             if (d != g_disc)
                 Log("1888 tray: closed, disc %d", (int)d);
             g_disc = d;
@@ -1773,6 +1776,10 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 }
 
 
+class CDashMain;
+CDashMain* g_dashMain = NULL;
+DWORD g_levelHoldUntil = 0;     // the focus-based check waits until then (a level set ahead of it)
+
 class CDashMain : public CXuiTabSceneImpl
 {
 public:
@@ -1789,6 +1796,7 @@ public:
     HRESULT OnInit(XUIMessageInit*, BOOL& bHandled)
     {
         g_root = m_hObj;
+        g_dashMain = this;
         XuiSetTimer(m_hObj, kLevelTimer, 100);
         XuiSetTimer(m_hObj, kBootTimer, 50);     // once the scene is complete
         bHandled = FALSE;
@@ -1859,7 +1867,7 @@ public:
         _snwprintf_s(from, 24, _TRUNCATE, L"%d%s", m_blade, what);
         _snwprintf_s(to, 24, _TRUNCATE, L"%d%sEnd", m_blade, what);
         HRESULT hr = PlayRange(m_hObj, from, to, false);
-        Log("1888 blades: %S: %08X", from, (unsigned)hr);
+        Log("1888 blades: %S: %08X at %u", from, (unsigned)hr, (unsigned)GetTickCount());
     }
 
     HRESULT OnNotifyPress(HXUIOBJ source, BOOL& bHandled)
@@ -1962,9 +1970,18 @@ public:
         if (t->nId != kLevelTimer)
             return S_OK;
         bHandled = TRUE;
-        int depth = Depth();
-        if (depth == m_level)
+        if (GetTickCount() < g_levelHoldUntil)
             return S_OK;
+        LevelTo(Depth());
+        return S_OK;
+    }
+
+    // The frames for a change of depth (0 the blades, 1 a screen opened from
+    // them, 2 one opened from that).
+    void LevelTo(int depth)
+    {
+        if (depth == m_level)
+            return;
         if (!m_blade)
             m_blade = CurrentBlade();
         if (m_level == 0 && depth >= 1)
@@ -1996,8 +2013,9 @@ public:
                 XuiSetTimer(m_hObj, kRefocusTimer, 300);
             }
         }
-        return S_OK;
     }
+
+    int Level() const { return m_level; }
 
 private:
     int m_level, m_blade;
@@ -2578,4 +2596,16 @@ void UnregisterBlades1888Classes()
 void Blades1888Back()
 {
     launch::BackFallback();
+}
+
+// A screen opened from one already open over the blades (a game's menu from
+// the Game Library): its full-screen frames now. Waiting for the focus to
+// reach it (the depth check, every 100 ms) started them half a second after
+// the screen showed (the user's report: severely delayed).
+void Blades1888ScreenOpened()
+{
+    if (!launch::g_dashMain || launch::g_dashMain->Level() != 1)
+        return;
+    launch::g_dashMain->LevelTo(2);
+    launch::g_levelHoldUntil = GetTickCount() + 1500;   // the focus gets there meanwhile
 }
