@@ -766,6 +766,23 @@ public:
             Log("auto: the Xbox button: %u", (unsigned)r);
             g_autoKey = 0;
         }
+        else if (g_autoKey == 0xF005)
+        {
+            // Test automation: player 1 switched to the next profile on the
+            // drives (the signed-in toast, for checking its layout).
+            ScanProfiles();
+            const std::vector<ProfileEntry>& all = Profiles();
+            XUID now = 0;
+            XUserGetXUID(0, &now);
+            size_t at = 0;
+            for (size_t i = 0; i < all.size(); i++)
+                if (all[i].xuid == now)
+                    at = i + 1;
+            XUID next = all.empty() ? 0 : all[at % all.size()].xuid;
+            bool ok = next && StartProfileSwitch(0, next);
+            Log("auto: switch profile: %s", ok ? "started" : "not started");
+            g_autoKey = 0;
+        }
         else if (g_autoKey == 0xF003)
         {
             // Test automation: the console's Guide, as its button opens it.
