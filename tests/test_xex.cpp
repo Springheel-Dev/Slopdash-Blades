@@ -1,4 +1,4 @@
-// PC test: RetroDash's XEX reader against a real dash.xex.
+// PC test: SlopDash's XEX reader against a real dash.xex.
 //   tests/run.sh <dash.xex> [reference image from tools/xexres.py]
 #include "core/xex.h"
 

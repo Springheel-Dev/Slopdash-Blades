@@ -94,7 +94,7 @@ void ReadCardNumbers(const std::string& file, ProfileEntry& p)
     // Its settings files (the titles played and each one's achievements), kept
     // for while it's signed in and locked: game:\cache\profiles\<XUID>\*.gpd.
     // (Opening a signed-in profile through the system, XamProfileOpen, failed
-    // on 17559 and then hung RetroDash: 0.0.98.)
+    // on 17559 and then hung SlopDash: 0.0.98.)
     std::string dir = std::string(kCacheDir) + "\\" + XuidHex(p.xuid);
     CreateDirectoryA("game:\\cache", NULL);
     CreateDirectoryA(kCacheDir, NULL);
@@ -461,7 +461,7 @@ void ScanProfiles()
         FindClose(h);
     }
     // The count, for the console's Guide (RetroGuide: its signed-out main
-    // menu's "N Profiles Found", the same number RetroDash's Sign In card shows).
+    // menu's "N Profiles Found", the same number SlopDash's Sign In card shows).
     char count[16];
     int n = _snprintf_s(count, sizeof(count), _TRUNCATE, "%u", (unsigned)g_profiles.size());
     CreateDirectoryA("game:\\Guide", NULL);
@@ -492,7 +492,7 @@ std::wstring ProfilePictureLocator(XUID xuid)
         if (g_profiles[i].xuid == xuid && !g_profiles[i].picture.empty())
         {
             wchar_t b[48];
-            _snwprintf_s(b, 48, _TRUNCATE, L"retrodash://profile/%016I64X", (unsigned __int64)xuid);
+            _snwprintf_s(b, 48, _TRUNCATE, L"slopdash://profile/%016I64X", (unsigned __int64)xuid);
             return b;
         }
     WIN32_FIND_DATAA fd;
@@ -507,13 +507,13 @@ std::wstring ProfilePictureLocator(XUID xuid)
 std::wstring GamerPicLocator(XUID xuid)
 {
     wchar_t b[48];
-    _snwprintf_s(b, 48, _TRUNCATE, L"retrodash://gamerpic/%016I64X", (unsigned __int64)xuid);
+    _snwprintf_s(b, 48, _TRUNCATE, L"slopdash://gamerpic/%016I64X", (unsigned __int64)xuid);
     return b;
 }
 
 bool GamerPicPixels(const wchar_t* locator, std::vector<unsigned char>& pixels)
 {
-    static const wchar_t kPrefix[] = L"retrodash://gamerpic/";
+    static const wchar_t kPrefix[] = L"slopdash://gamerpic/";
     const size_t n = sizeof(kPrefix) / sizeof(kPrefix[0]) - 1;
     if (wcsncmp(locator, kPrefix, n) != 0)
         return false;
@@ -539,7 +539,7 @@ bool GamerPicPixels(const wchar_t* locator, std::vector<unsigned char>& pixels)
 
 bool ProfilePng(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
-    static const wchar_t kPrefix[] = L"retrodash://profile/";
+    static const wchar_t kPrefix[] = L"slopdash://profile/";
     const size_t n = sizeof(kPrefix) / sizeof(kPrefix[0]) - 1;
     if (wcsncmp(locator, kPrefix, n) != 0)
         return false;

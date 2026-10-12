@@ -1,4 +1,4 @@
-// The launch dashboard theme (Blades, 2.0.1888): RetroDash's own versions of
+// The launch dashboard theme (Blades, 2.0.1888): SlopDash's own versions of
 // the dashboard's classes, for the 1888 scenes in dash.xex and xam.xex.
 // Kept apart from the 6717 theme (theme/blades.h); only one runs at a time.
 #pragma once

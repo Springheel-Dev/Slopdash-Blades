@@ -172,7 +172,7 @@ bool IsScreensaverOn()
 std::wstring SystemInfoText()
 {
     ULARGE_INTEGER freeBytes, total;
-    std::wstring s = L"Dashboard: RetroDash (Blades theme)";
+    std::wstring s = L"Dashboard: SlopDash (Blades theme)";
     if (GetDiskFreeSpaceExA("hdd:\\", &freeBytes, &total, NULL))
         s += Format(L"\r\nHard drive: %.1f GB free of %.1f GB", freeBytes.QuadPart / 1e9, total.QuadPart / 1e9);
     return s;

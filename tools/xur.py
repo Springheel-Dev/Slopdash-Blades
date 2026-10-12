@@ -23,7 +23,7 @@ class Prop:
 
 
 class Schema:
-    """xui_schema.txt as dumped by RetroDash on the console."""
+    """xui_schema.txt as dumped by SlopDash on the console."""
 
     def __init__(self, path):
         self.bases = {}                     # class -> parent class or None

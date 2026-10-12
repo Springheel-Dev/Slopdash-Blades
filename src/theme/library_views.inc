@@ -3,7 +3,7 @@
 // ("listcover") is the same with the panel showing the cover. The others are
 // built on that same screen, in its look: its green panel, the skin's label
 // styles, the info pane's frame (Metapane) around the highlighted game, and
-// the game covers RetroDash caches. The list stays in place, invisible,
+// the game covers SlopDash caches. The list stays in place, invisible,
 // holding the focus and the selection; these views follow it, and turn
 // left/right into moves along it.
 //

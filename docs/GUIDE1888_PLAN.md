@@ -31,8 +31,8 @@ The Guide's look comes from 1888's own scenes and skin (the teardown for xam's f
 ## 6. Already done
 - The frame, its Half layout and transitions, the clock and gamertag, the legends' places (teardown); notifications (teardown `notify.xur`); the gamer card (teardown `GamerCard.xur`); the Guide's screens' art; Y Xbox Dashboard, B back.
 
-## The Guide follows the active RetroDash theme
-RetroDash records its default theme for RetroGuide (`game:\Guide\theme.txt`: the theme's id, or `system` when its Guide is turned off; built in 0.0.94 / 0.21); at start-up the plugin loads that theme's Guide (Blades (launch): `blades1888.xzp`; 6717: its skin; other themes: the console's own).
+## The Guide follows the active SlopDash theme
+SlopDash records its default theme for RetroGuide (`game:\Guide\theme.txt`: the theme's id, or `system` when its Guide is turned off; built in 0.0.94 / 0.21); at start-up the plugin loads that theme's Guide (Blades (launch): `blades1888.xzp`; 6717: its skin; other themes: the console's own).
 
 ## How the behaviour gets onto the console
 The Guide runs inside the console's own system code (xam), in games too. 1888's behaviour (filling a list, applying a theme) has to run there as well: RetroGuide registering 1888's classes (`SkinsList`, `MainMenuSignedOutScene`...) with the console's Guide and implementing them. That uses the console's code only as plumbing (where to plug in); every look, list and value comes from the 1888 files above.

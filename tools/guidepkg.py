@@ -49,7 +49,7 @@ BUTTON_CLASSES = {
     "btnSignInLive": "ConnectToLiveNavButton",
     # Not yet (tested on the console): SignInNavButton on btnSignIn crashes when
     # the screen opens (caught by DashLaunch); CreateNewProfileNavButton on
-    # btnNewProfile hangs when pressed, until the dashboard (RetroDash) restarts.
+    # btnNewProfile hangs when pressed, until the dashboard (SlopDash) restarts.
     "btnRecoverProfile": "RecoverGamerTagNavButton",
     "btnFriends": "FriendsNavButton",
     "btnMessages": "MessagesNavButton",

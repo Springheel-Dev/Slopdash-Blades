@@ -1,6 +1,6 @@
 """Prototype: decrypt + decompress a retail XEX2 (normal/LZX compression) and
 dump its embedded resources. Scratch tool to learn the format; the real code
-will live in RetroDash's core."""
+will live in SlopDash's core."""
 import hashlib, struct, sys
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 

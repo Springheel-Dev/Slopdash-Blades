@@ -1,22 +1,22 @@
-"""Drives RetroDash and its Guide on the console without a controller, for testing.
+"""Drives SlopDash and its Guide on the console without a controller, for testing.
 
     python tools/xbauto.py <console ip> <step> [<step>...]
 
 Steps:
-    rd:<KEY>        press KEY in RetroDash (A B X Y UP DOWN LEFT RIGHT LB RB START BACK)
+    rd:<KEY>        press KEY in SlopDash (A B X Y UP DOWN LEFT RIGHT LB RB START BACK)
     guide:<KEY>     press KEY in the console's Guide while it's open (RetroGuide 0.35:
                     its message filter presses it; dropped after 3 s if the Guide isn't open)
     signin          open the console's Sign In (RetroGuide: XamShowSigninUI)
-    frame:<N>       hold the blades' scene on its animation frame N (RetroDash)
-    guideopen       open the console's Guide (RetroDash: XamShowGuideUI)
-    xbox            press the Xbox (Guide) button (RetroDash: XamInputSendXenonButtonPress)
+    frame:<N>       hold the blades' scene on its animation frame N (SlopDash)
+    guideopen       open the console's Guide (SlopDash: XamShowGuideUI)
+    xbox            press the Xbox (Guide) button (SlopDash: XamInputSendXenonButtonPress)
     createprofile   open the console's Create Profile
     wait:<seconds>  wait
     shot:<file.png> screenshot (tools/xbshot.py)
-    rdlog[:<n>]     RetroDash's log, last n lines (default 20)
+    rdlog[:<n>]     SlopDash's log, last n lines (default 20)
     guidelog[:<n>]  RetroGuide's in-memory log, last n lines
 
-How: RetroDash (src/platform/main.cpp g_autoKey) and RetroGuide
+How: SlopDash (src/platform/main.cpp g_autoKey) and RetroGuide
 (plugin/Guide1888.inc g_guideKey) each read a word that this writes over XBDM
 (setmem): a key code is pressed and released, then the word is cleared. Their
 addresses come from the builds' map files and the modules' load addresses.
@@ -116,7 +116,7 @@ def main():
     x = Xbdm(host)
     rd = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "RetroDash.map"), "?g_autoKey@@3KC")
     # The Guide's keys go through RetroGuide (0.32 on: Guide1888.inc g_guideKey, a
-    # xam task made from its own thread). RetroDash's own (main.cpp) never ran.
+    # xam task made from its own thread). SlopDash's own (main.cpp) never ran.
     gd = address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
                  "?g_guideKey@g1888@@3KC")
     for step in steps:
@@ -151,7 +151,7 @@ def main():
             xbshot.save(arg, info, buf)
             print("  " + arg)
         elif name == "rdlog":
-            # RetroDash's in-memory ring (src/platform/log.cpp): the file is held open.
+            # SlopDash's in-memory ring (src/platform/log.cpp): the file is held open.
             mapf = os.path.join(ROOT, "build", "RetroDash.map")
             ring = address(x, "RetroDash.xex", mapf, "?g_logRing@@3PADA")
             pos = x.getword(address(x, "RetroDash.xex", mapf, "?g_logRingPos@@3KC"))

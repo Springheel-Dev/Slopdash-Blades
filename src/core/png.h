@@ -1,7 +1,7 @@
 // PNG decoding to 8-bit RGBA. Portable C++ (XDK compiler and g++).
 //
 // The XDK's D3DX can't read palette-based PNGs, which is what most of the
-// Blades dashboard's images are, so RetroDash decodes them itself. Supported:
+// Blades dashboard's images are, so SlopDash decodes them itself. Supported:
 // every colour type (grey, RGB, palette, grey+alpha, RGBA), bit depths 1-16,
 // tRNS transparency, Adam7 interlacing.
 #pragma once

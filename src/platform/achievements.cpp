@@ -11,9 +11,9 @@ namespace {
 AchievementData g_data;
 
 // A signed-in profile's file is locked: its settings files come from the copy
-// RetroDash keeps of them (platform/profiles.cpp, from the last time it read
+// SlopDash keeps of them (platform/profiles.cpp, from the last time it read
 // the profile signed out). XamProfileOpen, as 1888's hud.xex used, failed on
-// 17559 (14) and then hung RetroDash (0.0.98).
+// 17559 (14) and then hung SlopDash (0.0.98).
 struct Source
 {
     bool mounted;                           // read from the cache folder
@@ -171,7 +171,7 @@ AchievementData& CurrentAchievements()
 std::wstring AchTitleLocator(size_t title)
 {
     wchar_t b[64];
-    _snwprintf_s(b, 64, _TRUNCATE, L"retrodash://ach/t/%u/%08X", (unsigned)title,
+    _snwprintf_s(b, 64, _TRUNCATE, L"slopdash://ach/t/%u/%08X", (unsigned)title,
                  title < g_data.titles.size() ? g_data.titles[title].info.titleId : 0);
     return b;
 }
@@ -182,14 +182,14 @@ std::wstring AchItemLocator(size_t item)
     unsigned id = 0;
     if (item < g_data.items.size())
         id = (g_data.titles[g_data.items[item].title].info.titleId << 8) ^ g_data.items[item].a.id;
-    _snwprintf_s(b, 64, _TRUNCATE, L"retrodash://ach/a/%u/%08X%08X", (unsigned)item, id,
+    _snwprintf_s(b, 64, _TRUNCATE, L"slopdash://ach/a/%u/%08X%08X", (unsigned)item, id,
                  (unsigned)(g_data.xuid & 0xFFFFFFFF));
     return b;
 }
 
 bool AchievementPng(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
-    static const wchar_t kTitle[] = L"retrodash://ach/t/", kItem[] = L"retrodash://ach/a/";
+    static const wchar_t kTitle[] = L"slopdash://ach/t/", kItem[] = L"slopdash://ach/a/";
     const size_t n = sizeof(kTitle) / sizeof(kTitle[0]) - 1;
     const std::vector<unsigned char>* png = NULL;
     if (!wcsncmp(locator, kTitle, n))

@@ -1,4 +1,4 @@
-"""Turn a learned class table (tools/xurlearn.py) into C++ for RetroDash.
+"""Turn a learned class table (tools/xurlearn.py) into C++ for SlopDash.
 
     python tools/gen_classes.py tools/blades_classes.json src/theme/blades_classes.inc kBladesClasses
 """

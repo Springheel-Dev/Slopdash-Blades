@@ -1,4 +1,4 @@
-// RetroDash's own implementations of Blades classes (the rest are stand-ins).
+// SlopDash's own implementations of Blades classes (the rest are stand-ins).
 #pragma once
 
 #include <xtl.h>
@@ -28,11 +28,11 @@ bool SetBladesHomebrew(bool on, HXUIOBJ any);
 
 // The image locator the gamer card uses for the signed-in user's gamer picture;
 // the texture loader answers it (XUserReadGamerPicture).
-static const wchar_t* const kGamerPictureLocator = L"retrodash://gamerpicture";
+static const wchar_t* const kGamerPictureLocator = L"slopdash://gamerpicture";
 
 // --- shared with the Blades (launch) theme (theme/blades1888.cpp) -------------------
 // The Games Library (arcade#2502_TitleSelectorScene: its list, views, game menu
-// and Library Settings) and RetroDash's list screens (Themes, on the Language
+// and Library Settings) and SlopDash's list screens (Themes, on the Language
 // screen's layout) work the same on 2.0.1888's scenes, which have the same
 // classes. Registers those classes (and their bases' DashScene must be in place).
 void RegisterSharedBladesClasses();

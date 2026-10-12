@@ -1,6 +1,6 @@
 # Original Xbox theme
 
-RetroDash's second theme: the original Xbox dashboard as it was after Xbox Live
+SlopDash's second theme: the original Xbox dashboard as it was after Xbox Live
 arrived (the 5960 era): the green orb on the left, the four pods (Memory,
 Music, Xbox Live, Settings) with their bars, and the green wireframe behind.
 It's selected in System > Themes like Blades.
@@ -38,5 +38,5 @@ would do.
    (tools/), then in `src/core`.
 2. A Direct3D scene: the backdrop, the orb, the pods and bars, and the camera,
    placed as the dashboard's scripts place them.
-3. Navigation and the four menus, wired to RetroDash's own features (the games
+3. Navigation and the four menus, wired to SlopDash's own features (the games
    library, settings and profiles), offline first, as Blades is.
