@@ -35,6 +35,6 @@ const XUIElementPropVal* StandInProperty(HXUIOBJ obj, const wchar_t* className, 
 
 // Whether the object is of one of the stand-in classes. XUI's own copy of a
 // stand-in's property can be garbage (a bad pointer read as a string crashed
-// RetroDash in XUIElementPropVal_SetString, 0.0.70): such properties are read
+// SlopDash in XUIElementPropVal_SetString, 0.0.70): such properties are read
 // with StandInProperty, never XuiObjectGetProperty.
 bool IsStandIn(HXUIOBJ obj);

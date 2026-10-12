@@ -1,6 +1,6 @@
 // The 1888 Guide's behaviour, inside the console's own Guide (included by
 // RetroGuide.cpp). Everything here is what 2.0.1888's hud.xex and xam.xex did,
-// read from their code (the 1888 files in RetroDash\Assets); the console's code
+// read from their code (the 1888 files in SlopDash\Assets); the console's code
 // is only where it plugs in: its XUI, reached by export number (1888 xam's
 // export table names them: they're the same numbers on 17559), and a message
 // filter (XuiSetMessageFilter) that sees every Guide message before the
@@ -503,7 +503,7 @@ void OpenCreateProfile()
     FlushLog();
 }
 
-// The console's Sign In lists every profile; RetroDash's hides the BadAvatar
+// The console's Sign In lists every profile; SlopDash's hides the BadAvatar
 // exploit's (it starts the hack, it isn't for signing in). Here the list's
 // rows are seen through a window without it: the count one less, and rows
 // from it on asked of the next one. The list moves its own selection (through
@@ -596,10 +596,10 @@ bool HideBadAvatar(HXUIOBJ list, XUIMessage* msg)
 // community bar (scnCommunity) and Private Chat (btnQuickChat), offline "Not
 // connected to Xbox Live" (txtSignInLive) and Connect to Xbox Live
 // (btnSignInLive). The console's own card code clears the 1888 card's texts
-// without filling them, so the card is filled here as RetroDash fills its own
+// without filling them, so the card is filled here as SlopDash fills its own
 // (src/theme/blades1888.cpp BuildCard): the Live base, the gold banner, Rep
 // five stars, Zone "Homebrew"; the gamertag from the system, the gamerscore
-// and picture from RetroDash's profile cache (RetroDashCache: =
+// and picture from SlopDash's profile cache (RetroDashCache: =
 // game:\cache: profiles\<XUID>.card "gamerscore games achievements", .png).
 typedef HRESULT (APIENTRY *PlayTimelineFn)(HXUIOBJ, int, int, int, BOOL, BOOL);
 typedef HRESULT (APIENTRY *FindFrameFn)(HXUIOBJ, LPCWSTR, int*);
@@ -727,8 +727,8 @@ void MainMenuParts(HXUIOBJ menu)
 // The signed-out main menu's Sign In card: "Looking for profiles" in the file;
 // 1888's MainMenuSignedOut code (913E9xxx, its XamProfileCreateEnumerator)
 // wrote how many it found, as hud's strings 38 "%d Profiles Found" / 39 "%d
-// Profile Found". The number is RetroDash's (game:\Guide\profiles.txt): the
-// console's own list call hung from a title (RetroDash 0.0.70).
+// Profile Found". The number is SlopDash's (game:\Guide\profiles.txt): the
+// console's own list call hung from a title (SlopDash 0.0.70).
 void ProfileCount(HXUIOBJ menu)
 {
     HXUIOBJ label = Child(menu, L"labelProfiles");

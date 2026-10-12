@@ -4,18 +4,18 @@ The goal is to recreate the Xbox 360 system as it shipped in November 2005 (2.0.
 
 Rules (the user's):
 - **Sources:** only 1888's own files and the user's xam.xex teardown (`xam.xex UI Teardown.html`, `xam_xui_data/`), which is the design reference for every xam part. **Nothing comes from the 6717 theme**, neither its data nor its behaviour. The 6717 theme stays separate and unchanged.
-- RetroDash ships none of these files. On the console they sit in `Hdd:\RetroDash\Themes\blades1888\` (one folder per theme; the user approved it on 2026-10-09).
-- Offline first, as for the whole of RetroDash.
+- SlopDash ships none of these files. On the console they sit in `Hdd:\RetroDash\Themes\blades1888\` (one folder per theme; the user approved it on 2026-10-09).
+- Offline first, as for the whole of SlopDash.
 
 ## How it runs
 - `src/platform/resources.cpp` reads each 1888 module from the theme folder, unpacks it in memory and upgrades every scene for the XDK's XUI runtime (`src/core/xur.cpp`). 1888's XuiControl lacks NavTabForward/NavTabBackward, so its Text, PointSize and ImagePath bits move up by two. The test (`tests/test_xur.cpp` + `tools/xur1888check.py`) shows all 241 scenes identical after conversion.
 - The dash skin (`dash.xex#dashuisk/skin.xur`) is the default skin. The Guide family (hud, signin, xam's hudbkgnd/notify, the other xam apps) draws with **huduiskin** (138 visuals, many with the same names as the dash skin's but a different look). It's loaded as a second skin under a visual prefix, and those screens get that prefix (`XuiElementSetVisualPrefix`).
-- Classes: `tools/blades1888_classes.json` (learned from all 1888 scenes; HUDScene and XuiGamerCard match the teardown's own registration tables) becomes `src/theme/blades1888_classes.inc` (stand-ins). RetroDash's own versions of the classes with behaviour are in `src/theme/blades1888.cpp`.
+- Classes: `tools/blades1888_classes.json` (learned from all 1888 scenes; HUDScene and XuiGamerCard match the teardown's own registration tables) becomes `src/theme/blades1888_classes.inc` (stand-ins). SlopDash's own versions of the classes with behaviour are in `src/theme/blades1888.cpp`.
 
 ## Inventory (1888 module -> scenes -> status)
 | Module | What it is | Scenes | Status |
 |---|---|---|---|
-| dash.xex: dashmain | the blades, boot and open/close animations (`nOpen` 2nd level with `_2ndLevel_Sounds`; `nOpenFull` 3rd level with `_3rdLevel_Sounds`; `nClose`, `nCloseFull`; Boot*, nBlink) | 1 | boot (BootGames) and Open/OpenFull/CloseFull/Close played by RetroDash's DashMainScene (0.0.84-0.0.85); a screen hides the blade's content, header and legends while it's open |
+| dash.xex: dashmain | the blades, boot and open/close animations (`nOpen` 2nd level with `_2ndLevel_Sounds`; `nOpenFull` 3rd level with `_3rdLevel_Sounds`; `nClose`, `nCloseFull`; Boot*, nBlink) | 1 | boot (BootGames) and Open/OpenFull/CloseFull/Close played by SlopDash's DashMainScene (0.0.84-0.0.85); a screen hides the blade's content, header and legends while it's open |
 | dash.xex: gamesbla, mediabla, live | blade contents, signed in/out (live: liveSignedInNLUI offline) | 21 | shown (0.0.82) |
 | dash.xex: games, arcade, botd | Games: details, achievements, demos/trailers; Arcade library | 21 | opens (XUI); library data: to do |
 | dash.xex: consoles | System > Console Settings (display, audio, language, clock...) | 30 | opens; real settings: to do |
@@ -49,7 +49,7 @@ The console's own Guide code (xam 17559) runs underneath; everything it draws is
 17559's frame code needs `DateTimeTextId`, `imgPlayTimerIcon`, `GamerPic`, `Gamertag`, `Legend` (A..Y Button/Text), `Spinner`, `ErrorHUD`/`ErrorHostElement` and `AppHostElementId`. The 17559-only ones are there but off-screen. Its card code needs `richPresenceText` and `consoleTypeImage`, which are added, hidden. Its transitions use 1888's frame names. Test list: `docs/TEST_1888.md`.
 
 ## Where the Guide sits on screen (from 1888's own code)
-The teardown gives the Guide's layout inside its 1120x770 canvas. How that canvas sits on the TV is 1888 xam's view transform: `sub_818D0248` in the 1888 xam disassembly (`Assets/Guidelines .txt`). It scales uniformly by the render target's height / 770 (the constant at 8187125C is 1/770). It moves x by a value set in `sub_818D0CF0` from `XGetVideoMode`: -40 pixels on widescreen, -60 on 4:3 (constants 818713B0 and 81871388). It doesn't move y. In 17559's 852x480 Guide canvas that's a scale of 480/770 at (-26.7, 0) (`tools/guide1888.py`); RetroDash's own Guide host does the same (`PlaceGuide`).
+The teardown gives the Guide's layout inside its 1120x770 canvas. How that canvas sits on the TV is 1888 xam's view transform: `sub_818D0248` in the 1888 xam disassembly (`Assets/Guidelines .txt`). It scales uniformly by the render target's height / 770 (the constant at 8187125C is 1/770). It moves x by a value set in `sub_818D0CF0` from `XGetVideoMode`: -40 pixels on widescreen, -60 on 4:3 (constants 818713B0 and 81871388). It doesn't move y. In 17559's 852x480 Guide canvas that's a scale of 480/770 at (-26.7, 0) (`tools/guide1888.py`); SlopDash's own Guide host does the same (`PlaceGuide`).
 
 ## Where each value comes from (audit, 2026-10-09)
 | What | 1888 source |
@@ -60,4 +60,4 @@ The teardown gives the Guide's layout inside its 1120x770 canvas. How that canva
 | Boot sequence | dash.xex `920A5800`: retail flags (XConfig user 12): 0x40 clear: BootOOBE; otherwise, with no launch reason, 0x4: BootLive, else BootGames |
 | Sign In rows | signin.xex `90107380`, `90102140`, strings 14/15/35: line 1 gamertag; line 2 "Xbox Live" if the profile has an online XUID; line 3 "HDD" or "MU" (USB shows MU: user's choice) |
 | Gamer card layout | xam `819A2788`: online or offline base by the profile's status flag (the one naming the "Online"/"Offline" frames) |
-| Themes | RetroDash's own (a theme loader): the last entry of Console Settings, a button like 1888's nine (x 146, 44.8 apart); the Themes screen is the 6717 theme's, shared |
+| Themes | SlopDash's own (a theme loader): the last entry of Console Settings, a button like 1888's nine (x 146, 44.8 apart); the Themes screen is the 6717 theme's, shared |

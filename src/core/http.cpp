@@ -36,7 +36,7 @@ bool ParseUrl(const std::string& url, Url& out)
 std::string Request(const Url& url)
 {
     return "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host +
-           "\r\nUser-Agent: RetroDash\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+           "\r\nUser-Agent: SlopDash\r\nAccept: */*\r\nConnection: close\r\n\r\n";
 }
 
 bool ParseResponse(const std::vector<unsigned char>& raw, int& status, std::vector<unsigned char>& body,

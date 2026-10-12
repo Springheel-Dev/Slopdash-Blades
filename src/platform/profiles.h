@@ -28,12 +28,12 @@ bool ProfileNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achieveme
 void ScanProfiles();
 const std::vector<ProfileEntry>& Profiles();
 
-// "retrodash://profile/<XUID>": that profile's picture, for the texture
+// "slopdash://profile/<XUID>": that profile's picture, for the texture
 // loader. Empty if there's none.
 std::wstring ProfilePictureLocator(XUID xuid);
 bool ProfilePng(const wchar_t* locator, const unsigned char** data, unsigned* size);
 
-// "retrodash://gamerpic/<XUID>": the gamer picture the system keeps for a
+// "slopdash://gamerpic/<XUID>": the gamer picture the system keeps for a
 // profile (XUserReadGamerPicture while it's signed in, saved to the cache for
 // later), as kGamerPicSize x kGamerPicSize 32-bit ARGB pixels.
 const unsigned kGamerPicSize = 64;

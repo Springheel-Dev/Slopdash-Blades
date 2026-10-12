@@ -1,4 +1,4 @@
-// RetroDash: first test of the Blades theme.
+// SlopDash: first test of the Blades theme.
 //
 // 1. mounts the HDD (and flash / system-extension partitions, to find fonts),
 // 2. reads the user's own Blades dashboard (hdd:\Apps\6717\dash.xex) and
@@ -107,7 +107,7 @@ DWORD KeyTask(PVOID)
 bool g_queued = false;
 void Poll();
 
-// A task made from RetroDash's own thread never ran (0.0.108); the plugin
+// A task made from SlopDash's own thread never ran (0.0.108); the plugin
 // makes its tasks from a system thread (ExCreateThread flag 2), so this does too.
 DWORD WINAPI Thread(LPVOID)
 {
@@ -805,7 +805,7 @@ public:
             XuiProcessInput(&k);
             k.Flags = XINPUT_KEYSTROKE_KEYUP;
             XuiProcessInput(&k);
-            pressed |= AutoKeyButton(vk);       // RetroDash's own checks below see it too
+            pressed |= AutoKeyButton(vk);       // SlopDash's own checks below see it too
             Log("auto key %04X at %u", (unsigned)vk, (unsigned)GetTickCount());
             g_autoKey = 0;
         }
@@ -1064,13 +1064,13 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
 {
     if (!name)
         return E_INVALIDARG;
-    if (!wcsncmp(name, L"retrodash://gamerpic/", 21))
+    if (!wcsncmp(name, L"slopdash://gamerpic/", 21))
         return GamerPictureTexture(device, name, info, tex);
     std::wstring resolved;
     const wchar_t* path = ResolveLocator(name, resolved) ? resolved.c_str() : name;
     const unsigned char* data = NULL;
     unsigned size = 0;
-    bool isIcon = !wcsncmp(name, L"retrodash://icon/", 17);
+    bool isIcon = !wcsncmp(name, L"slopdash://icon/", 17);
     if ((LocatorBytes(path, &data, &size) || IconPng(name, &data, &size) || ProfilePng(name, &data, &size) ||
          AchievementPng(name, &data, &size)) && png::IsPng(data, size))
     {
@@ -1136,7 +1136,7 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* e)
 int __cdecl main()
 {
     SetUnhandledExceptionFilter(CrashFilter);
-    Log("=== RetroDash 0.0.111 (Blades test) ===");
+    Log("=== SlopDash 0.0.111 (Blades test) ===");
     Mount("hdd:", "\\Device\\Harddisk0\\Partition1");
     Mount("flash:", "\\Device\\Flash");
     Mount("sysext:", "\\Device\\Harddisk0\\SystemExtPartition");

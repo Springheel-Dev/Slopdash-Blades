@@ -388,6 +388,30 @@ def display_legends(root):
     own_legend(root)
 
 
+DEVICESELECTOR = ("DeviceSelector.xur", "DeviceFull.xur")
+# Parts 17559's device selector has that 1888's didn't (17559 deviceselector.xex,
+# media#DeviceSelector.xur): its code may look them up, so they're there, hidden.
+DS_EXTRA = {"DeviceSelector.xur": (("XuiLabel", "txtNoDevices", 420, 219, "XuiLabelCenterJustify"),
+                                   ("XuiLabel", "ProgressAnimation", 40, 40, "Loading_Small"))}
+
+
+def deviceselector(scenes, name, shared):
+    """1888's device selector (deviceselector.xex, media#), for the console's
+    own: the same classes (DeviceSelectorScene, DeviceList), which 17559's code
+    drives; its legends shown as the Guide shows every screen's."""
+    r, root = read(os.path.join(scenes, "media#" + name))
+    keep_all_classes(root)
+    scene = root["children"][0]
+    have = {c["props"].get("Id") for c in scene["children"]}
+    for cls, id_, w, h, visual in DS_EXTRA.get(name, ()):
+        if id_ not in have:
+            scene["children"].append(node(cls, id_, w, h, Show=False, Visual=visual))
+    display_legends(root)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 def createprofile(scenes, name, shared):
     r, root = read(os.path.join(scenes, "cp#" + name))
     keep_all_classes(root)
@@ -451,6 +475,12 @@ def build(scenes, modules):
     files.append(("SI_status.xur", signin_part(scenes, "status.xur", shared)))
     for name in CREATEPROFILE:
         files.append(("CP_" + name, createprofile(scenes, name, shared)))
+    for name in DEVICESELECTOR:
+        files.append(("DS_" + name, deviceselector(scenes, name, shared)))
+    # deviceselector's own icons (1888's: the hard drive and the memory unit)
+    for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
+        if n.lower().endswith(".png") and "\\" not in n:
+            files.append((n, data))
     for name in sorted(os.listdir(scenes)):
         if name.startswith("hud#") and name.endswith(".xur"):
             files.append((name[4:], screen(scenes, name[4:], shared)))

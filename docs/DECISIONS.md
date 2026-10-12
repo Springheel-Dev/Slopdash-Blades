@@ -1,6 +1,6 @@
 # Decisions
 
-RetroDash is a working name, to be renamed later.
+SlopDash is a working name, to be renamed later.
 
 ## Goal
 A homebrew dashboard for the Xbox 360 that does Aurora's job: scan the game library, show it, launch games. Its look comes from swappable themes that recreate the classic Xbox dashboards with an authentic feel and in HD. Blades (2005) comes first; NXE, Metro/Kinect and the original Xbox orb come later.
@@ -19,7 +19,7 @@ Platform (XDK)                D3D9 at 720p/1080p, XInput, XAudio2, mounts, launc
 - HD rendering needs predicated tiling, because the 10 MB eDRAM can't hold a 720p frame with MSAA. This is designed into the renderer from the start.
 
 ## Finding (2026-10-07): Blades is XUI, so we render it with XUI
-The user's console has the Blades dashboard 2.0.6717 at `Hdd:\Apps\6717\dash.xex` (with `shrdres.xzp`). Its 29 resources are XUI packages (`XUIZ`): compiled scenes (`.xur`), string tables (`.xus`), PNG/JPG images and XMA sounds. Examples: `dashmain` (the main blades scene plus the `dash_BladeSwitch_*` and `dash_2ndLevelOpen` sounds), `gamesbla`, `mediabla`, the skins `dashuisk`, `dashskn1` and `dashskn2`, and `neon`. This revises the architecture above. The Blades theme should load these scenes with the XDK's own XUI runtime (`xuirun`/`xuirender`), which is the most authentic option. RetroDash registers its own versions of the dashboard's custom classes (`DashScene`, `CTitleListCtrl`, `CBladeMOTD` ...) to fill in the game library. The custom D3D engine is still the route for themes that aren't XUI-based.
+The user's console has the Blades dashboard 2.0.6717 at `Hdd:\Apps\6717\dash.xex` (with `shrdres.xzp`). Its 29 resources are XUI packages (`XUIZ`): compiled scenes (`.xur`), string tables (`.xus`), PNG/JPG images and XMA sounds. Examples: `dashmain` (the main blades scene plus the `dash_BladeSwitch_*` and `dash_2ndLevelOpen` sounds), `gamesbla`, `mediabla`, the skins `dashuisk`, `dashskn1` and `dashskn2`, and `neon`. This revises the architecture above. The Blades theme should load these scenes with the XDK's own XUI runtime (`xuirun`/`xuirender`), which is the most authentic option. SlopDash registers its own versions of the dashboard's custom classes (`DashScene`, `CTitleListCtrl`, `CBladeMOTD` ...) to fill in the game library. The custom D3D engine is still the route for themes that aren't XUI-based.
 
 How the file is laid out (proven by `tools/xexres.py`): the XEX2 image key is AES-ECB-decrypted with the retail key, then the image with AES-CBC (zero IV). It has hash-chained blocks of LZX chunks (32 KB window), and the resources come from header 0x2FF (name, address - load address, size). `tools/xzp.py` lists XUIZ packages: header 22 bytes, then entries `u32 size, u32 offset, u8 nameLen, UTF-16BE name`. The data sits at 22 + the header-size field.
 
@@ -34,8 +34,8 @@ How the file is laid out (proven by `tools/xexres.py`): the XEX2 image key is AE
 Header: `XUIB`, u32 version (5), u32 flags (bit 0: 40 more bytes of counts follow), u16 tool version, u32 size, u16 section count. Each section entry is 4-byte name, u32 offset, u32 size (STRN, VECT, QUAT, CUST, DATA ...). STRN entries are a u16 length plus UTF-16BE text; references to them are 1-based. Each DATA object is u16 class (STRN index), then u8 flags (1 = properties, 2 = children, 4 = timelines). With properties: u16 total count, then one block per class from XuiElement down to the object's class. A block is `0` when empty, otherwise `u8 ((n-1)<<3 | maskLen)`, a big-endian mask (bit 0 = first property) and the values in order. With children: u32 count, then the children. Depths below XuiElement: Canvas/Control/Image/Group/Text/Visual/presenters 1; Scene, Label, Button, List, Edit, SoundXAudio 2; TabScene, NavButton, BackButton, CommonList, ListItem 3. xui2bin needs `MSYS_NO_PATHCONV=1` under Git Bash.
 
 ## Assets (user's decision, 2026-10-07)
-The user wants the **authentic** Microsoft look rather than look-alikes. Microsoft's art, sounds and fonts can't be shipped with RetroDash, so:
-- an **importer** extracts the authentic assets from dashboard files the user supplies, and RetroDash ships none of them;
+The user wants the **authentic** Microsoft look rather than look-alikes. Microsoft's art, sounds and fonts can't be shipped with SlopDash, so:
+- an **importer** extracts the authentic assets from dashboard files the user supplies, and SlopDash ships none of them;
 - the Blades and NXE assets aren't on a current console, because 17559 runs the Metro dashboard. Those themes need the user to supply that era's dashboard files;
 - until assets are imported, a theme falls back to a plain neutral placeholder, not a look-alike.
 
@@ -52,8 +52,8 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
   - each keyframe is u32 time, u8 interpolation, 3 ease bytes, then the values.
 - `tools/xurlearn.py` decodes **all 263 Blades scenes**. It found 14 custom classes with stored properties plus 289 ClassOverride classes. An override class must derive from the element's class, or XUI fails with XUI_ERR_CAST_FAILED. The 303 classes are in `tools/blades_classes.json`; `tools/gen_classes.py` turns them into `src/theme/blades_classes.inc`, which `src/platform/stand_ins.cpp` registers.
 - Dashboard transports: `common://` is the dashcomm resource and `sharedres://` is `Hdd:\Apps\6717\shrdres.xzp`. Both are redirected in the hook, and also in the texture loader, which gets some locators without the hook rewriting them.
-- Blades' design canvas is 1120x770. RetroDash renders to 1280x720 (4:3 modes: 640x480) and scales the canvas uniformly to cover the screen.
-- **XBDM `screenshot` crashed the console** ("Fatal Crash intercepted") while RetroDash was running. Don't use it; the user takes photos instead.
+- Blades' design canvas is 1120x770. SlopDash renders to 1280x720 (4:3 modes: 640x480) and scales the canvas uniformly to cover the screen.
+- **XBDM `screenshot` crashed the console** ("Fatal Crash intercepted") while SlopDash was running. Don't use it; the user takes photos instead.
 
 ## Milestone: Blades runs full screen and navigates (0.0.12, 2026-10-07)
 - 0.0.12 renders the user's own Blades dashboard full screen at **native 1920x1080**. XUI's own device (`CXuiModule::Init`) picks the display resolution. The blades are fully navigable with the controller. The log is clean: no XUI errors.
@@ -72,4 +72,4 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **The Blades 6717 skin** (`tools/guideskin.py`): the 6717 skin.xur plus copies of its nearest visuals under the 13 names the 17559 Guide uses and 6717 lacks (to be checked on screen), packed back into an XZP (`tools/xzp.py build`, which round-trips the original byte for byte).
 - **How 17559 loads it (xam):** a start-up work item on the Guide's thread loads `\SystemRoot\huduiskin.xex`, builds `section://<module>,skin#skin.xur` (builder at 0x816C8A48, called at 0x816CEA2C), loads that skin and unloads the module, once. Replacing huduiskin.xex doesn't work: it loads before plugins, and it has a fixed 0x39000 slot. `media:` is xam's own drive (fonts), so it's left alone.
 - **RetroGuide.xex (`plugin/`):** a DashLaunch plugin at 0x81E80000, within a bl's reach of xam. If every word it relies on is 17559's, it makes one aligned store: the builder call becomes a call to its own builder, which gives `file://RetroGuide:/skin.xzp#skin.xur` (RetroGuide: = Usb:\Apps\RetroDash\Guide) when that file exists, and otherwise calls xam's builder. It logs to RetroGuide.log, including whether the Guide's skin had already loaded before it (then it only works if DashLaunch loads it earlier: to find out on the first test).
-- **Per theme:** each theme's Guide skin is at `Guide\<theme>\skin.xzp`; RetroDash copies the default theme's skin to `Guide\skin.xzp` (or removes it when that theme's Guide is set to System, Blades > Y > Guide). It applies from the next start.
+- **Per theme:** each theme's Guide skin is at `Guide\<theme>\skin.xzp`; SlopDash copies the default theme's skin to `Guide\skin.xzp` (or removes it when that theme's Guide is set to System, Blades > Y > Guide). It applies from the next start.

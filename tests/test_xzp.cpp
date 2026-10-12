@@ -1,4 +1,4 @@
-// PC test: RetroDash's XUI package reader against the packages in a real dash.xex.
+// PC test: SlopDash's XUI package reader against the packages in a real dash.xex.
 //   build/pc/test_xzp.exe <dash.xex> [shrdres.xzp]
 #include "core/xex.h"
 #include "core/xzp.h"

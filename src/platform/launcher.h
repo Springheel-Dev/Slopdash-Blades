@@ -1,4 +1,4 @@
-// Starting a game from the library. On success RetroDash ends and the game runs.
+// Starting a game from the library. On success SlopDash ends and the game runs.
 #pragma once
 
 #include "core/library.h"

@@ -25,6 +25,6 @@ LibraryScope CurrentLibraryScope();
 const std::vector<library::Game>& AllGames();
 size_t AllIndex(size_t game);
 
-// "retrodash://icon/<n>/<TitleID>": game n's own icon (a PNG), for the texture loader.
+// "slopdash://icon/<n>/<TitleID>": game n's own icon (a PNG), for the texture loader.
 std::wstring IconLocator(size_t game);
 bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size);

@@ -189,7 +189,7 @@ std::wstring PalText()
 std::wstring SystemInfo()
 {
     // (sizes as Memory shows them: GB of 2^30 bytes)
-    std::wstring s = L"Dashboard: RetroDash (Blades Homebrew)";
+    std::wstring s = L"Dashboard: SlopDash (Blades Homebrew)";
     static const struct { const char* root; const wchar_t* name; } kDrives[] = {
         { "hdd:\\", L"Hard drive" }, { "usb:\\", L"USB storage" } };
     for (int i = 0; i < 2; i++)

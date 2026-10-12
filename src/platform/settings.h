@@ -1,4 +1,4 @@
-// RetroDash's own settings: game:\RetroDash.ini, one "key=value" per line.
+// SlopDash's own settings: game:\RetroDash.ini, one "key=value" per line.
 // Lists are numbered keys: "<prefix>.1", "<prefix>.2"...
 #pragma once
 
