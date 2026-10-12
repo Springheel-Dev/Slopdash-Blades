@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- imagexex config for RetroDash.xex: an ordinary title (a dashboard is just a
+     title that DashLaunch starts as its Default). The 0xFFFF prefix marks a
+     homebrew title ID; this one is a placeholder until the project is named. -->
+<xex>
+  <titleid id="0xFFFF07D1"/>
+  <format>
+    <compressed />
+  </format>
+  <mediatypes>
+    <allpackages />
+  </mediatypes>
+  <gameregion>
+    <all />
+  </gameregion>
+  <version major="0" minor="0" build="80" qfe="0" />
+</xex>
