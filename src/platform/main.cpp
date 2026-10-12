@@ -705,7 +705,36 @@ public:
         return tab;
     }
 
+    // Frame timing: any frame over 25 ms is logged, split into this step
+    // (input, the theme's per-frame work, animation), drawing, and the rest
+    // (timers: the themes' own, and the wait for the TV's refresh).
+    static double Ms(const LARGE_INTEGER& a, const LARGE_INTEGER& b)
+    {
+        static LARGE_INTEGER f = {0};
+        if (!f.QuadPart)
+            QueryPerformanceFrequency(&f);
+        return (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)f.QuadPart;
+    }
+
     virtual void RunFrame()
+    {
+        LARGE_INTEGER t0;
+        QueryPerformanceCounter(&t0);
+        if (m_tFrame.QuadPart)
+        {
+            double all = Ms(m_tFrame, t0);
+            if (all > 25.0 && m_frame > 60)
+                Log("slow frame %u: %.1f ms (step %.1f, draw %.1f, rest %.1f)", m_frame, all, m_stepMs, m_drawMs,
+                    all - m_stepMs - m_drawMs);
+        }
+        m_tFrame = t0;
+        RunFrameInner();
+        LARGE_INTEGER t1;
+        QueryPerformanceCounter(&t1);
+        m_stepMs = Ms(t0, t1);
+    }
+
+    void RunFrameInner()
     {
         XINPUT_STATE pad;
         ZeroMemory(&pad, sizeof(pad));
@@ -889,13 +918,19 @@ public:
         bool detail = m_frame <= 3;
         if (detail)
             Log("frame %u: render", m_frame);
+        LARGE_INTEGER t0, t1;
+        QueryPerformanceCounter(&t0);
         HRESULT hr = CXuiModule::Render();
+        QueryPerformanceCounter(&t1);
+        m_drawMs = Ms(t0, t1);
         if (detail)
             Log("frame %u: rendered %08X", m_frame, (unsigned)hr);
         return hr;
     }
 
     DWORD m_frame, m_started, m_lastBeat;
+    LARGE_INTEGER m_tFrame;
+    double m_stepMs, m_drawMs;
     DWORD m_focusFrame;                 // when the focus last moved
     HXUIOBJ m_lastFocus;
     HXUIOBJ m_root;                 // dashmain.xur's tab scene (DashMainScene)
