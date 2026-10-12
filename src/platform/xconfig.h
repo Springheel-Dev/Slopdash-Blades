@@ -29,6 +29,7 @@ enum UserSetting
     kAudioFlags = 0x0B,
     kRetailFlags = 0x0C,
     kCountry = 0x0E,
+    kParentalFlags = 0x0F,          // one byte; bit 0x80: the remote control (1888 dash.xex, 92118B10)
 };
 
 enum ConsoleSetting
@@ -66,5 +67,39 @@ bool IsDaylightSaving();
 bool IsAutoOffOn();
 bool IsScreensaverOn();
 std::wstring SystemInfoText();
+
+// Changes, as 1888's dashboard makes them (its dash.xex's ExSetXConfigSetting
+// calls): Auto-Off 360 minutes or 0 (console setting 2), Screen Saver 10
+// minutes or 4096, off (console setting 1), both 2 bytes.
+bool SetAutoOff(bool on);
+bool SetScreensaver(bool on);
+// Audio: analog 0 Mono, 1 Dolby Pro Logic II; digital 0 Digital Stereo,
+// 1 Dolby Digital 5.1, 2 Dolby Digital with WMA Pro (1888's lists' order).
+int AnalogAudioIndex();
+int DigitalAudioIndex();
+bool SetAnalogAudio(int index);
+bool SetDigitalAudio(int index);
+// Remote Control: 1888's list, item 0 All Channels, item 1 Xbox 360 Media
+// Remote (its strings 122, 123, taken in order); item 0 is bit 0x80 of the
+// parental flags byte set (dash.xex 92118B10 reads it so).
+int RemoteIndex();
+bool SetRemote(int index);
+const wchar_t* RemoteName(int index);
+// Time zones (Xenia's table, as TimeZoneText): every one, the console's, and a
+// change (user settings 1 to 7, 4 bytes each, as 1888 writes them).
+int ZoneCount();
+const wchar_t* ZoneName(int index);
+int CurrentZone();
+bool SetZone(int index);
+// Locales: the names LocaleText uses, in XGetLocale's order (read only).
+int LocaleCount();
+const wchar_t* LocaleName(int index);
+int CurrentLocale();
+// The console's clock, set from a local date and time.
+bool SetLocalTime(const SYSTEMTIME& local);
+// Display: what the console runs now (read only: a change needs 1888's
+// can-you-see-it check, which isn't built).
+bool IsWidescreen();
+bool IsPal60();
 
 }  // namespace xconfig
