@@ -5,7 +5,7 @@
 // front cover). Titles cached before covers were fetched get topped up once.
 // At startup the cache is read for every game; titles without an entry are
 // fetched on a background thread, so nothing waits on the network. After that
-// RetroDash works offline.
+// SlopDash works offline.
 #pragma once
 
 #include <string>

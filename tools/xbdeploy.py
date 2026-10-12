@@ -1,5 +1,5 @@
-"""Copies RetroDash (and optionally RetroGuide / the Guide package) to the console,
-checks the sizes, restarts RetroDash and waits until it's running again.
+"""Copies SlopDash (and optionally RetroGuide / the Guide package) to the console,
+checks the sizes, restarts SlopDash and waits until it's running again.
 
     python tools/xbdeploy.py <console ip> [rd] [guide] [pkg <file>] [norestart]
 
@@ -49,12 +49,12 @@ def main():
             try:
                 y = Xbdm(host)
                 if any('name="RetroDash.xex"' in l for l in y.cmd("modules")[1]):
-                    print("RetroDash running")
+                    print("SlopDash running")
                     return
             except OSError:
                 pass
             time.sleep(2)
-        print("RetroDash not seen running")
+        print("SlopDash not seen running")
 
 
 if __name__ == "__main__":

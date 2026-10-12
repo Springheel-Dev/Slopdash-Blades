@@ -1,6 +1,6 @@
 // The System blade's settings screens (consoles#dashSys*.xur). The dashboard's
 // code filled them in and saved the changes; here they show the console's real
-// settings (platform/xconfig.h) and, where RetroDash can do it safely, change
+// settings (platform/xconfig.h) and, where SlopDash can do it safely, change
 // them. Family Settings are left alone. Included by blades.cpp, inside its
 // anonymous namespace (it uses the helpers there).
 //
@@ -162,7 +162,7 @@ struct SettingsEntry
 {
     const wchar_t* label;
     const wchar_t* scene;
-    const wchar_t* about;           // RetroDash's own wording
+    const wchar_t* about;           // SlopDash's own wording
     std::wstring (*current)();
 };
 
@@ -294,7 +294,7 @@ HRESULT ClockDstProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
 // --- List screens: the Language screen's layout, reused ----------------------
 // consoles#dashSysCslSetLanguage.xur (scene dashLanguageSettings, list
 // dashCLanguage) is a header, a list, and a panel with "Current Setting" and a
-// description. RetroDash's own screens (Themes, Library Settings, Scan Paths,
+// description. SlopDash's own screens (Themes, Library Settings, Scan Paths,
 // the folder browser, Library View) are that screen with a ListScreen behind
 // it; opened plainly, it's the console's Language setting.
 class ListScreen

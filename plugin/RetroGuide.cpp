@@ -1,4 +1,4 @@
-// RetroGuide: a DashLaunch plugin that gives the system Guide RetroDash's
+// RetroGuide: a DashLaunch plugin that gives the system Guide SlopDash's
 // theme skin (for Blades, the 2.0.6717 Blades Guide's), on system 2.0.17559
 // only. Copyright Jakben Imbel.
 //
@@ -11,7 +11,7 @@
 // Guide's thread loads \SystemRoot\huduiskin.xex, asks a locator builder
 // (0x816c8a48) for "section://<module>,skin#skin.xur", hands that to XUI's
 // skin loader, then unloads the module. RetroGuide changes the one call to the
-// builder (0x816cea2c) into a call to its own: if RetroDash has put a skin at
+// builder (0x816cea2c) into a call to its own: if SlopDash has put a skin at
 // Usb:\Apps\RetroDash\Guide\skin.xzp, the locator becomes
 // "file://RetroGuide:/skin.xzp#skin.xur"; if not (no skin chosen, or the
 // stick not ready yet) it calls xam's own builder and the Guide is untouched.
@@ -141,11 +141,11 @@ const WCHAR kSkinUrl[] = L"file://RetroGuide:/skin.xzp#skin.xur";
 // The system's own skin (17559's), in the same package: loaded after ours, it
 // brings back the visuals only it has, while the names both have stay ours.
 
-// The skin RetroDash chose: its folder becomes the RetroGuide: drive.
+// The skin SlopDash chose: its folder becomes the RetroGuide: drive.
 const char kGuideDevice[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide";
 const char kGuideDrive[] = "\\System??\\RetroGuide:";
 const char kSkinFile[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\skin.xzp";
-// Made by RetroDash (or over XBDM while testing): the skin is loaded again.
+// Made by SlopDash (or over XBDM while testing): the skin is loaded again.
 const char kTrigger[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\reload";
 // Blades (launch): one package, the frame, the screens, the skin and the art.
 const char k1888File[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\blades1888.xzp";
@@ -211,9 +211,9 @@ bool FileExists(const char* path, bool emptyToo = false)
 }
 
 
-// The theme RetroDash starts in (written by it: game:\Guide\theme.txt, see
+// The theme SlopDash starts in (written by it: game:\Guide\theme.txt, see
 // src/platform/themes.cpp): the Guide follows it. Blades (launch) has its own
-// package; with no theme.txt yet (an older RetroDash), the package decides.
+// package; with no theme.txt yet (an older SlopDash), the package decides.
 bool Want1888()
 {
     HANDLE h = CreateFileA("RetroGuide:\\theme.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -373,7 +373,7 @@ DWORD WINAPI Reloader(LPVOID)
 {
     // While the format work is being tested, nothing loads by itself: a skin
     // that crashes xam at start-up would do it at every start-up (0.6). The
-    // skin is loaded when the request counter changes (over XBDM; RetroDash
+    // skin is loaded when the request counter changes (over XBDM; SlopDash
     // later). File checks from here proved unreliable after start-up (0.4, 0.5).
     LONG handled = g_reloadRequest;
     Log("reload request counter at %08X, Blades screens switch at %08X", (unsigned)(DWORD)&g_reloadRequest,
@@ -460,10 +460,23 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             else if (!_wcsicmp(name, L"Congratulations.xur"))
                 mine = L"CP_Congratulations.xur";
         }
+        // The console's device selector (deviceselector.xex: section://@2,media#),
+        // 1888's (its own media#: the same classes) - 17559's drew small in the
+        // frame's corner, its title over the clock.
+        // (Its module is in the base, the file name alone in the path: 0.42
+        // looked for "#" in the path and never matched.)
+        else if (FromModule(base, path, L"media"))
+        {
+            LPCWSTR name = file ? file + 1 : path;
+            if (!_wcsicmp(name, L"DeviceSelector.xur"))
+                mine = L"DS_DeviceSelector.xur";
+            else if (!_wcsicmp(name, L"DeviceFull.xur"))
+                mine = L"DS_DeviceFull.xur";
+        }
         if (mine)
         {
             HRESULT hr = create(k1888Base, mine, init, 0, 0, scene);
-            if (InterlockedIncrement(&g_scenes) <= 60 || SigninModule(base, path))
+            if (InterlockedIncrement(&g_scenes) <= 400 || SigninModule(base, path))
                 Log("1888 Guide: %S -> %08X", mine, (unsigned)hr);
             if (SigninModule(base, path))
                 FlushLog();
@@ -480,7 +493,7 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             return hr;
     }
     HRESULT hr = create(base, path, init, 0, 0, scene);
-    if (InterlockedIncrement(&g_scenes) <= 60 || SigninModule(base, path))
+    if (InterlockedIncrement(&g_scenes) <= 400 || SigninModule(base, path))
         Log("scene %S | %S -> %08X", base ? base : L"-", path ? path : L"-", (unsigned)hr);
     if (SigninModule(base, path))
         FlushLog();
@@ -539,7 +552,7 @@ void Install()
     Log("RetroGuide: -> %s: %08X", kGuideDevice, (unsigned)s);
     if (!NT_OK(s))
         return;
-    // RetroDash's cache (the profiles' gamerscore and pictures, for the Guide's gamer card).
+    // SlopDash's cache (the profiles' gamerscore and pictures, for the Guide's gamer card).
     KSTRING cacheLink, cacheDevice;
     RtlInitAnsiString(&cacheLink, "\\System??\\RetroDashCache:");
     RtlInitAnsiString(&cacheDevice, "\\Device\\Mass0\\Apps\\RetroDash\\cache");
@@ -584,7 +597,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.41 (for system 2.0.17559)");
+    Log("RetroGuide 0.43 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     // No log file: a thread writing it to the stick got stuck in the file

@@ -160,7 +160,7 @@ bool DeleteTree(const std::string& path)
     return RemoveDirectoryA(path.c_str()) && ok;
 }
 
-// RetroDash's own per-game folders, next to RetroDash.xex (it relies on no other
+// SlopDash's own per-game folders, next to RetroDash.xex (it relies on no other
 // dashboard): game:\Screenshots\<TID>\ and game:\Trainers\<TID>\.
 std::string GameDataDir(const char* kind, unsigned tid)
 {
@@ -330,7 +330,7 @@ private:
     std::wstring m_note;
 };
 
-// --- Screenshots (RetroDash's: game:\Screenshots\<TID>\*.bmp) ---------------------------
+// --- Screenshots (SlopDash's: game:\Screenshots\<TID>\*.bmp) ---------------------------
 class ScreenshotsScreen : public ListScreen
 {
 public:
@@ -355,8 +355,8 @@ public:
     std::wstring About(int i)
     {
         if (i < 0 || i >= (int)m_files.size())
-            return L"RetroDash keeps this game's screenshots in its Screenshots folder. Taking them during a "
-                   L"game needs RetroDash's own in-game plugin, which isn't built yet.";
+            return L"SlopDash keeps this game's screenshots in its Screenshots folder. Taking them during a "
+                   L"game needs SlopDash's own in-game plugin, which isn't built yet.";
         return std::wstring(L"X: delete this screenshot.");
     }
     void Preview(HXUIOBJ scene, int i)
@@ -468,8 +468,8 @@ private:
     Confirm m_confirm;
 };
 
-// --- Trainers (RetroDash's: game:\Trainers\<TID>\) -------------------------------------
-// RetroDash can't load trainers into a game yet (that takes a trainer loader of
+// --- Trainers (SlopDash's: game:\Trainers\<TID>\) -------------------------------------
+// SlopDash can't load trainers into a game yet (that takes a trainer loader of
 // its own); it lists the game's trainers and remembers which are switched on,
 // ready for when it can.
 class TrainersScreen : public ListScreen
@@ -499,8 +499,8 @@ public:
     }
     std::wstring About(int i)
     {
-        std::wstring note = L"Put this game's trainers in RetroDash's Trainers\\" + Widen(TitleHex(m_tid)) +
-                            L" folder. RetroDash can't load them into the game yet.";
+        std::wstring note = L"Put this game's trainers in SlopDash's Trainers\\" + Widen(TitleHex(m_tid)) +
+                            L" folder. SlopDash can't load them into the game yet.";
         if (i < 0 || i >= (int)m_files.size())
             return note;
         return Widen(m_files[i].path) + L"\r\n\r\nA: switch it on or off.\r\n\r\n" + note;
@@ -512,7 +512,7 @@ public:
         SetSetting(Key(i).c_str(), IsOn(i) ? "" : "on");
         g_generation++;
         SetStatus(scene, std::wstring(IsOn(i) ? L"Switched on" : L"Switched off") +
-                             L" (it takes effect once RetroDash can load trainers).");
+                             L" (it takes effect once SlopDash can load trainers).");
     }
 
 private:
@@ -809,7 +809,7 @@ HRESULT OpenGameMenu(HXUIOBJ from, int game)
 }
 
 // --- The game played last (Xbox LIVE blade's billboard: dashcomm#TitleMetadata.xur) ---
-// RetroDash remembers the last game it started (launcher.cpp: recent.title).
+// SlopDash remembers the last game it started (launcher.cpp: recent.title).
 struct RecentGame
 {
     HXUIOBJ meta;
