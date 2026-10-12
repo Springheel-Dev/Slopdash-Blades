@@ -829,7 +829,7 @@ void FillSigninList()
     g_signinList.clear();
     const std::vector<ProfileEntry>& all = Profiles();
     for (size_t i = 0; i < all.size(); i++)
-        if (all[i].gamertag != L"ABadAvatar")    // the exploit profile stays hidden (RetroDash-wide)
+        if (all[i].gamertag != L"ABadAvatar")    // the exploit profile stays hidden (SlopDash-wide)
             g_signinList.push_back(all[i]);
 }
 
@@ -868,7 +868,7 @@ HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         if (d->bItemData && d->iItem >= 0 && d->iItem < (int)g_signinList.size())
         {
             // signin.xex (90102140): line 2 is "Xbox Live" (its string 15) for a
-            // profile with Xbox Live (901021BC; RetroDash knows it from the
+            // profile with Xbox Live (901021BC; SlopDash knows it from the
             // system while the profile is signed in, and keeps it). Line 3 is
             // where it is: "HDD" (14), or "MU" (35; the user's choice for USB).
             const ProfileEntry& pe = g_signinList[d->iItem];
@@ -906,7 +906,7 @@ HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
             Log("1888 sign in: %S: %s", g_signinList[i].gamertag.c_str(), started ? "signing in" : "FAILED");
             msg->bHandled = TRUE;
             // Straight back to the dashboard: adding signin.xex's status.xur
-            // here, inside the list's own press, froze RetroDash (0.0.96). The
+            // here, inside the list's own press, froze SlopDash (0.0.96). The
             // console's Guide (SystemGuideSignIn) shows 1888's status instead.
             HudClose();
         }
@@ -916,7 +916,7 @@ HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
 
 // With RetroGuide's 1888 Guide running, Sign In is the console's own Guide
 // (one Guide: the Guide button closes it), its sign-in scenes 1888's
-// (plugin/RetroGuide.cpp). Without it, RetroDash's own copy below.
+// (plugin/RetroGuide.cpp). Without it, SlopDash's own copy below.
 bool SystemGuideSignIn()
 {
     HANDLE plugin = NULL;
@@ -925,7 +925,7 @@ bool SystemGuideSignIn()
         return false;
     DWORD r = XShowSigninUI(1, 0);
     Log("1888 sign in: the console's Guide: %u", (unsigned)r);
-    // With RetroGuide loaded, never RetroDash's own copy as well: refused
+    // With RetroGuide loaded, never SlopDash's own copy as well: refused
     // (the console's Guide already open), it opened behind the console's one,
     // two Guides on screen (0.0.111).
     (void)r;
@@ -1154,7 +1154,7 @@ const DWORD kMetaPrebuildTimer = 0x4D455432;    // "MET2"
 // The panel's visual (metaScene_1line) shows the "Current Setting" in a text
 // presenter of its own, data 4 (Pane_txtCurrentSetting): MetaPanelScene answers it.
 std::map<HXUIOBJ, std::wstring> g_metaValues;   // panel -> its current-setting line
-// Buttons RetroDash gave another job (System: Computers -> Themes): their text.
+// Buttons SlopDash gave another job (System: Computers -> Themes): their text.
 const wchar_t* OwnDescription(const std::wstring& id)
 {
     if (id == L"navSystemSetUp")    // the System blade's Themes (SystemBladeSetup)
@@ -1191,7 +1191,7 @@ void ArcadeMeta(HXUIOBJ shown, const std::wstring& scene)
         line = b;
     }
     else if (scene == L"2500_metaDownload.xur")
-        // Offline (as RetroDash is): the "Connect to Xbox Live" wording.
+        // Offline (as SlopDash is): the "Connect to Xbox Live" wording.
         line = L"Choose from a variety of games, including arcade classics, puzzles, board games, and more. "
                L"Connect to Xbox Live now and try out all of the games for free.";
     else if (scene == L"2500_metaRecentGame.xur")
@@ -1226,7 +1226,7 @@ void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
     AddScene(panel, L"dashmain", scene.c_str(), &shown);     // the resolver finds its package
     ArcadeMeta(shown, scene);
     // Computers (dashcomm#742_metaByDevice.xur): which computer is connected;
-    // RetroDash connects to none, so 1888's own "not connected" words.
+    // SlopDash connects to none, so 1888's own "not connected" words.
     if (scene == L"742_metaByDevice.xur")
     {
         bool mce = g_metaFor[obj] == L"btnMediaCenter";
@@ -1412,7 +1412,7 @@ HRESULT MetaPanelProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
 HRESULT DashSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     // Xbox Live Arcade's Last Played Game (btnRecent): its file opens 1888's
-    // title options screen, which 1888's Arcade code filled in; RetroDash's
+    // title options screen, which 1888's Arcade code filled in; SlopDash's
     // own game menu for that game instead, or nothing without one.
     if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
         ElementId(((XUINotify*)msg->pvData)->hObjSource) == L"btnRecent")
@@ -1448,7 +1448,7 @@ HRESULT SettingsRootProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*,
     return S_OK;
 }
 
-// --- the games blade: RetroDash's own buttons ----------------------------------------
+// --- the games blade: SlopDash's own buttons ----------------------------------------
 // The user's choice: Demos becomes Game Library (every game but Xbox Live
 // Arcade's), Trailers goes, signed in or out; Played Games is the whole library
 // and Xbox Live Arcade > My Arcade Games its Arcade games. Each sets the
@@ -1506,7 +1506,7 @@ void GamesBladeSetup(HXUIOBJ content)
     Log("1888 games blade: Game Library in place of Demos, Trailers gone, %u rows in order", (unsigned)rows.size());
 }
 
-// The System blade (DashSystemScene): RetroDash is a theme loader, and its
+// The System blade (DashSystemScene): SlopDash is a theme loader, and its
 // Themes takes Initial Setup's place (the user's choice), with its icon.
 void SystemBladeSetup(HXUIOBJ content)
 {
@@ -1564,7 +1564,7 @@ void ToggleTray()
     bool open = was == 0x60 || was == 0x64;
     Log("1888 tray: was %02X, %s", (unsigned)was, open ? "closing" : "opening");
     // 0x8B sends no reply: given a buffer for one, the call waited for it
-    // forever and RetroDash froze (0.0.111).
+    // forever and SlopDash froze (0.0.111).
     BYTE move[16] = { 0x8B, (BYTE)(open ? 0x62 : 0x60) };
     HalSendSMCMessage(move, NULL);
 }
@@ -1958,7 +1958,7 @@ public:
             UseM6Visuals();
             // As dash.xex chooses (920A5800): the console's retail flags (XConfig
             // user setting 12). 0x40 clear: the first-run setup (BootOOBE);
-            // otherwise, started for no particular reason (as RetroDash is),
+            // otherwise, started for no particular reason (as SlopDash is),
             // BootLive with 0x4 set, else BootGames.
             DWORD flags = xconfig::ReadU32(xconfig::kUser, xconfig::kRetailFlags, 0x40);
             const wchar_t* from = !(flags & 0x40) ? L"BootOOBE" : (flags & 0x4) ? L"BootLive" : L"BootGames";

@@ -133,7 +133,7 @@ void SetNumber(HXUIOBJ parent, const wchar_t* id, int n)
 
 // --- the profile ---------------------------------------------------------------
 
-// Whoever the console has signed in (auto sign-in, or the Guide): RetroDash
+// Whoever the console has signed in (auto sign-in, or the Guide): SlopDash
 // has no sign-in of its own; it shows that profile and follows changes.
 
 bool ReadGamertag(int user, wchar_t (&out)[XUSER_NAME_SIZE + 1])
@@ -152,7 +152,7 @@ bool ReadGamertag(int user, wchar_t (&out)[XUSER_NAME_SIZE + 1])
 
 // The card's numbers: gamerscore, reputation, zone. 0.0.17 and 0.0.18 called
 // XUserReadProfileSettings synchronously and the console switched off inside
-// the call; 0.0.41 asked asynchronously (title ID 0, i.e. RetroDash's own,
+// the call; 0.0.41 asked asynchronously (title ID 0, i.e. SlopDash's own,
 // which has no settings in the profile) and the read never finished. These
 // are the dashboard's settings, so this asks for title FFFE07D1, still
 // asynchronously; the card's timer collects the answer or gives up.
@@ -290,7 +290,7 @@ void BuildGamerCard(HXUIOBJ obj, const XUIElementPropVal* vals, const bool* set)
     // The mode ("Macro" on the Games blade), asked of XUI itself: it may store
     // the property without calling our setter.
     // Our own copy of P0; XUI's isn't read (on the Xbox LIVE blade it came back
-    // as garbage, and a bad pointer there crashed RetroDash on sign-out).
+    // as garbage, and a bad pointer there crashed SlopDash on sign-out).
     std::wstring mode;
     const XUIElementPropVal* ownMode = StandInProperty(obj, L"XuiGamerCard", 0);
     if (ownMode && ownMode->type == XUI_EPT_STRING && ownMode->szVal)
@@ -575,7 +575,7 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
     }
     // Arcade's own parts of the panel (the game's gamerscore, its achievements,
     // its leaderboard) aren't filled in here: their placeholders ("<#/#>",
-    // "<# of #>"...) showed around RetroDash's own (0.0.109).
+    // "<# of #>"...) showed around SlopDash's own (0.0.109).
     static const wchar_t* const kArcadeParts[] = { L"scnGame", L"scnAchievements", L"scnTitleLeaderboard" };
     for (int i = 0; i < 3; i++)
     {
@@ -956,7 +956,7 @@ void PlayBannerLoops(HXUIOBJ obj, int depth)
 // plain XuiScene) XUI hands it back empty, as with the gamer card's mode: then
 // our own copy of the property, else the slot's usual banner.
 // (XUI's own copy isn't read at all: on the Xbox LIVE blade's signed-out
-// content it came back as a bad pointer, and reading it crashed RetroDash on
+// content it came back as a bad pointer, and reading it crashed SlopDash on
 // sign-out, 0.0.67.)
 std::wstring BannerOf(HXUIOBJ obj)
 {
@@ -1422,7 +1422,7 @@ public:
     }
 
     // --- the profile picker ------------------------------------------------------
-    // RetroDash's own way to switch profile (the Guide's sign-in screen still
+    // SlopDash's own way to switch profile (the Guide's sign-in screen still
     // works too): pressing the gamer card, or the signed-out card, swaps the
     // blade's content for a list of the console's profiles; A signs that one
     // in, B goes back.
@@ -1499,7 +1499,7 @@ public:
         if (!m_picker)
             return;
         // Focus goes back to the blade's buttons first: destroying the focused
-        // button left nothing focused (0.0.45), and the next B then left RetroDash.
+        // button left nothing focused (0.0.45), and the next B then left SlopDash.
         HXUIOBJ picker = m_picker;
         m_picker = m_pickerFocus = NULL;
         if (m_content)

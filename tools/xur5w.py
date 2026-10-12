@@ -1,5 +1,5 @@
 """Writes a XUI binary scene in the 2005-6 format (XUIB version 5), the one
-RetroDash's XUI runtime reads (it refuses tools/xur5to8.py's version 8:
+SlopDash's XUI runtime reads (it refuses tools/xur5to8.py's version 8:
 8030000D), from a tree read by tools/xur.py.
 
     python tools/xur5w.py <xui_schema.txt> <in.xur> <out.xur>    (a round trip)

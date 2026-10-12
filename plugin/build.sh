@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds RetroGuide.xex (the DashLaunch plugin for the system Guide's skin)
-# with the XDK's own compiler, as ../build.sh does for RetroDash.
+# with the XDK's own compiler, as ../build.sh does for SlopDash.
 set -euo pipefail
 cd "$(dirname "$0")"
 

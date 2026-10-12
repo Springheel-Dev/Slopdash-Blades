@@ -43,7 +43,7 @@ bool LoadAchievements(XUID xuid, AchievementData& out, bool cardOnly = false);
 // The last data loaded (the screen and the texture loader share it).
 AchievementData& CurrentAchievements();
 
-// "retrodash://ach/t/<title>/<id>" a title's picture, "retrodash://ach/a/<item>/<id>"
+// "slopdash://ach/t/<title>/<id>" a title's picture, "slopdash://ach/a/<item>/<id>"
 // an achievement's, for the texture loader.
 std::wstring AchTitleLocator(size_t title);
 std::wstring AchItemLocator(size_t item);

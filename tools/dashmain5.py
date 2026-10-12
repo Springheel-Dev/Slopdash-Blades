@@ -4,15 +4,15 @@ user's choice: 1888's sizes, text and positions; 6717's Marketplace blade).
 
     python tools/dashmain5.py <upgraded 1888 dashmain.xur> <out dashmain5.xzp>
 
-The input is 1888's dashmain.xur as RetroDash upgrades it (src/core/xur.cpp,
+The input is 1888's dashmain.xur as SlopDash upgrades it (src/core/xur.cpp,
 Upgrade1888). The output is a package holding the new dashmain.xur alone,
-written in version 5 (tools/xur5w.py: RetroDash's XUI runtime refuses 8);
-RetroDash loads it from the theme folder ahead of every other package named
+written in version 5 (tools/xur5w.py: SlopDash's XUI runtime refuses 8);
+SlopDash loads it from the theme folder ahead of every other package named
 dashmain (src/platform/resources.cpp), so the scene's images still come from
 1888's own.
 
 How the five blades are laid out (numbered as 6717's dashmain numbers them,
-which RetroDash's code follows: Tab1 Marketplace, Tab2 Xbox Live .. Tab5
+which SlopDash's code follows: Tab1 Marketplace, Tab2 Xbox Live .. Tab5
 System, Tab6 the first-run setup; frames "1To2", "2Open"...):
   * Xbox Live .. System selected: everything as 1888 has it with that blade
     selected, moved one tab to the right (LEFT_SLOT, the spacing of 1888's
@@ -25,7 +25,7 @@ System, Tab6 the first-run setup; frames "1To2", "2Open"...):
     above, so nothing jumps between them.
 New parts (none of 1888's file is lost): the Marketplace's label, its tab
 shapes (left and right), its top piece, its colour parts (drawn with 6717's
-skin, which RetroDash loads under the prefix M6: they're given it at run
+skin, which SlopDash loads under the prefix M6: they're given it at run
 time), its wallpaper and Tab1 (6717's Marketplace scene class, DashMPScene,
 laid out as 1888's Xbox Live blade).
 """
@@ -78,7 +78,7 @@ OLD_TAB = {j: "Tab%d" % j for j in range(1, 6)}          # 1888: Tab1 Xbox Live 
 # The colour parts: shared by the blades, their visual says whose colour.
 COLOUR = ["BG_color_1", "BG_color_2", "color_highlight_left", "color_highlight_rt"]
 MP_COLOUR = {c: c + "_mp" for c in COLOUR}
-# 6717's skin's Marketplace visuals, under the prefix RetroDash loads that skin
+# 6717's skin's Marketplace visuals, under the prefix SlopDash loads that skin
 # with (M6): named with it (0.0.111 gave the parts the prefix at run time, and
 # the timelines' own visual changes lost it: the blade drew grey).
 MP_VISUAL = {"bgcolor": "M6blade_5_bgcolor", "highlight": "M6blade_5_highlight", "jewel": "M6blade_5_jewel"}

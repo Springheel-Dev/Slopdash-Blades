@@ -29,7 +29,7 @@ void Open()
     g_opened = true;
     // The previous run's log is kept (a relaunch over a running build would
     // otherwise lose it), and the one before: a theme switch relaunches
-    // RetroDash, so the run before it would be gone by the time it's read.
+    // SlopDash, so the run before it would be gone by the time it's read.
     DeleteFileA("game:\\RetroDash.prev2.log");
     MoveFileA("game:\\RetroDash.prev.log", "game:\\RetroDash.prev2.log");
     MoveFileA("game:\\RetroDash.log", "game:\\RetroDash.prev.log");

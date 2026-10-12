@@ -187,7 +187,7 @@ bool SwitchTheme(const std::string& id)
         return false;
     if (id == CurrentTheme())
         return true;
-    // Each theme is its own set of scenes and classes: RetroDash restarts into it.
+    // Each theme is its own set of scenes and classes: SlopDash restarts into it.
     if (!WriteValue(kNextKey, id))
         return false;
     Log("themes: switching to %s", id.c_str());

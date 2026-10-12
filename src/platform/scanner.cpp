@@ -183,14 +183,14 @@ std::wstring IconLocator(size_t game)
     // The title ID too: XUI keeps textures by name, and a rescan moves games
     // to other positions (the number alone would show an old icon).
     wchar_t buf[48];
-    _snwprintf_s(buf, 48, _TRUNCATE, L"retrodash://icon/%u/%08X", (unsigned)game,
+    _snwprintf_s(buf, 48, _TRUNCATE, L"slopdash://icon/%u/%08X", (unsigned)game,
                  game < g_games.size() ? g_games[game].titleId : 0);
     return buf;
 }
 
 bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
-    static const wchar_t kPrefix[] = L"retrodash://icon/";
+    static const wchar_t kPrefix[] = L"slopdash://icon/";
     const size_t n = sizeof(kPrefix) / sizeof(kPrefix[0]) - 1;
     if (wcsncmp(locator, kPrefix, n) != 0)
         return false;
