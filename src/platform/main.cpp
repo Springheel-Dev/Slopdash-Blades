@@ -25,6 +25,7 @@
 #include "platform/fetcher.h"
 #include "platform/scanner.h"
 #include "platform/profiles.h"
+#include "platform/https.h"
 #include "platform/themes.h"
 #include "theme/blades.h"
 #include "theme/blades1888.h"
@@ -766,6 +767,17 @@ public:
             Log("auto: the Xbox button: %u", (unsigned)r);
             g_autoKey = 0;
         }
+        else if (g_autoKey >= 0xF006 && g_autoKey <= 0xF008)
+        {
+            // Test automation: an HTTPS fetch (the store's repos), logged.
+            static const char* const kUrls[] = {
+                "https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini",
+                "https://raw.githubusercontent.com/XboxUnity/AuroraScripts/master/UtilityScripts/HomebrewStore/Repos/"
+                "consolemods.org.ini",
+                "http://example.com/" };
+            HttpsProbe(kUrls[g_autoKey - 0xF006]);
+            g_autoKey = 0;
+        }
         else if (g_autoKey == 0xF005)
         {
             // Test automation: player 1 switched to the next profile on the
@@ -1064,13 +1076,14 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
 {
     if (!name)
         return E_INVALIDARG;
-    if (!wcsncmp(name, L"slopdash://gamerpic/", 21))
+    static const wchar_t kGamerpic[] = L"slopdash://gamerpic/", kIcon[] = L"slopdash://icon/";
+    if (!wcsncmp(name, kGamerpic, ARRAYSIZE(kGamerpic) - 1))
         return GamerPictureTexture(device, name, info, tex);
     std::wstring resolved;
     const wchar_t* path = ResolveLocator(name, resolved) ? resolved.c_str() : name;
     const unsigned char* data = NULL;
     unsigned size = 0;
-    bool isIcon = !wcsncmp(name, L"slopdash://icon/", 17);
+    bool isIcon = !wcsncmp(name, kIcon, ARRAYSIZE(kIcon) - 1);
     if ((LocatorBytes(path, &data, &size) || IconPng(name, &data, &size) || ProfilePng(name, &data, &size) ||
          AchievementPng(name, &data, &size)) && png::IsPng(data, size))
     {
