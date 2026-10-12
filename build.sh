@@ -16,7 +16,7 @@ INC="$(w "$XEDK/include/xbox")"
 # The C/C++ standard library headers live in the Tech Preview compiler folder.
 CRT="$(w "$XEDK/TechPreview/Jul12Compiler/include/xbox")"
 
-SOURCES=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/platform/resources.cpp src/theme/blades.cpp src/theme/blades1888.cpp src/core/xex.cpp src/core/xzp.cpp src/core/xma.cpp src/core/xur.cpp src/core/stfs.cpp src/core/xdbf.cpp src/platform/achievements.cpp src/core/png.cpp src/core/library.cpp src/platform/scanner.cpp src/platform/net.cpp src/platform/fetcher.cpp src/core/http.cpp src/core/catalog.cpp src/platform/launcher.cpp src/platform/profiles.cpp src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp src/platform/library_settings.cpp)
+SOURCES=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/platform/resources.cpp src/theme/blades.cpp src/theme/blades1888.cpp src/core/xex.cpp src/core/xzp.cpp src/core/xma.cpp src/core/xur.cpp src/core/stfs.cpp src/core/xdbf.cpp src/platform/achievements.cpp src/core/png.cpp src/core/library.cpp src/platform/scanner.cpp src/platform/net.cpp src/platform/https.cpp src/platform/fetcher.cpp src/core/http.cpp src/core/catalog.cpp src/platform/launcher.cpp src/platform/profiles.cpp src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp src/platform/library_settings.cpp)
 mkdir -p build/obj
 
 # -W4 -WX: all warnings as errors. -GR- -EHsc: no RTTI, C++ exceptions only.
@@ -25,14 +25,36 @@ objs=()
 for src in "${SOURCES[@]}"; do
     obj="build/obj/$(basename "${src%.*}").obj"
     INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W4 -WX -Ox -MT -GR- -EHsc -TP \
-        -D _XBOX -D NDEBUG -I src \
+        -D _XBOX -D NDEBUG -I src -I third_party/bearssl/inc \
         -FI"$INC\\xbox_intellisense_platform.h" -Fo"$obj" "$src"
     objs+=("$obj")
 done
 
+# BearSSL (third_party/bearssl, MIT): the store's HTTPS. Built once into
+# build/bearssl.lib (delete it to rebuild). Its platform detection is turned
+# off: the console has no OS random or clock source it knows (SlopDash seeds
+# it and sets the time itself), and none of its x86 / POWER8 code applies.
+if [ ! -f build/bearssl.lib ]; then
+    mkdir -p build/bearssl
+    BR_DEFS=(-D BR_USE_URANDOM=0 -D BR_USE_WIN32_RAND=0 -D BR_USE_UNIX_TIME=0 -D BR_USE_WIN32_TIME=0
+             -D BR_RDRAND=0 -D BR_AES_X86NI=0 -D BR_SSE2=0 -D BR_POWER8=0 -D BR_INT128=0 -D BR_UMUL128=0
+             -D BR_LE_UNALIGNED=0 -D BR_BE_UNALIGNED=0 -D BR_64=1)
+    brobjs=()
+    while IFS= read -r src; do
+        rel="${src#third_party/bearssl/src/}"
+        obj="build/bearssl/${rel//\//_}"
+        obj="${obj%.c}.obj"
+        INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W1 -Ox -MT -TC -D inline=__inline -D _XBOX -D NDEBUG "${BR_DEFS[@]}" \
+            -I third_party/bearssl/inc -I third_party/bearssl/src \
+            -FI"$INC\\xbox_intellisense_platform.h" -Fo"$obj" "$src" | grep -v "^[a-z0-9_]*.c$" || true
+        brobjs+=("$obj")
+    done < <(find third_party/bearssl/src -name '*.c' | sort)
+    "$BIN/lib.exe" -nologo -OUT:build/bearssl.lib "${brobjs[@]}"
+fi
+
 # -XEX:NO: a plain PE; imagexex turns it into the .xex below.
 LIB="$(w "$XEDK/lib/xbox")" "$BIN/link.exe" -nologo -RELEASE -OPT:REF -XEX:NO \
-    -MAP:build/RetroDash.map -OUT:build/RetroDash.exe "${objs[@]}" \
+    -MAP:build/RetroDash.map -OUT:build/RetroDash.exe "${objs[@]}" build/bearssl.lib \
     xapilib.lib xboxkrnl.lib d3d9.lib d3dx9.lib xgraphics.lib xinput2.lib xmcore.lib \
     xuirun.lib xuirender.lib xonline.lib xnet.lib xaudio2.lib xmahal.lib x3daudio.lib libcpMT.lib
 

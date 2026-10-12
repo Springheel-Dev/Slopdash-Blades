@@ -20,16 +20,16 @@ std::string Lower(const std::string& s)
 
 bool ParseUrl(const std::string& url, Url& out)
 {
-    const std::string scheme = "http://";
-    if (url.compare(0, scheme.size(), scheme) != 0)
+    out.secure = url.compare(0, 8, "https://") == 0;
+    if (!out.secure && url.compare(0, 7, "http://") != 0)
         return false;
-    size_t start = scheme.size();
+    size_t start = out.secure ? 8 : 7;
     size_t slash = url.find('/', start);
     std::string hostport = url.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
     out.path = slash == std::string::npos ? "/" : url.substr(slash);
     size_t colon = hostport.find(':');
     out.host = hostport.substr(0, colon);
-    out.port = colon == std::string::npos ? 80 : atoi(hostport.c_str() + colon + 1);
+    out.port = colon == std::string::npos ? (out.secure ? 443 : 80) : atoi(hostport.c_str() + colon + 1);
     return !out.host.empty() && out.port > 0;
 }
 
@@ -109,4 +109,24 @@ bool ParseResponse(const std::vector<unsigned char>& raw, int& status, std::vect
     }
 }
 
+std::string Header(const std::vector<unsigned char>& raw, const std::string& name)
+{
+    std::string text(raw.begin(), raw.end());
+    size_t end = text.find("\r\n\r\n");
+    text = text.substr(0, end);
+    std::string lower = Lower(text);
+    std::string want = "\r\n" + Lower(name) + ":";
+    size_t at = lower.find(want);
+    if (at == std::string::npos)
+        return "";
+    at += want.size();
+    size_t eol = lower.find("\r\n", at);
+    // (the value from the original text, not lowered)
+    std::string value = text.substr(at, eol == std::string::npos ? std::string::npos : eol - at);
+    size_t a = value.find_first_not_of(" \t");
+    size_t b = value.find_last_not_of(" \t");
+    return a == std::string::npos ? "" : value.substr(a, b - a + 1);
+}
+
 }  // namespace http
+

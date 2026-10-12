@@ -51,6 +51,50 @@ bool NetStartup()
     return g_ok;
 }
 
+bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::string& error)
+{
+    if (!NetStartup())
+    {
+        error = "no network";
+        return false;
+    }
+    IN_ADDR addr;
+    if (!Resolve(host, addr))
+    {
+        error = "DNS lookup failed for " + host;
+        return false;
+    }
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET)
+    {
+        error = "socket failed";
+        return false;
+    }
+    BOOL on = TRUE;
+    setsockopt(s, SOL_SOCKET, 0x5801, (const char*)&on, sizeof(on));   // insecure (plain internet) socket
+    DWORD timeout = 15000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeout, sizeof(timeout));
+    sockaddr_in sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((u_short)port);
+    sa.sin_addr = addr;
+    if (connect(s, (sockaddr*)&sa, sizeof(sa)) != 0)
+    {
+        closesocket(s);
+        error = "connect failed";
+        return false;
+    }
+    socketOut = (unsigned)s;
+    return true;
+}
+
+void NetClose(unsigned s)
+{
+    closesocket((SOCKET)s);
+}
+
 int LastRequestResult()
 {
     return (int)g_lastResult;
