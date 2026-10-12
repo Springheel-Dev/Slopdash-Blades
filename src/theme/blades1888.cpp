@@ -475,11 +475,14 @@ const BladeContent kLive = { L"Xbox Live", L"live", L"liveSignedInNLUI.xur", L"l
 // the Xbox Live blade's).
 const BladeContent kMarketplace = { L"Marketplace", L"blademp", L"marketplaceSignedInNL.xur",
                                     L"marketplaceSignedOut.xur" };
+// With 1888's strip (dashmain5.xzp), the Marketplace as the user's screenshot of
+// the 2007 dashboard shows it: tools/marketplace5.py's scene, in that package.
+const BladeContent kMarketplaceHub = { L"Marketplace", L"dashmain", L"marketplaceHub.xur", L"marketplaceHub.xur" };
 
 // The ids a content's focus starts on, in order (its DashScene P0 list, as
 // stored in 1888's files; the stand-in's own copy isn't relied on).
 const wchar_t* const kFirstFocus[] = { L"ctlGamerCard", L"fakeGamerCard", L"navGames", L"navMusic",
-                                       L"btnJoinXbox", NULL };
+                                       L"btnJoinXbox", L"btnTile0", NULL };
 
 class CBlade : public CXuiSceneImpl
 {
@@ -506,6 +509,15 @@ public:
 
     void AddContent()
     {
+        if (m_cfg == &kMarketplace)
+        {
+            // 1888's strip's package holds the Marketplace as the user wants it.
+            std::wstring base;
+            const unsigned char* data = NULL;
+            unsigned size = 0;
+            if (PackageLocator(L"dashmain", base) && LocatorBytes((base + L"marketplaceHub.xur").c_str(), &data, &size))
+                m_cfg = &kMarketplaceHub;
+        }
         AddScene(m_container ? m_container : m_hObj, m_cfg->package, m_who ? m_cfg->signedIn : m_cfg->signedOut,
                  &m_content);
         if (m_content && !m_who)
@@ -912,7 +924,11 @@ bool SystemGuideSignIn()
         return false;
     DWORD r = XShowSigninUI(1, 0);
     Log("1888 sign in: the console's Guide: %u", (unsigned)r);
-    return r == ERROR_SUCCESS;
+    // With RetroGuide loaded, never RetroDash's own copy as well: refused
+    // (the console's Guide already open), it opened behind the console's one,
+    // two Guides on screen (0.0.111).
+    (void)r;
+    return true;
 }
 
 void OpenSignIn()
@@ -1130,6 +1146,10 @@ std::wstring OwnString(HXUIOBJ obj, const wchar_t* cls, int index)
 
 typedef std::wstring (*MetaValueFn)(const std::wstring& id);
 std::map<HXUIOBJ, HXUIOBJ> g_metaScenes;        // DashScene -> its panel scene now
+std::map<HXUIOBJ, std::wstring> g_metaFor;      // DashScene -> the button that panel is for
+std::map<HXUIOBJ, std::wstring> g_metaPending;  // DashScene -> the panel scene to build, once landed
+const DWORD kMetaTimer = 0x4D455431;            // "MET1"
+const DWORD kMetaPrebuildTimer = 0x4D455432;    // "MET2"
 // The panel's visual (metaScene_1line) shows the "Current Setting" in a text
 // presenter of its own, data 4 (Pane_txtCurrentSetting): MetaPanelScene answers it.
 std::map<HXUIOBJ, std::wstring> g_metaValues;   // panel -> its current-setting line
@@ -1139,6 +1159,9 @@ const wchar_t* OwnDescription(const std::wstring& id)
     if (id == L"navSystemSetUp")    // the System blade's Themes (SystemBladeSetup)
         return L"Choose the dashboard RetroDash shows: the Xbox 360 dashboard as it launched, "
                L"the Blades dashboard of 2006, and more to come.\r\n\r\nA: use a theme now.\r\nX: start with it every time.";
+    if (id == L"navDemos")          // the Games blade's Game Library (GamesBladeSetup): 1888's Demos text was left
+        return L"Play the games on your hard drive and storage devices: Xbox 360 and original Xbox games, "
+               L"homebrew and more.\r\n\r\nY: Library Settings.";
     return NULL;
 }
 
@@ -1191,11 +1214,86 @@ void ArcadeMeta(HXUIOBJ shown, const std::wstring& scene)
     XuiControlSetText(text, line.c_str());
 }
 
+// A focused button's panel scene in a DashScene's metaPanelScene.
+void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
+{
+    HXUIOBJ& shown = g_metaScenes[obj];
+    if (shown)
+    {
+        XuiElementUnlink(shown);
+        XuiDestroyObject(shown);
+        shown = NULL;
+    }
+    AddScene(panel, L"dashmain", scene.c_str(), &shown);     // the resolver finds its package
+    ArcadeMeta(shown, scene);
+    // The blades' message-of-the-day panels (gamesMetaMOTD.xur, class
+    // CBladeMOTD): "Create Gamer Profile" (scnNoProfiles) for a console
+    // without profiles, else the billboard (botdBillboard, an
+    // XuiBOTDContainer) with the banner its P1 names (offline,
+    // botd#defaultbanner_games.xur). Neither class's code is here: done now.
+    HXUIOBJ noProfiles = Find(shown, L"scnNoProfiles");
+    HXUIOBJ billboard = Find(shown, L"botdBillboard");
+    if (noProfiles)
+    {
+        // (the profiles already read; scanned again only when there were
+        // none, at most every 10 s: a new one may have been made)
+        static DWORD scanned = 0;
+        if (Profiles().empty() && (!scanned || GetTickCount() - scanned > 10000))
+        {
+            ScanProfiles();
+            scanned = GetTickCount();
+        }
+        bool none = Profiles().empty();
+        XuiElementSetShow(noProfiles, none);
+        if (billboard && !none)
+        {
+            std::wstring banner = OwnString(billboard, L"XuiBOTDContainer", 1);
+            HXUIOBJ added = NULL;
+            if (!banner.empty())
+                AddScene(billboard, L"botd", banner.c_str(), &added);
+            Log("1888 MOTD: banner %S: %s", banner.c_str(), added ? "shown" : "MISSING");
+        }
+    }
+}
+
 void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
 {
     if (msg->dwMessage == XM_DESTROY)
     {
         g_metaScenes.erase(obj);
+        g_metaFor.erase(obj);
+        g_metaPending.erase(obj);
+        return;
+    }
+    // A blade's first panel (its gamer card's: the message of the day) is
+    // built shortly after start-up, so the first visit has it ready.
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kMetaPrebuildTimer, 1500);
+    if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMetaPrebuildTimer)
+    {
+        XuiKillTimer(obj, kMetaPrebuildTimer);
+        std::vector<std::wstring> ids = SplitList(OwnString(obj, L"DashScene", 0));
+        std::vector<std::wstring> scenes = SplitList(OwnString(obj, L"DashScene", 2));
+        HXUIOBJ panel = Child(obj, L"metaPanelScene");
+        if (panel && !g_metaScenes[obj] && !ids.empty() && !scenes.empty() &&
+            scenes[0].find(L"MOTD") != std::wstring::npos)
+        {
+            g_metaFor[obj] = ids[0];
+            BuildMetaScene(obj, panel, scenes[0]);
+        }
+        msg->bHandled = TRUE;
+        return;
+    }
+    if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMetaTimer)
+    {
+        XuiKillTimer(obj, kMetaTimer);
+        std::wstring scene = g_metaPending[obj];
+        g_metaPending.erase(obj);
+        HXUIOBJ panel = Child(obj, L"metaPanelScene");
+        // (moved on past this blade meanwhile: nothing to build)
+        if (panel && !scene.empty() && XuiElementTreeHasFocus(obj))
+            BuildMetaScene(obj, panel, scene);
+        msg->bHandled = TRUE;
         return;
     }
     if (msg->dwMessage != XM_NOTIFY || ((XUINotify*)msg->pvData)->dwNotify != XN_SET_FOCUS)
@@ -1213,6 +1311,14 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
     std::vector<std::wstring> texts = SplitList(OwnString(obj, L"DashScene", 1));
     std::vector<std::wstring> scenes = SplitList(OwnString(obj, L"DashScene", 2));
     HXUIOBJ& shown = g_metaScenes[obj];
+    // The same button's panel already up (a blade switch focuses the blade's
+    // first button again): kept. Building it anew - its scene, the banner's,
+    // a scan of every profile on the drives - held one frame 300 to 700 ms
+    // on every switch to Games or Media, the blades then jumped to the end
+    // of their slide (the user's report: they popped, not slid).
+    if (shown && g_metaFor[obj] == id)
+        return;
+    g_metaFor[obj] = id;
     if (shown)
     {
         XuiElementUnlink(shown);
@@ -1222,31 +1328,21 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
     if (i < scenes.size() && !scenes[i].empty() && !OwnDescription(id))
     {
         XuiControlSetText(panel, L"");
-        AddScene(panel, L"dashmain", scenes[i].c_str(), &shown);     // the resolver finds its package
-        ArcadeMeta(shown, scenes[i]);
-        // The blades' message-of-the-day panels (gamesMetaMOTD.xur, class
-        // CBladeMOTD): "Create Gamer Profile" (scnNoProfiles) for a console
-        // without profiles, else the billboard (botdBillboard, an
-        // XuiBOTDContainer) with the banner its P1 names (offline,
-        // botd#defaultbanner_games.xur). Neither class's code is here: done now.
-        HXUIOBJ noProfiles = Find(shown, L"scnNoProfiles");
-        HXUIOBJ billboard = Find(shown, L"botdBillboard");
-        if (noProfiles)
+        // Built once the blade has landed (a switch focuses the new blade's
+        // first button as it starts to slide; building a panel scene takes
+        // frames, which the slide would skip).
+        // (the blades' panels only: an Arcade menu's show at once)
+        if (scenes[i].find(L"MOTD") != std::wstring::npos)
         {
-            ScanProfiles();
-            bool none = Profiles().empty();
-            XuiElementSetShow(noProfiles, none);
-            if (billboard && !none)
-            {
-                std::wstring banner = OwnString(billboard, L"XuiBOTDContainer", 1);
-                HXUIOBJ added = NULL;
-                if (!banner.empty())
-                    AddScene(billboard, L"botd", banner.c_str(), &added);
-                Log("1888 MOTD: banner %S: %s", banner.c_str(), added ? "shown" : "MISSING");
-            }
+            g_metaPending[obj] = scenes[i];
+            XuiSetTimer(obj, kMetaTimer, 350);
         }
+        else
+            BuildMetaScene(obj, panel, scenes[i]);
         return;
     }
+    g_metaPending.erase(obj);
+    XuiKillTimer(obj, kMetaTimer);
     std::wstring text = OwnDescription(id) ? OwnDescription(id) : i < texts.size() ? texts[i] : L"";
     g_metaValues[panel] = value ? value(id) : L"";
     if (value)
@@ -1413,14 +1509,111 @@ void ScopeFor(const std::wstring& id)
 // talks to it: command 0x0A asks the tray's state (818C2F64: reply byte 1 is
 // 0x60 open, 0x62 closed, 0x63 closing, 0x64 opening); command 0x8B moves it
 // (0x60 open, 0x62 close).
-void ToggleTray()
+BYTE TrayState()
 {
     BYTE ask[16] = { 0x0A }, state[16] = { 0 };
     HalSendSMCMessage(ask, state);
-    bool open = state[0] == 0x0A && (state[1] == 0x60 || state[1] == 0x64);
-    BYTE move[16] = { 0x8B, (BYTE)(open ? 0x62 : 0x60) }, reply[16] = { 0 };
-    HalSendSMCMessage(move, reply);
-    Log("1888 tray: was %02X, %s", (unsigned)state[1], open ? "closing" : "opening");
+    return state[0] == 0x0A ? state[1] : 0;
+}
+
+void ToggleTray()
+{
+    BYTE was = TrayState();
+    bool open = was == 0x60 || was == 0x64;
+    Log("1888 tray: was %02X, %s", (unsigned)was, open ? "closing" : "opening");
+    // 0x8B sends no reply: given a buffer for one, the call waited for it
+    // forever and RetroDash froze (0.0.111).
+    BYTE move[16] = { 0x8B, (BYTE)(open ? 0x62 : 0x60) };
+    HalSendSMCMessage(move, NULL);
+}
+
+// The tray button's text, as 1888's dashboard showed it (dashcomm#dashStrings.xus:
+// "Open Tray", "Opening", "Close Tray", "Closing", "Reading", "Play Game",
+// "Play DVD", "Play CD", "Mixed Media Disc", "Unrecognized Disc"). The disc is
+// looked at once each time the tray has closed, not every second.
+enum DiscKind { kDiscUnknown, kDiscNone, kDiscGame, kDiscDvd, kDiscCd, kDiscMixed, kDiscOther };
+DiscKind g_disc = kDiscUnknown;
+BYTE g_trayWas = 0;
+const DWORD kTrayTimer = 0x54524159;            // "TRAY"
+
+DiscKind LookAtDisc()
+{
+    if (GetFileAttributesA("dvd:\\default.xex") != (DWORD)-1)
+        return kDiscGame;
+    if (GetFileAttributesA("dvd:\\VIDEO_TS") != (DWORD)-1)
+        return kDiscDvd;
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA("dvd:\\*", &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? kDiscOther : kDiscNone;
+    FindClose(h);
+    return kDiscMixed;
+}
+
+// The tray's state and the disc, kept by a thread of their own: asked from
+// the blades' timers (0.0.112, every content each second, on the UI thread)
+// each call waited on the system controller, and the dashboard crawled.
+volatile LONG g_trayState = 0;
+volatile LONG g_trayThread = 0;
+
+DWORD WINAPI TrayThread(LPVOID)
+{
+    for (;;)
+    {
+        BYTE s = TrayState();
+        if (s != g_trayWas)
+        {
+            if (s == 0x62)
+                g_disc = kDiscUnknown;      // just closed: look again
+            g_trayWas = s;
+        }
+        if (s == 0x62 && g_disc == kDiscUnknown)
+        {
+            DiscKind d = LookAtDisc();
+            Log("1888 tray: closed, disc %d", (int)d);
+            g_disc = d;
+        }
+        InterlockedExchange(&g_trayState, s);
+        Sleep(500);
+    }
+}
+
+const wchar_t* TrayText()
+{
+    if (InterlockedCompareExchange(&g_trayThread, 1, 0) == 0)
+    {
+        HANDLE t = CreateThread(NULL, 0, TrayThread, NULL, 0, NULL);
+        if (t)
+            CloseHandle(t);
+    }
+    BYTE s = (BYTE)g_trayState;
+    switch (s)
+    {
+    case 0x60: return L"Close Tray";
+    case 0x63: return L"Closing";
+    case 0x64: return L"Opening";
+    case 0x62: break;
+    default: return L"Please Wait";
+    }
+    switch (g_disc)
+    {
+    case kDiscGame: return L"Play Game";
+    case kDiscDvd: return L"Play DVD";
+    case kDiscMixed: return L"Mixed Media Disc";
+    case kDiscOther: return L"Unrecognized Disc";
+    default: return L"Open Tray";
+    }
+}
+
+void PressTray()
+{
+    if (g_trayState == 0x62 && g_disc == kDiscGame)
+    {
+        Log("1888 tray: playing the game disc");
+        XLaunchNewImage("dvd:\\default.xex", 0);
+        return;
+    }
+    ToggleTray();
 }
 
 HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -1435,6 +1628,18 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             GamesBladeSetup(obj);
         if (Child(obj, L"navSystemSetUp"))
             SystemBladeSetup(obj);
+        if (Child(obj, L"btn_tray"))
+        {
+            XuiControlSetText(Child(obj, L"btn_tray"), TrayText());
+            XuiSetTimer(obj, kTrayTimer, 1000);
+        }
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kTrayTimer)
+    {
+        HXUIOBJ tray = Child(obj, L"btn_tray");
+        if (tray && XuiElementIsShown(obj))
+            XuiControlSetText(tray, TrayText());
         msg->bHandled = TRUE;
     }
     else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
@@ -1443,7 +1648,7 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         ScopeFor(ElementId(source));
         if (ElementId(source) == L"btn_tray")
         {
-            ToggleTray();
+            PressTray();
             msg->bHandled = TRUE;
         }
         else if (ElementId(source) == L"navCreateProfile" && !HudOpen())
@@ -1530,9 +1735,11 @@ public:
         static const wchar_t* const kM6Strip5[] = { L"BG_color_1_mp", L"BG_color_2_mp", L"bladeMP_top_jewel",
                                                     L"color_highlight_left_mp", L"color_highlight_rt_mp" };
         bool strip5 = Child(m_hObj, L"BG_color_2_mp") != NULL;
+        // (1888's strip names 6717's visuals with the prefix itself: given it
+        // again here, they'd be looked for as "M6M6...".)
         const wchar_t* const* list = strip5 ? kM6Strip5 : kM6;
         int found = 0;
-        for (size_t i = 0; i < 5; i++)
+        for (size_t i = 0; i < 5 && !strip5; i++)
             if (HXUIOBJ e = Child(m_hObj, list[i]))
             {
                 HRESULT hr = XuiElementSetVisualPrefix(e, L"M6");
