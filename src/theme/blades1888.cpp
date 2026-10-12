@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <algorithm>
 #include <stdio.h>
 
 #include "core/library.h"
@@ -1157,8 +1158,7 @@ std::map<HXUIOBJ, std::wstring> g_metaValues;   // panel -> its current-setting 
 const wchar_t* OwnDescription(const std::wstring& id)
 {
     if (id == L"navSystemSetUp")    // the System blade's Themes (SystemBladeSetup)
-        return L"Choose the dashboard RetroDash shows: the Xbox 360 dashboard as it launched, "
-               L"the Blades dashboard of 2006, and more to come.\r\n\r\nA: use a theme now.\r\nX: start with it every time.";
+        return L"Select your dashboard";
     if (id == L"navDemos")          // the Games blade's Game Library (GamesBladeSetup): 1888's Demos text was left
         return L"Play the games on your hard drive and storage devices: Xbox 360 and original Xbox games, "
                L"homebrew and more.\r\n\r\nY: Library Settings.";
@@ -1456,12 +1456,41 @@ void GamesBladeSetup(HXUIOBJ content)
         XuiElementSetShow(trailers, FALSE);
         XuiControlSetEnable(trailers, FALSE);
     }
-    if (tray)
+    // The user's order: Game Library, Xbox Live Arcade, Achievements, Played
+    // Games (signed out: Create Gamer Profile first, no Achievements or Played
+    // Games). The rows keep the file's places, top down; up / down follow.
+    static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navDemos", L"navArcade", L"navAchievements",
+                                             L"navGames" };
+    std::vector<HXUIOBJ> rows;
+    std::vector<float> ys;
+    for (size_t i = 0; i < sizeof(kOrder) / sizeof(kOrder[0]); i++)
+        if (HXUIOBJ b = Child(content, kOrder[i]))
+        {
+            rows.push_back(b);
+            D3DXVECTOR3 at(0, 0, 0);
+            XuiElementGetPosition(b, &at);
+            ys.push_back(at.y);
+        }
+    std::sort(ys.begin(), ys.end());
+    HXUIOBJ card = Child(content, L"ctlGamerCard");
+    if (!card)
+        card = Child(content, L"fakeGamerCard");
+    for (size_t i = 0; i < rows.size(); i++)
     {
-        SetStringProperty(demos, L"NavDown", L"btn_tray");
-        SetStringProperty(tray, L"NavUp", L"navDemos");
+        D3DXVECTOR3 at(0, 0, 0);
+        XuiElementGetPosition(rows[i], &at);
+        at.y = ys[i];
+        XuiElementSetPosition(rows[i], &at);
+        std::wstring up = i ? ElementId(rows[i - 1]) : (card ? ElementId(card) : L"");
+        std::wstring down = i + 1 < rows.size() ? ElementId(rows[i + 1]) : (tray ? L"btn_tray" : L"");
+        SetStringProperty(rows[i], L"NavUp", up.c_str());
+        SetStringProperty(rows[i], L"NavDown", down.c_str());
     }
-    Log("1888 games blade: Game Library in place of Demos, Trailers gone");
+    if (card && !rows.empty())
+        SetStringProperty(card, L"NavDown", ElementId(rows[0]).c_str());
+    if (tray && !rows.empty())
+        SetStringProperty(tray, L"NavUp", ElementId(rows.back()).c_str());
+    Log("1888 games blade: Game Library in place of Demos, Trailers gone, %u rows in order", (unsigned)rows.size());
 }
 
 // The System blade (DashSystemScene): RetroDash is a theme loader, and its
@@ -1530,23 +1559,55 @@ void ToggleTray()
 // The tray button's text, as 1888's dashboard showed it (dashcomm#dashStrings.xus:
 // "Open Tray", "Opening", "Close Tray", "Closing", "Reading", "Play Game",
 // "Play DVD", "Play CD", "Mixed Media Disc", "Unrecognized Disc"). The disc is
-// looked at once each time the tray has closed, not every second.
-enum DiscKind { kDiscUnknown, kDiscNone, kDiscGame, kDiscDvd, kDiscCd, kDiscMixed, kDiscOther };
-DiscKind g_disc = kDiscUnknown;
+// looked at each time the tray has closed, until the drive answers.
+enum DiscKind { kDiscUnknown, kDiscNone, kDiscGame, kDiscDvd, kDiscCd, kDiscMixed, kDiscOther, kDiscReading };
+volatile DiscKind g_disc = kDiscUnknown;
+wchar_t g_discTitle[96] = L"";                  // a game disc's title (its default.xex), once read
 BYTE g_trayWas = 0;
 const DWORD kTrayTimer = 0x54524159;            // "TRAY"
 
+// What's in the drive: kDiscReading while it can't answer yet (a disc takes
+// some seconds to spin up after the tray closes; looked at once, straight
+// away, a game disc was never found: the user's report).
 DiscKind LookAtDisc()
 {
-    if (GetFileAttributesA("dvd:\\default.xex") != (DWORD)-1)
-        return kDiscGame;
-    if (GetFileAttributesA("dvd:\\VIDEO_TS") != (DWORD)-1)
-        return kDiscDvd;
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA("dvd:\\*", &fd);
     if (h == INVALID_HANDLE_VALUE)
-        return GetLastError() == ERROR_FILE_NOT_FOUND ? kDiscOther : kDiscNone;
+    {
+        DWORD e = GetLastError();
+        if (e == ERROR_NOT_READY)
+            return kDiscReading;
+        return e == ERROR_FILE_NOT_FOUND || e == ERROR_NO_MORE_FILES ? kDiscOther : kDiscNone;
+    }
     FindClose(h);
+    if (GetFileAttributesA("dvd:\\default.xex") != (DWORD)-1)
+    {
+        // The game's own title, from its executable (as the Game Library reads them).
+        g_discTitle[0] = 0;
+        HANDLE x = CreateFileA("dvd:\\default.xex", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (x != INVALID_HANDLE_VALUE)
+        {
+            DWORD size = GetFileSize(x, NULL), got = 0;
+            if (size > 0 && size <= 32 * 1024 * 1024)
+            {
+                std::vector<unsigned char> data(size);
+                library::Game g;
+                if (ReadFile(x, &data[0], size, &got, NULL) && got == size && library::ReadXex(&data[0], size, g))
+                    wcsncpy_s(g_discTitle, g.name.c_str(), _TRUNCATE);
+            }
+            CloseHandle(x);
+        }
+        Log("1888 tray: game disc \"%S\"", g_discTitle);
+        return kDiscGame;
+    }
+    if (GetFileAttributesA("dvd:\\default.xbe") != (DWORD)-1)
+    {
+        g_discTitle[0] = 0;
+        return kDiscGame;
+    }
+    if (GetFileAttributesA("dvd:\\VIDEO_TS") != (DWORD)-1)
+        return kDiscDvd;
     return kDiscMixed;
 }
 
@@ -1567,10 +1628,16 @@ DWORD WINAPI TrayThread(LPVOID)
                 g_disc = kDiscUnknown;      // just closed: look again
             g_trayWas = s;
         }
-        if (s == 0x62 && g_disc == kDiscUnknown)
+        // Closed: looked at until the drive answers (up to 30 s), then left alone.
+        static int looks = 0;
+        if (s != 0x62)
+            looks = 0;
+        if (s == 0x62 && (g_disc == kDiscUnknown || g_disc == kDiscReading) && looks < 60)
         {
+            looks++;
             DiscKind d = LookAtDisc();
-            Log("1888 tray: closed, disc %d", (int)d);
+            if (d != g_disc)
+                Log("1888 tray: closed, disc %d", (int)d);
             g_disc = d;
         }
         InterlockedExchange(&g_trayState, s);
@@ -1595,9 +1662,15 @@ const wchar_t* TrayText()
     case 0x62: break;
     default: return L"Please Wait";
     }
+    static wchar_t play[128];
     switch (g_disc)
     {
-    case kDiscGame: return L"Play Game";
+    case kDiscReading: return L"Reading";
+    case kDiscGame:
+        if (!g_discTitle[0])
+            return L"Play Game";
+        _snwprintf_s(play, 128, _TRUNCATE, L"Play %s", g_discTitle);
+        return play;
     case kDiscDvd: return L"Play DVD";
     case kDiscMixed: return L"Mixed Media Disc";
     case kDiscOther: return L"Unrecognized Disc";
