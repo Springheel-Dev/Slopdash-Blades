@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Builds RetroDash.xex with the Xbox 360 XDK's own compiler (no Visual Studio).
+# Builds SlopDash.xex with the Xbox 360 XDK's own compiler (no Visual Studio).
 #
 #   ./build.sh            (Git Bash on Windows)
 #
 # XEDK: the XDK folder; defaults to the copy the 360Sync project extracted.
-# Output: build/RetroDash.xex, ready to copy next to launch.ini's Default.
+# Output: build/SlopDash.xex. On the console it is Usb0:\Apps\RetroDash\RetroDash.xex
+# (launch.ini's Default): tools/xbdeploy.py copies it there.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -54,9 +55,9 @@ fi
 
 # -XEX:NO: a plain PE; imagexex turns it into the .xex below.
 LIB="$(w "$XEDK/lib/xbox")" "$BIN/link.exe" -nologo -RELEASE -OPT:REF -XEX:NO \
-    -MAP:build/RetroDash.map -OUT:build/RetroDash.exe "${objs[@]}" build/bearssl.lib \
+    -MAP:build/SlopDash.map -OUT:build/SlopDash.exe "${objs[@]}" build/bearssl.lib \
     xapilib.lib xboxkrnl.lib d3d9.lib d3dx9.lib xgraphics.lib xinput2.lib xmcore.lib \
     xuirun.lib xuirender.lib xonline.lib xnet.lib xaudio2.lib xmahal.lib x3daudio.lib libcpMT.lib
 
-"$BIN/imagexex.exe" -nologo -config:RetroDash.xex.xml -out:build/RetroDash.xex build/RetroDash.exe
-ls -l build/RetroDash.xex
+"$BIN/imagexex.exe" -nologo -config:SlopDash.xex.xml -out:build/SlopDash.xex build/SlopDash.exe
+ls -l build/SlopDash.xex
