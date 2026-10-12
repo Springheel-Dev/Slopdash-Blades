@@ -7,6 +7,7 @@ Steps:
     guide:<KEY>     press KEY in the console's Guide while it's open (RetroGuide 0.35:
                     its message filter presses it; dropped after 3 s if the Guide isn't open)
     signin          open the console's Sign In (RetroGuide: XamShowSigninUI)
+    frame:<N>       hold the blades' scene on its animation frame N (RetroDash)
     guideopen       open the console's Guide (RetroDash: XamShowGuideUI)
     xbox            press the Xbox (Guide) button (RetroDash: XamInputSendXenonButtonPress)
     createprofile   open the console's Create Profile
@@ -125,10 +126,20 @@ def main():
             press(x, rd, arg)
         elif name == "guide":
             press(x, gd, arg, 6.5)              # RetroGuide takes it at the Guide's next timer (up to 6 s)
+        elif name == "frame":
+            # Hold the blades on one frame of their animation (main.cpp g_showFrame).
+            fa = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "RetroDash.map"), "?g_showFrame@@3KC")
+            x.setword(fa, int(arg) + 1)
+            for _ in range(100):
+                time.sleep(0.03)
+                if x.getword(fa) == 0:
+                    break
         elif name == "guideopen":
             x.setword(rd, 0xF003)
         elif name == "xbox":
             x.setword(rd, 0xF004)
+        elif name == "switchprofile":
+            x.setword(rd, 0xF005)
         elif name == "signin":
             x.setword(gd, 0xF001)
         elif name == "createprofile":
