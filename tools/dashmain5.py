@@ -248,6 +248,15 @@ def main():
             p = c["props"].get("Position")
             c["props"]["Position"] = vec(p, LEFT_SLOT) if isinstance(p, tuple) else ("V", LEFT_SLOT, 0.0, 0.0)
 
+    # System has no right tabs: its right edge is the outer frame (wing_rt,
+    # which stays put), and its B / A legend, moved with the rest, ran into it
+    # (the user's report). Those two stay where 1888 has them on the screen.
+    for leg in ("legend_a", "legend_b"):
+        n = find(s.nodes["Tab5"], leg)
+        p = n["props"].get("Position") if n else None
+        if isinstance(p, tuple):
+            n["props"]["Position"] = vec(p, -LEFT_SLOT)
+
     sp = scene["props"]
     sp["TabCount"] = 6
     sp["DefaultFocus"] = "Tab2"
@@ -488,7 +497,13 @@ def main():
                 return TAB[m + 1], a, b, None
         if el in MP_COLOUR.values():
             return [c for c in COLOUR if MP_COLOUR[c] == el][0], a, b, None
-        if el in (PICTURE[4], TAB[4], "blade_0_grey_left") or el in TOP[4]:
+        # The Marketplace's grey tab: Xbox Live's in 1888's switch (shown
+        # until the selected tab's shape covers it, frame 9). Pinned, it stayed
+        # under the sliding blade to the end: a double edge, then a single one
+        # at rest (the user's report).
+        if el == "blade_0_grey_left":
+            return "blade_1_grey_Left", a, b, (0.0, 0.0)
+        if el in (PICTURE[4], TAB[4]) or el in TOP[4]:
             return None, a, b, None
         return el, a, b, None
 
@@ -712,7 +727,11 @@ def main():
             if "To" in name and mode[0] == "move" and el.endswith(("_grey_Left", "_grey_left")) \
                     and el != "blade_0_grey_left":
                 n_from, n_to = (int(x) for x in name.split("To"))
-                if el in REST[n_from] and el in REST[n_to]:
+                def is_shown(v):
+                    return all(x for nm, x in v.items() if nm.endswith(":Show"))
+                # (a tab becoming the selected blade keeps 1888's keys: hidden
+                # under the selected shape at once; slid, it showed a double edge)
+                if el in REST[n_from] and el in REST[n_to] and is_shown(REST[n_from][el])                         and is_shown(REST[n_to][el]):
                     keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
                             [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
                             [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
