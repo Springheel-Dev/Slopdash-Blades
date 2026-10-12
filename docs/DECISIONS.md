@@ -1,0 +1,75 @@
+# Decisions
+
+RetroDash is a working name, to be renamed later.
+
+## Goal
+A homebrew dashboard for the Xbox 360 that does Aurora's job: scan the game library, show it, launch games. Its look comes from swappable themes that recreate the classic Xbox dashboards with an authentic feel and in HD. Blades (2005) comes first; NXE, Metro/Kinect and the original Xbox orb come later.
+
+## Architecture
+```
+Themes (data + Lua)           Blades 2005 first, then NXE / Metro / Xbox 1
+Theme engine                  scene graph, tweens, text, sound, input
+Library core (portable C++)   parsers (GOD/XBLA STFS, .xex, .xbe), scanner,
+                              SQLite database, artwork cache, pruning of missing games
+Platform (XDK)                D3D9 at 720p/1080p, XInput, XAudio2, mounts, launch
+```
+- The engine is our own, built on D3D9 and HLSL, and doesn't use XUI. XUI can't do the Blades or NXE motion.
+- The library core must build both with the XDK compiler (cl 16.00, i.e. VS2010: `auto`, lambdas and `nullptr` are fine; no range-for, variadic templates or `enum class`) and with MinGW g++ on the PC. Unit tests run on the PC against real files.
+- Pruning missing games is part of every scan. Aurora's rescan only ever adds games.
+- HD rendering needs predicated tiling, because the 10 MB eDRAM can't hold a 720p frame with MSAA. This is designed into the renderer from the start.
+
+## Finding (2026-10-07): Blades is XUI, so we render it with XUI
+The user's console has the Blades dashboard 2.0.6717 at `Hdd:\Apps\6717\dash.xex` (with `shrdres.xzp`). Its 29 resources are XUI packages (`XUIZ`): compiled scenes (`.xur`), string tables (`.xus`), PNG/JPG images and XMA sounds. Examples: `dashmain` (the main blades scene plus the `dash_BladeSwitch_*` and `dash_2ndLevelOpen` sounds), `gamesbla`, `mediabla`, the skins `dashuisk`, `dashskn1` and `dashskn2`, and `neon`. This revises the architecture above. The Blades theme should load these scenes with the XDK's own XUI runtime (`xuirun`/`xuirender`), which is the most authentic option. RetroDash registers its own versions of the dashboard's custom classes (`DashScene`, `CTitleListCtrl`, `CBladeMOTD` ...) to fill in the game library. The custom D3D engine is still the route for themes that aren't XUI-based.
+
+How the file is laid out (proven by `tools/xexres.py`): the XEX2 image key is AES-ECB-decrypted with the retail key, then the image with AES-CBC (zero IV). It has hash-chained blocks of LZX chunks (32 KB window), and the resources come from header 0x2FF (name, address - load address, size). `tools/xzp.py` lists XUIZ packages: header 22 bytes, then entries `u32 size, u32 offset, u8 nameLen, UTF-16BE name`. The data sits at 22 + the header-size field.
+
+## Blades test 0.0.2 on hardware (2026-10-07)
+- The console reads and unpacks dash.xex: 148 ms to read, **6.7 s to unpack**. That's the naive AES; switch to table AES or the kernel's XeCrypt.
+- Fonts are on flash: `flash:\xenonclatin.xtt` (Convection), `xenonjklatin.xtt` and `SegoeXbox-Light.xtt`. Prefer xenonclatin for "ConvectionUI" (0.0.2 picked Segoe by mistake).
+- **The Blades skin (`dashuisk#skin.xur`) loads** in the XDK 21256 XUI runtime. Its XUIB is version 5, tool version 0x000C, the same as XUI_VERSION.
+- `dashmain.xur` fails with XUI_ERR_FILE_INVALID once `DashScene` is replaced by a stand-in. The cause: a custom class's properties are stored by position, so stand-ins must declare the same properties in the same order (XDK doc "XML Extensions (XUI)").
+- After launching `Hdd:\Apps\6717\dash.xex` with magicboot, XBDM stopped answering.
+
+## XUIB (.xur) format, learned from xui2bin.exe as an oracle
+Header: `XUIB`, u32 version (5), u32 flags (bit 0: 40 more bytes of counts follow), u16 tool version, u32 size, u16 section count. Each section entry is 4-byte name, u32 offset, u32 size (STRN, VECT, QUAT, CUST, DATA ...). STRN entries are a u16 length plus UTF-16BE text; references to them are 1-based. Each DATA object is u16 class (STRN index), then u8 flags (1 = properties, 2 = children, 4 = timelines). With properties: u16 total count, then one block per class from XuiElement down to the object's class. A block is `0` when empty, otherwise `u8 ((n-1)<<3 | maskLen)`, a big-endian mask (bit 0 = first property) and the values in order. With children: u32 count, then the children. Depths below XuiElement: Canvas/Control/Image/Group/Text/Visual/presenters 1; Scene, Label, Button, List, Edit, SoundXAudio 2; TabScene, NavButton, BackButton, CommonList, ListItem 3. xui2bin needs `MSYS_NO_PATHCONV=1` under Git Bash.
+
+## Assets (user's decision, 2026-10-07)
+The user wants the **authentic** Microsoft look rather than look-alikes. Microsoft's art, sounds and fonts can't be shipped with RetroDash, so:
+- an **importer** extracts the authentic assets from dashboard files the user supplies, and RetroDash ships none of them;
+- the Blades and NXE assets aren't on a current console, because 17559 runs the Metro dashboard. Those themes need the user to supply that era's dashboard files;
+- until assets are imported, a theme falls back to a plain neutral placeholder, not a look-alike.
+
+## Toolchain
+- XDK at `../xdk`. On 2026-10-07 the extra libraries (d3d9, d3dx9, xgraphics, xinput2, xaudio2, x3daudio, xmcore, xmahal, xnet, xhttp, xjson, libcpMT, xbdm and others), the samples (`xdk/Source/Samples`) and the docs (`xdk/doc`) were extracted from the installer with 7-Zip (`7z e -t#` splits off the cabinets).
+- `./build.sh` → `build/RetroDash.xex`. It uses title ID 0xFFFF07D1 (placeholder).
+
+## Blades scene loads (0.0.5-0.0.7, 2026-10-07)
+- The .xur format, including timelines, is fully decoded in `tools/xur.py`. Learned on top of the earlier notes:
+  - every named frame is u16 name, u32 time, u8 command, u16 target;
+  - an element stores a u32 timeline count only if it has children;
+  - a timeline is u16 target, then u32 property count;
+  - each property path is u8 n (bit 7 means a u32 array index follows), then u8 level (0 = the element's own class), u8 index, and (n-1) sub-indexes;
+  - each keyframe is u32 time, u8 interpolation, 3 ease bytes, then the values.
+- `tools/xurlearn.py` decodes **all 263 Blades scenes**. It found 14 custom classes with stored properties plus 289 ClassOverride classes. An override class must derive from the element's class, or XUI fails with XUI_ERR_CAST_FAILED. The 303 classes are in `tools/blades_classes.json`; `tools/gen_classes.py` turns them into `src/theme/blades_classes.inc`, which `src/platform/stand_ins.cpp` registers.
+- Dashboard transports: `common://` is the dashcomm resource and `sharedres://` is `Hdd:\Apps\6717\shrdres.xzp`. Both are redirected in the hook, and also in the texture loader, which gets some locators without the hook rewriting them.
+- Blades' design canvas is 1120x770. RetroDash renders to 1280x720 (4:3 modes: 640x480) and scales the canvas uniformly to cover the screen.
+- **XBDM `screenshot` crashed the console** ("Fatal Crash intercepted") while RetroDash was running. Don't use it; the user takes photos instead.
+
+## Milestone: Blades runs full screen and navigates (0.0.12, 2026-10-07)
+- 0.0.12 renders the user's own Blades dashboard full screen at **native 1920x1080**. XUI's own device (`CXuiModule::Init`) picks the display resolution. The blades are fully navigable with the controller. The log is clean: no XUI errors.
+- What broke 0.0.6-0.0.10: our own D3D device with XUI in shared mode (`InitShared`, 1280x720) and/or `XuiRenderSetViewTransform`. The result was a black screen, and crashes once animations ran. Keep XUI's own device. Scale by setting the scene element's pivot (0,0), scale and position, uniformly to cover the screen (1.714 at 1080p, cropping 120 px top and bottom).
+- Each post-0.0.5 change sits behind a switch at the top of `src/platform/main.cpp`: kOwnDevice, kScaleToScreen, kPlayBoot and kSilentSounds are off; kScaleScene is on.
+- Method that worked: when something breaks, go back to the last build that worked and bring changes back one at a time.
+
+## The Guide (system level), 2026-10-08
+
+- The user supplied the launch system files (2.0.1888) in `Assets/2.0.1888.0FS/1888.FS/` (git-ignored: Microsoft files). `hud.xex` holds the 2005 Guide's XUI scenes (MainMenuSignedIn/Out, Options*, Status, CommunityBar, SkinSelect, TileSelect, MiniMediaPlayer, and the Guide skins Pearl, Carbon, Bubbles, Sahara, H2O, Fiber, Wood). `huduiskin.xex` is its skin (skin.xur, panels, glass, highlights).
+- The current system (flash) still loads its Guide from `flash:\hud.xex` and `flash:\huduiskin.xex`, so a plugin can swap the Guide's skin (and later its scenes) as those load. It does this in memory only; the flash is never written.
+- LZX: the system files switch on E8 ("Intel call") translation, which dash.xex doesn't. Both decoders (tools/xexres.py and src/core/xex.cpp) now undo it per 32 KB frame, as libmspack does. Before this fix, hud.xex came out with corrupted bytes after each 0xE8. The C++ and Python decoders match byte for byte on hud.xex.
+- `xam.xex` (1888) doesn't unpack yet: block hash mismatch (a different layout). It isn't needed for the Guide's scenes.
+- **Built from 6717, not 1888 (user's choice, 2026-10-08; 1888 may come back later).** `Assets/2.0.6717.0/.../su20076000_00000000` is the 6717 system update: an STFS package (`tools/stfs.py`) of XEX delta patches against 1888 (`tools/xexpatch.py`). The patch data's key is the patch's own key field decrypted with the *target's* session key. hud and huduiskin patch cleanly (every PNG's CRC checks); xam, createprofile, minimediaplayer and mfgbootlauncher still fail (a header or LZX-delta case not handled yet).
+- **Reading the skins:** XuiNineGrid's layout came from the console (0.0.79's schema dump), and the Guide's own scene class HUDScene was worked out from the 28 hud scenes: an int (1-3) then four strings (the A, B, X and Y legends). The 6717 skin and 28 of the 29 hud scenes then read to the last byte (MainMenuSignedIn needs XuiGamerCard, which isn't in the schema).
+- **The Blades 6717 skin** (`tools/guideskin.py`): the 6717 skin.xur plus copies of its nearest visuals under the 13 names the 17559 Guide uses and 6717 lacks (to be checked on screen), packed back into an XZP (`tools/xzp.py build`, which round-trips the original byte for byte).
+- **How 17559 loads it (xam):** a start-up work item on the Guide's thread loads `\SystemRoot\huduiskin.xex`, builds `section://<module>,skin#skin.xur` (builder at 0x816C8A48, called at 0x816CEA2C), loads that skin and unloads the module, once. Replacing huduiskin.xex doesn't work: it loads before plugins, and it has a fixed 0x39000 slot. `media:` is xam's own drive (fonts), so it's left alone.
+- **RetroGuide.xex (`plugin/`):** a DashLaunch plugin at 0x81E80000, within a bl's reach of xam. If every word it relies on is 17559's, it makes one aligned store: the builder call becomes a call to its own builder, which gives `file://RetroGuide:/skin.xzp#skin.xur` (RetroGuide: = Usb:\Apps\RetroDash\Guide) when that file exists, and otherwise calls xam's builder. It logs to RetroGuide.log, including whether the Guide's skin had already loaded before it (then it only works if DashLaunch loads it earlier: to find out on the first test).
+- **Per theme:** each theme's Guide skin is at `Guide\<theme>\skin.xzp`; RetroDash copies the default theme's skin to `Guide\skin.xzp` (or removes it when that theme's Guide is set to System, Blades > Y > Guide). It applies from the next start.
