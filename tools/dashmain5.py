@@ -749,18 +749,28 @@ def main():
             # switches use (1888's moved one tab right): Xbox Live's panel
             # jumped 5 points at the start of the Games switch. Their keys are
             # eased onto that layout across the switch.
-            if mode[0] == "along" and "To" in name and length and el not in TAB.values():
+            # The screens opened over the blades likewise: their frames are
+            # 1888's own, unmoved, so a Close ended in 1888's four-blade layout
+            # (the right tabs and the panel's edge 44 points left of the rest:
+            # the description ran over the Media tab after the Game Library,
+            # the user's report). Eased onto the resting layout across the
+            # Close, off it across the Open.
+            easing = (mode[0] == "along" and "To" in name) or (opened and name[1:] in ("Open", "Close"))
+            # (an opened screen's layout is 1888's, unmoved: up to a tab and a
+            # half off the rest on the right, more for Media's colour strip)
+            limit = 12 if mode[0] == "along" and not opened else 250
+            if easing and length and el not in TAB.values():
                 for end_n, at_end in ((en, True), (st, False)):
-                    if end_n != 2 or el not in REST[2]:
+                    if not end_n or el not in REST[end_n] or (mode[0] == "along" and not opened and end_n != 2):
                         continue
-                    want = [v for nm, v in REST[2][el].items() if nm.endswith(":Position")]
+                    want = [v for nm, v in REST[end_n][el].items() if nm.endswith(":Position")]
                     k_end = keys[-1] if at_end else keys[0]
                     have = [(nm, v) for nm, v in k_end[3].items() if nm.endswith(":Position")]
                     if not want or not have or not isinstance(have[0][1], tuple):
                         continue
                     pnm = have[0][0]
                     dx, dy = want[0][1] - have[0][1][1], want[0][2] - have[0][1][2]
-                    if abs(dx) > 12 or abs(dy) > 12 or (abs(dx) < 0.05 and abs(dy) < 0.05):
+                    if abs(dx) > limit or abs(dy) > limit or (abs(dx) < 0.05 and abs(dy) < 0.05):
                         continue
                     for k in keys:
                         u = k[0] / float(length)
