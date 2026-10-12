@@ -336,6 +336,8 @@ HRESULT OpenListScreen(HXUIOBJ from, ListScreen* screen)
     g_opening = NULL;
     if (FAILED(hr))
         delete screen;
+    else
+        Blades1888ScreenOpened();
     return hr;
 }
 
@@ -916,7 +918,7 @@ HRESULT LanguageSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
                 XuiElementGetFirstChild(obj, &first);
                 XuiElementInsertChild(obj, panel, NULL, first);
             }
-            Log("list screen opened: %S", g_opening->Header());
+            Log("list screen opened: %S at %u", g_opening->Header(), (unsigned)GetTickCount());
         }
         XuiSetTimer(obj, kSettingsTimer, 50);
         return S_OK;
