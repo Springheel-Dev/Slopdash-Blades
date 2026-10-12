@@ -1,4 +1,7 @@
-# RetroDash (working name)
+# SlopDash
+An AI-crafted Xbox 360 homebrew theme switcher that aims to bring back dashboard classics.
+
+The code still calls itself RetroDash, its working name.
 
 A homebrew Xbox 360 dashboard: browse and launch your game library in classic Xbox dashboard styles, in HD.
 
