@@ -1,0 +1,364 @@
+#include "platform/resources.h"
+
+#include <xtl.h>
+#include <stdio.h>
+#include <map>
+#include <set>
+#include <vector>
+
+#include "core/xex.h"
+#include "core/xur.h"
+#include "core/xzp.h"
+#include "platform/library_settings.h"
+#include "platform/log.h"
+
+namespace {
+
+struct Package
+{
+    std::wstring name;
+    const unsigned char* data;
+    unsigned size;
+    std::set<std::wstring> files;   // lower case
+    std::map<std::wstring, std::pair<unsigned, unsigned> > where;   // lower-case name -> offset, size
+};
+
+xex::Image g_dash;
+std::vector<unsigned char> g_sharedRes;
+std::vector<xex::Image*> g_modules;         // a 1888 theme's dash.xex, xam.xex (kept for the run)
+std::vector<Package> g_packages;
+std::map<std::wstring, size_t> g_owner;     // lower-case file -> package holding it
+
+std::wstring Lower(const std::wstring& s)
+{
+    std::wstring out(s);
+    for (size_t i = 0; i < out.size(); i++)
+        if (out[i] >= L'A' && out[i] <= L'Z')
+            out[i] = (wchar_t)(out[i] + 32);
+    return out;
+}
+
+bool ReadAll(const char* path, std::vector<unsigned char>& out)
+{
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD size = GetFileSize(h, NULL), got = 0;
+    out.resize(size);
+    BOOL ok = size == 0 || (ReadFile(h, &out[0], size, &got, NULL) && got == size);
+    CloseHandle(h);
+    return ok != FALSE;
+}
+
+void AddPackage(const std::wstring& name, const unsigned char* data, unsigned size)
+{
+    std::vector<xzp::Entry> list;
+    if (!xzp::List(data, size, list))
+        return;
+    Package p;
+    p.name = name;
+    p.data = data;
+    p.size = size;
+    for (size_t i = 0; i < list.size(); i++)
+    {
+        p.files.insert(Lower(list[i].name));
+        p.where[Lower(list[i].name)] = std::make_pair(list[i].offset, list[i].size);
+    }
+    g_packages.push_back(p);
+    const size_t index = g_packages.size() - 1;
+    for (std::set<std::wstring>::const_iterator f = p.files.begin(); f != p.files.end(); ++f)
+        g_owner.insert(std::make_pair(*f, index));      // first package holding a name wins
+}
+
+std::wstring Locator(const Package& p)
+{
+    wchar_t buf[64];
+    _snwprintf_s(buf, 64, _TRUNCATE, L"memory://%X,%X#", (unsigned)(UINT_PTR)p.data, p.size);
+    return buf;
+}
+
+const Package* Find(const std::wstring& name)
+{
+    std::wstring want = Lower(name);
+    if (want == L"shrdres")             // xam's own name for the shared images
+        want = L"sharedres";
+    for (size_t i = 0; i < g_packages.size(); i++)
+        if (Lower(g_packages[i].name) == want)
+            return &g_packages[i];
+    return NULL;
+}
+
+// Reads and unpacks one system module and adds its XUI packages. With `custom`,
+// every scene in them is upgraded from 2.0.1888's layout (core/xur.h) first.
+// `alias`: the name to give the module's one package (the system's satellite
+// modules all call theirs "media", "skin"...); empty to keep its own names.
+bool LoadModule(const std::string& path, const std::vector<xur::CustomClass>* custom, const wchar_t* alias = L"")
+{
+    DWORD t0 = GetTickCount();
+    std::vector<unsigned char> file;
+    if (!ReadAll(path.c_str(), file))
+    {
+        Log("can't read %s (%u)", path.c_str(), (unsigned)GetLastError());
+        return false;
+    }
+    DWORD t1 = GetTickCount();
+    xex::Image* img = new xex::Image;
+    std::string err;
+    if (!xex::Load(&file[0], file.size(), *img, err))
+    {
+        Log("can't unpack %s: %s", path.c_str(), err.c_str());
+        delete img;
+        return false;
+    }
+    std::vector<unsigned char>().swap(file);
+    g_modules.push_back(img);
+    Log("read %s in %u ms, unpacked in %u ms: %u resources", path.c_str(), (unsigned)(t1 - t0),
+        (unsigned)(GetTickCount() - t1), (unsigned)img->resources.size());
+    unsigned scenes = 0, failed = 0, blocks = 0;
+    for (size_t i = 0; i < img->resources.size(); i++)
+    {
+        const xex::Resource& r = img->resources[i];
+        unsigned char* data = &img->data[r.offset];
+        if (custom)
+        {
+            std::vector<xzp::Entry> list;
+            if (xzp::List(data, r.size, list))
+                for (size_t e = 0; e < list.size(); e++)
+                {
+                    unsigned char* d = data + list[e].offset;
+                    if (!xur::IsScene(d, list[e].size))
+                        continue;
+                    xur::UpgradeStats st;
+                    scenes++;
+                    if (xur::Upgrade1888(d, list[e].size, *custom, &st, err))
+                        blocks += st.controlBlocks;
+                    else if (++failed <= 10)
+                        Log("  %s#%S: not upgraded: %s", r.name.c_str(), list[e].name.c_str(), err.c_str());
+                }
+        }
+        // xam's shared images are the scenes' "sharedres://".
+        std::wstring name(r.name.begin(), r.name.end());
+        if (*alias)
+            name = alias;
+        AddPackage(name == L"shrdres" ? L"sharedres" : name, data, r.size);
+    }
+    if (custom)
+        Log("  %u scenes upgraded from 1888 (%u control blocks), %u failed", scenes - failed, blocks, failed);
+    return true;
+}
+
+// Another dashboard's dash.xex, unpacked once; some of its packages added as
+// they are (no upgrade: 6717's scenes are already in the layout the runtime
+// reads), each under the name given.
+xex::Image* LoadOther(const char* path)
+{
+    std::vector<unsigned char> file;
+    if (!ReadAll(path, file))
+    {
+        Log("can't read %s (%u)", path, (unsigned)GetLastError());
+        return NULL;
+    }
+    xex::Image* img = new xex::Image;
+    std::string err;
+    if (!xex::Load(&file[0], file.size(), *img, err))
+    {
+        Log("can't unpack %s: %s", path, err.c_str());
+        delete img;
+        return NULL;
+    }
+    g_modules.push_back(img);
+    return img;
+}
+
+bool AddFrom(xex::Image* img, const char* name, const wchar_t* as)
+{
+    for (size_t i = 0; img && i < img->resources.size(); i++)
+        if (img->resources[i].name == name)
+        {
+            AddPackage(as, &img->data[img->resources[i].offset], img->resources[i].size);
+            return true;
+        }
+    Log("no package %s in 6717's dash.xex", name);
+    return false;
+}
+
+}  // namespace
+
+bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomClass>& custom, const char* dash6717)
+{
+    // The user's choice: 6717's five blades (dashmain.xur, with the Marketplace
+    // blade, blademp) with 1888's blade contents; its skin for the four visuals
+    // only it has (the Marketplace blade's), loaded under its own prefix
+    // (main.cpp). The blades first: the first package with a name is the one found.
+    // For comparing (the user's request): with game:\dashmain1888.test present,
+    // 1888's own dashmain.xur (its four blades) instead of 6717's.
+    bool own = GetFileAttributesA("game:\\dashmain1888.test") != (DWORD)-1;
+    if (own)
+        Log("test: 1888's own dashmain (game:\\dashmain1888.test)");
+    // The user's later choice: 1888's own tab strip with the Marketplace blade
+    // added (tools/dashmain5.py builds <folder>\dashmain5.xzp from 1888's
+    // dashmain.xur): its dashmain first, 6717's Marketplace content (blademp)
+    // and skin still.
+    static std::vector<unsigned char> five;
+    bool strip5 = !own && ReadAll((folder + "\\dashmain5.xzp").c_str(), five) && !five.empty();
+    if (strip5)
+    {
+        AddPackage(L"dashmain", &five[0], (unsigned)five.size());
+        Log("1888's tab strip with the Marketplace blade (dashmain5.xzp, %u bytes)", (unsigned)five.size());
+    }
+    xex::Image* other = own ? NULL : LoadOther(dash6717);
+    if (!other || (!strip5 && !AddFrom(other, "dashmain", L"dashmain")) || !AddFrom(other, "blademp", L"blademp"))
+        Log("6717's blades not found (%s): 1888's four", dash6717);
+    if (!LoadModule(folder + "\\dash.xex", &custom))
+        return false;
+    // Its skin after 1888's packages: their files stay the ones found by name.
+    if (other)
+        AddFrom(other, "dashuisk", L"dashuisk6717");
+    if (!LoadModule(folder + "\\xam.xex", &custom))
+        Log("no xam.xex in %s: gamer cards, notifications and shared images won't show", folder.c_str());
+    // The Guide and xam's other screens, each its own module: optional (a
+    // missing one's screens just don't open).
+    static const char* const kModules[] = { "hud", "huduiskin", "signin", "createprofile", "gamerprofile", "friends",
+                                            "voicemail", "quickchat", "feedback", "vk", "deviceselector",
+                                            "minimediaplayer", "marketplace", "updater" };
+    for (size_t i = 0; i < sizeof(kModules) / sizeof(kModules[0]); i++)
+    {
+        std::string file = folder + "\\" + kModules[i] + ".xex";
+        std::string name(kModules[i]);
+        if (GetFileAttributesA(file.c_str()) != (DWORD)-1)
+            LoadModule(file, &custom, std::wstring(name.begin(), name.end()).c_str());
+        else
+            Log("no %s: its screens won't open", file.c_str());
+    }
+    Log("%u packages, %u file names indexed", (unsigned)g_packages.size(), (unsigned)g_owner.size());
+    return true;
+}
+
+bool LoadDashboard(const char* dashPath, const char* sharedResPath)
+{
+    DWORD t0 = GetTickCount();
+    std::vector<unsigned char> file;
+    if (!ReadAll(dashPath, file))
+    {
+        Log("can't read %s (%u)", dashPath, (unsigned)GetLastError());
+        return false;
+    }
+    DWORD t1 = GetTickCount();
+    std::string err;
+    if (!xex::Load(&file[0], file.size(), g_dash, err))
+    {
+        Log("can't unpack %s: %s", dashPath, err.c_str());
+        return false;
+    }
+    std::vector<unsigned char>().swap(file);
+    Log("read %s in %u ms, unpacked in %u ms: %u resources", dashPath, (unsigned)(t1 - t0),
+        (unsigned)(GetTickCount() - t1), (unsigned)g_dash.resources.size());
+    for (size_t i = 0; i < g_dash.resources.size(); i++)
+    {
+        const xex::Resource& r = g_dash.resources[i];
+        AddPackage(std::wstring(r.name.begin(), r.name.end()), &g_dash.data[r.offset], r.size);
+    }
+    if (ReadAll(sharedResPath, g_sharedRes) && !g_sharedRes.empty())
+        AddPackage(L"sharedres", &g_sharedRes[0], (unsigned)g_sharedRes.size());
+    else
+        Log("can't read %s: shared images won't show", sharedResPath);
+    Log("%u packages, %u file names indexed", (unsigned)g_packages.size(), (unsigned)g_owner.size());
+    return true;
+}
+
+bool PackageLocator(const wchar_t* package, std::wstring& out)
+{
+    const Package* p = Find(package);
+    if (!p)
+        return false;
+    out = Locator(*p);
+    return true;
+}
+
+bool ResolveLocator(const wchar_t* locator, std::wstring& out)
+{
+    std::wstring s(locator);
+    const Package* p = NULL;
+    std::wstring rest;
+    if (s.compare(0, 9, L"common://") == 0)
+    {
+        p = Find(L"dashcomm");
+        rest = s.substr(9);
+    }
+    else if (s.compare(0, 12, L"sharedres://") == 0)
+    {
+        p = Find(L"sharedres");
+        rest = s.substr(12);
+    }
+    else if (s.compare(0, 10, L"section://") == 0)
+    {
+        size_t comma = s.find(L','), hash = s.find(L'#');
+        if (comma == std::wstring::npos)
+            return false;
+        p = Find(s.substr(comma + 1, hash == std::wstring::npos ? std::wstring::npos : hash - comma - 1));
+        rest = hash == std::wstring::npos ? L"" : s.substr(hash + 1);
+        if (!p)
+            Log("locator %S: no such package", locator);
+    }
+    else if (s.compare(0, 9, L"memory://") == 0)
+    {
+        // A scene in one package naming a file that lives in another.
+        size_t hash = s.find(L'#');
+        if (hash == std::wstring::npos || hash + 1 >= s.size())
+            return false;
+        rest = s.substr(hash + 1);
+        // Offline: Games Library's home screen is Xbox LIVE (store, friends,
+        // banners); go straight to the list of installed games instead.
+        // The 6717 theme's choice only: the 1888 theme stays as it shipped.
+        if (g_modules.empty() && Lower(rest) == L"2500_livearcadehome.xur")
+            rest = L"2502_TitleSelectorScene.xur";
+        // Blades (launch): Played Games is the Games Library (the user's choice),
+        // unless its view is As It Shipped (1888's own list).
+        if (!g_modules.empty() && Lower(rest) == L"408_gameslist.xur" && CurrentLibraryView() != "shipped")
+            rest = L"2502_TitleSelectorScene.xur";
+        unsigned addr = 0;
+        swscanf_s(s.c_str() + 9, L"%X", &addr);
+        std::wstring file = Lower(rest);
+        for (size_t i = 0; i < g_packages.size(); i++)
+            if ((unsigned)(UINT_PTR)g_packages[i].data == addr)
+            {
+                if (g_packages[i].files.count(file))
+                    return false;                       // it's there: nothing to do
+                break;
+            }
+        std::map<std::wstring, size_t>::const_iterator owner = g_owner.find(file);
+        if (owner == g_owner.end())
+        {
+            Log("locator %S: %S isn't in any package", locator, rest.c_str());
+            return false;
+        }
+        p = &g_packages[owner->second];
+        Log("locator %S -> package %S", rest.c_str(), p->name.c_str());
+    }
+    if (!p)
+        return false;
+    out = Locator(*p) + rest;
+    return true;
+}
+
+bool LocatorBytes(const wchar_t* locator, const unsigned char** data, unsigned* size)
+{
+    std::wstring s(locator);
+    size_t hash = s.find(L'#');
+    if (s.compare(0, 9, L"memory://") != 0 || hash == std::wstring::npos)
+        return false;
+    unsigned addr = 0;
+    swscanf_s(s.c_str() + 9, L"%X", &addr);
+    std::wstring file = Lower(s.substr(hash + 1));
+    for (size_t i = 0; i < g_packages.size(); i++)
+        if ((unsigned)(UINT_PTR)g_packages[i].data == addr)
+        {
+            std::map<std::wstring, std::pair<unsigned, unsigned> >::const_iterator w = g_packages[i].where.find(file);
+            if (w == g_packages[i].where.end())
+                return false;
+            *data = g_packages[i].data + w->second.first;
+            *size = w->second.second;
+            return true;
+        }
+    return false;
+}
