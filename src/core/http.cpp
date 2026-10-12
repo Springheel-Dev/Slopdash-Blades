@@ -33,10 +33,13 @@ bool ParseUrl(const std::string& url, Url& out)
     return !out.host.empty() && out.port > 0;
 }
 
+// The user agent: ConsoleMods' Cloudflare lets through clients naming Aurora
+// (its Homebrew Store) and challenges the rest; SlopDash reads the same
+// repos, and says so (the user's choice, 2026-10-12).
 std::string Request(const Url& url)
 {
     return "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host +
-           "\r\nUser-Agent: SlopDash\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+           "\r\nUser-Agent: SlopDash (Aurora compatible)\r\nAccept: */*\r\nConnection: close\r\n\r\n";
 }
 
 bool ParseResponse(const std::vector<unsigned char>& raw, int& status, std::vector<unsigned char>& body,
