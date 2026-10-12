@@ -17,7 +17,7 @@ INC="$(w "$XEDK/include/xbox")"
 # The C/C++ standard library headers live in the Tech Preview compiler folder.
 CRT="$(w "$XEDK/TechPreview/Jul12Compiler/include/xbox")"
 
-SOURCES=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/platform/resources.cpp src/theme/blades.cpp src/theme/blades1888.cpp src/core/xex.cpp src/core/xzp.cpp src/core/xma.cpp src/core/xur.cpp src/core/stfs.cpp src/core/xdbf.cpp src/platform/achievements.cpp src/core/png.cpp src/core/library.cpp src/platform/scanner.cpp src/platform/net.cpp src/platform/https.cpp src/platform/fetcher.cpp src/core/http.cpp src/core/catalog.cpp src/platform/launcher.cpp src/platform/profiles.cpp src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp src/platform/library_settings.cpp)
+SOURCES=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/platform/resources.cpp src/theme/blades.cpp src/theme/blades1888.cpp src/core/xex.cpp src/core/xzp.cpp src/core/xma.cpp src/core/sevenzip.cpp src/core/xur.cpp src/core/stfs.cpp src/core/xdbf.cpp src/platform/achievements.cpp src/core/png.cpp src/core/library.cpp src/platform/scanner.cpp src/platform/net.cpp src/platform/https.cpp src/platform/fetcher.cpp src/core/http.cpp src/core/catalog.cpp src/platform/launcher.cpp src/platform/profiles.cpp src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp src/platform/library_settings.cpp)
 mkdir -p build/obj
 
 # -W4 -WX: all warnings as errors. -GR- -EHsc: no RTTI, C++ exceptions only.
@@ -26,10 +26,26 @@ objs=()
 for src in "${SOURCES[@]}"; do
     obj="build/obj/$(basename "${src%.*}").obj"
     INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W4 -WX -Ox -MT -GR- -EHsc -TP \
-        -D _XBOX -D NDEBUG -I src -I third_party/bearssl/inc \
+        -D _XBOX -D NDEBUG -I src -I third_party/bearssl/inc -I third_party/lzma -D __BIG_ENDIAN__ \
         -FI"$INC\\xbox_intellisense_platform.h" -Fo"$obj" "$src"
     objs+=("$obj")
 done
+
+# The LZMA SDK's decoder (third_party/lzma, Igor Pavlov, public domain, 24.09):
+# the store's .7z downloads. Built once into build/lzma.lib. Big-endian told
+# outright (it detects only GCC's markers); PPMd on.
+if [ ! -f build/lzma.lib ]; then
+    mkdir -p build/lzma
+    lzobjs=()
+    for src in third_party/lzma/*.c; do
+        obj="build/lzma/$(basename "${src%.c}").obj"
+        INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W3 -Ox -MT -TC -D inline=__inline -D __BIG_ENDIAN__ \
+            -D Z7_PPMD_SUPPORT -D _XBOX -D NDEBUG -I third_party/lzma \
+            -FI"$INC\\xbox_intellisense_platform.h" -Fo"$obj" "$src" | grep -v "^[A-Za-z0-9_]*.c$" || true
+        lzobjs+=("$obj")
+    done
+    "$BIN/lib.exe" -nologo -OUT:build/lzma.lib "${lzobjs[@]}"
+fi
 
 # BearSSL (third_party/bearssl, MIT): the store's HTTPS. Built once into
 # build/bearssl.lib (delete it to rebuild). Its platform detection is turned
@@ -55,7 +71,7 @@ fi
 
 # -XEX:NO: a plain PE; imagexex turns it into the .xex below.
 LIB="$(w "$XEDK/lib/xbox")" "$BIN/link.exe" -nologo -RELEASE -OPT:REF -XEX:NO \
-    -MAP:build/SlopDash.map -OUT:build/SlopDash.exe "${objs[@]}" build/bearssl.lib \
+    -MAP:build/SlopDash.map -OUT:build/SlopDash.exe "${objs[@]}" build/bearssl.lib build/lzma.lib \
     xapilib.lib xboxkrnl.lib d3d9.lib d3dx9.lib xgraphics.lib xinput2.lib xmcore.lib \
     xuirun.lib xuirender.lib xonline.lib xnet.lib xaudio2.lib xmahal.lib x3daudio.lib libcpMT.lib
 

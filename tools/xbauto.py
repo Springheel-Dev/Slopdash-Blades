@@ -142,6 +142,8 @@ def main():
             x.setword(rd, 0xF005)
         elif name == "probe":
             x.setword(rd, 0xF006 + int(arg or 0))
+        elif name == "storeprobe":
+            x.setword(rd, 0xF009)
         elif name == "signin":
             x.setword(gd, 0xF001)
         elif name == "createprofile":
