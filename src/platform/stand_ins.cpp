@@ -179,7 +179,7 @@ HRESULT APIENTRY Proc(HXUIOBJ, XUIMessage*, void*)
 
 // Classes with behaviour: CreateInstance can't tell which class it's creating,
 // so each gets its own instantiation that records its handler.
-enum { kMaxProcClasses = 24 };   // one per class with a handler (the settings screens need many)
+enum { kMaxProcClasses = 64 };   // one per class with a handler (1888's Console Settings: 22 of them)
 StandInProc g_procs[kMaxProcClasses];
 int g_procCount = 0;
 
@@ -202,11 +202,19 @@ HRESULT APIENTRY ProcWithHandler(HXUIOBJ hObj, XUIMessage* msg, void* pvThis)
 
 typedef HRESULT (APIENTRY* CreateFn)(HXUIOBJ, void**);
 const CreateFn kCreateWithProc[kMaxProcClasses] = {
-    CreateWithProc<0>,  CreateWithProc<1>,  CreateWithProc<2>,  CreateWithProc<3>,  CreateWithProc<4>,
-    CreateWithProc<5>,  CreateWithProc<6>,  CreateWithProc<7>,  CreateWithProc<8>,  CreateWithProc<9>,
+    CreateWithProc<0>, CreateWithProc<1>, CreateWithProc<2>, CreateWithProc<3>, CreateWithProc<4>,
+    CreateWithProc<5>, CreateWithProc<6>, CreateWithProc<7>, CreateWithProc<8>, CreateWithProc<9>,
     CreateWithProc<10>, CreateWithProc<11>, CreateWithProc<12>, CreateWithProc<13>, CreateWithProc<14>,
     CreateWithProc<15>, CreateWithProc<16>, CreateWithProc<17>, CreateWithProc<18>, CreateWithProc<19>,
-    CreateWithProc<20>, CreateWithProc<21>, CreateWithProc<22>, CreateWithProc<23> };
+    CreateWithProc<20>, CreateWithProc<21>, CreateWithProc<22>, CreateWithProc<23>, CreateWithProc<24>,
+    CreateWithProc<25>, CreateWithProc<26>, CreateWithProc<27>, CreateWithProc<28>, CreateWithProc<29>,
+    CreateWithProc<30>, CreateWithProc<31>, CreateWithProc<32>, CreateWithProc<33>, CreateWithProc<34>,
+    CreateWithProc<35>, CreateWithProc<36>, CreateWithProc<37>, CreateWithProc<38>, CreateWithProc<39>,
+    CreateWithProc<40>, CreateWithProc<41>, CreateWithProc<42>, CreateWithProc<43>, CreateWithProc<44>,
+    CreateWithProc<45>, CreateWithProc<46>, CreateWithProc<47>, CreateWithProc<48>, CreateWithProc<49>,
+    CreateWithProc<50>, CreateWithProc<51>, CreateWithProc<52>, CreateWithProc<53>, CreateWithProc<54>,
+    CreateWithProc<55>, CreateWithProc<56>, CreateWithProc<57>, CreateWithProc<58>, CreateWithProc<59>,
+    CreateWithProc<60>, CreateWithProc<61>, CreateWithProc<62>, CreateWithProc<63> };
 
 bool RegisterOne(const StandInInfo& info, CreateFn create, PFN_OBJECT_PROC proc)
 {

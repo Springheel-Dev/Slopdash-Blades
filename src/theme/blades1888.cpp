@@ -1225,6 +1225,19 @@ void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
     }
     AddScene(panel, L"dashmain", scene.c_str(), &shown);     // the resolver finds its package
     ArcadeMeta(shown, scene);
+    // Computers (dashcomm#742_metaByDevice.xur): which computer is connected;
+    // RetroDash connects to none, so 1888's own "not connected" words.
+    if (scene == L"742_metaByDevice.xur")
+    {
+        bool mce = g_metaFor[obj] == L"btnMediaCenter";
+        SetText(shown, L"labelDeviceType", mce ? L"Windows Media Center" : L"Windows-based PC");
+        SetText(shown, L"labelDeviceConnection",
+                mce ? L"Your console is not connected to a PC with Windows Media Center." : L"Not connected.");
+        SetText(shown, L"labelDeviceName", L"");
+        SetText(shown, L"labelHelpText",
+                mce ? L"To connect to a PC with Windows Media Center, go to Media and select Media Center."
+                    : L"To connect to a Windows-based PC, go to Media and select Music or Pictures.");
+    }
     // The blades' message-of-the-day panels (gamesMetaMOTD.xur, class
     // CBladeMOTD): "Create Gamer Profile" (scnNoProfiles) for a console
     // without profiles, else the billboard (botdBillboard, an
@@ -1424,6 +1437,7 @@ std::wstring SettingValue(const std::wstring& id)
     if (id == L"btnCountry") return xconfig::LocaleText();
     if (id == L"btnAutoOff") return xconfig::IsAutoOffOn() ? L"On" : L"Off";
     if (id == L"btnScreensaver") return xconfig::IsScreensaverOn() ? L"On" : L"Off";
+    if (id == L"btnRemote") return xconfig::RemoteName(xconfig::RemoteIndex());
     if (id == L"btnPolicy") return xconfig::SystemInfoText();
     return L"";
 }
@@ -2158,6 +2172,7 @@ HRESULT PlayedGamesSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropV
 struct Device
 {
     std::wstring name, space, icon;
+    int used;                       // percent of the drive in use (its bar)
 };
 std::vector<Device> g_devices;
 
@@ -2176,7 +2191,8 @@ void ScanDevices()
         wchar_t buf[96];
         _snwprintf_s(buf, 96, _TRUNCATE, L"%.1f GB free of %.1f GB", freeBytes.QuadPart / 1073741824.0,
                      total.QuadPart / 1073741824.0);
-        Device d = { kDrives[i].name, buf, kDrives[i].icon };
+        int used = total.QuadPart ? (int)(100 - freeBytes.QuadPart * 100 / total.QuadPart) : 0;
+        Device d = { kDrives[i].name, buf, kDrives[i].icon, used };
         g_devices.push_back(d);
     }
 }
@@ -2199,8 +2215,11 @@ HRESULT DeviceListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const
         XUIMessageGetSourceText* d = (XUIMessageGetSourceText*)msg->pvData;
         if (d->bItemData && d->iItem >= 0 && d->iItem < (int)g_devices.size())
         {
-            d->szText = d->iData == 0 ? g_devices[d->iItem].name.c_str()
-                      : d->iData == 1 ? g_devices[d->iItem].space.c_str() : L"";
+            // (the item's visual, btn_3Line_Icon_prgbr, shows data 1 - txt_line4,
+            // the top line - and data 2 - txt_line3, by the bar; nothing shows
+            // data 0: the name was lost and the space took its place)
+            d->szText = d->iData == 1 ? g_devices[d->iItem].name.c_str()
+                      : d->iData == 2 ? g_devices[d->iItem].space.c_str() : L"";
             msg->bHandled = TRUE;
         }
     }
@@ -2235,6 +2254,38 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
         HXUIOBJ list = Child(obj, L"list_devices");
         if (list && !g_devices.empty())
             XuiElementSetFocus(list);
+        XuiSetTimer(obj, 0x44455632, 200);          // "DEV2": the bars, once the items exist
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == 0x44455632)
+    {
+        // Each item's bar (its visual's XuiProgressBar): how full the drive is,
+        // which 1888's code set (empty bars: the user's report).
+        XuiKillTimer(obj, 0x44455632);
+        HXUIOBJ list = Child(obj, L"list_devices");
+        for (size_t i = 0; list && i < g_devices.size(); i++)
+        {
+            HXUIOBJ item = XuiListGetItemControl(list, (int)i), visual = NULL, bar = NULL;
+            if (!item || FAILED(XuiControlGetVisual(item, &visual)) || !visual)
+                continue;
+            bar = Find(visual, L"XuiProgressBar");
+            Log("1888 memory: item %u bar %s", (unsigned)i, bar ? "found" : "MISSING");
+            if (bar)
+            {
+                // The runtime sizes the fill (ProgressBody) by the value; its
+                // visual (prgbr_Memory) keeps the fill's parts - Left_end,
+                // Bar_mid, rt_end - hidden, which 1888's code showed.
+                XuiProgressBarSetRange(bar, 0, 100);
+                XuiProgressBarSetValue(bar, g_devices[i].used);
+                HXUIOBJ bv = NULL;
+                XuiControlGetVisual(bar, &bv);
+                static const wchar_t* const kParts[] = { L"Left_end", L"Bar_mid", L"rt_end" };
+                for (int k = 0; k < 3; k++)
+                    if (HXUIOBJ part = Find(bv, kParts[k]))
+                        XuiElementSetShow(part, TRUE);
+                Log("1888 memory: bar %u: %d%%", (unsigned)i, g_devices[i].used);
+            }
+        }
         msg->bHandled = TRUE;
     }
     return S_OK;
@@ -2524,6 +2575,8 @@ HRESULT AchGridListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, cons
     return ListImageAnswer(msg, (int)g_achGrid.size(), GridCellImage);
 }
 
+#include "theme/settings1888.inc"
+
 const StandInInfo kListClasses[] = {
     { L"CGameShowcaseListList", L"XuiList", 0, { 0 } },
     { L"DeviceSelectorList", L"XuiList", 0, { 0 } },
@@ -2553,6 +2606,7 @@ HRESULT RegisterBlades1888Classes()
 {
     // The contents' base first (with its side panel), then the classes built on it.
     Log("1888 DashScene: %s", RegisterStandInWithProc(launch::kDashScene, launch::DashSceneProc) ? "registered" : "FAILED");
+    launch::RegisterConsoleSettings1888();
     // The Games Library and the list screens (Themes...): the 6717 theme's own, shared.
     RegisterSharedBladesClasses();
     SetScreenOpener(launch::OpenFromBlades);

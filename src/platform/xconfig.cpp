@@ -10,6 +10,7 @@
 extern "C" {
 LONG ExGetXConfigSetting(WORD category, WORD setting, PVOID buffer, WORD size, PWORD required);
 LONG ExSetXConfigSetting(WORD category, WORD setting, PVOID buffer, DWORD size);
+LONG NtSetSystemTime(PLARGE_INTEGER newTime, PLARGE_INTEGER oldTime);
 }
 
 namespace xconfig {
@@ -99,17 +100,21 @@ std::wstring LanguageText()
     return l < sizeof(kNames) / sizeof(kNames[0]) ? kNames[l] : Format(L"Language %u", l);
 }
 
-std::wstring LocaleText()
-{
-    static const wchar_t* const kNames[] = {
+namespace {
+const wchar_t* const kLocaleNames[] = {
         L"Unknown", L"Australia", L"Austria", L"Belgium", L"Brazil", L"Canada", L"Chile", L"China", L"Colombia",
         L"Czech Republic", L"Denmark", L"Finland", L"France", L"Germany", L"Greece", L"Hong Kong", L"Hungary",
         L"India", L"Ireland", L"Italy", L"Japan", L"Korea", L"Mexico", L"Netherlands", L"New Zealand", L"Norway",
         L"Poland", L"Portugal", L"Singapore", L"Slovak Republic", L"South Africa", L"Spain", L"Sweden",
         L"Switzerland", L"Taiwan", L"United Kingdom", L"United States", L"Russia", L"Worldwide", L"Turkey",
         L"Argentina", L"Saudi Arabia", L"Israel", L"United Arab Emirates" };
+const int kLocaleCount = sizeof(kLocaleNames) / sizeof(kLocaleNames[0]);
+}  // namespace
+
+std::wstring LocaleText()
+{
     DWORD l = XGetLocale();
-    return l < sizeof(kNames) / sizeof(kNames[0]) ? kNames[l] : Format(L"Locale %u", l);
+    return (int)l < kLocaleCount ? kLocaleNames[l] : Format(L"Locale %u", l);
 }
 
 bool Is24HourClock()
@@ -160,7 +165,8 @@ bool IsAutoOffOn()
 
 bool IsScreensaverOn()
 {
-    return ReadS16(kConsole, kScreenSaver) != 0;
+    short v = ReadS16(kConsole, kScreenSaver);
+    return v > 0 && v < 4096;           // 4096: 1888's "off"
 }
 
 std::wstring SystemInfoText()
@@ -170,6 +176,165 @@ std::wstring SystemInfoText()
     if (GetDiskFreeSpaceExA("hdd:\\", &freeBytes, &total, NULL))
         s += Format(L"\r\nHard drive: %.1f GB free of %.1f GB", freeBytes.QuadPart / 1e9, total.QuadPart / 1e9);
     return s;
+}
+
+bool SetAutoOff(bool on)
+{
+    short v = on ? 360 : 0;
+    return Write(kConsole, kAutoShutOff, &v, sizeof(v));
+}
+
+bool SetScreensaver(bool on)
+{
+    short v = on ? 10 : 4096;
+    return Write(kConsole, kScreenSaver, &v, sizeof(v));
+}
+
+int AnalogAudioIndex()
+{
+    return (ReadU32(kUser, kAudioFlags) & kAudioAnalogMask) == kAudioAnalogMono ? 0 : 1;
+}
+
+int DigitalAudioIndex()
+{
+    DWORD d = ReadU32(kUser, kAudioFlags) & 0x7FFF0000;
+    return d == kAudioDolbyDigitalWmaPro ? 2 : d == kAudioDolbyDigital ? 1 : 0;
+}
+
+bool SetAnalogAudio(int index)
+{
+    DWORD f = ReadU32(kUser, kAudioFlags);
+    f = (f & ~kAudioAnalogMask) | (index == 0 ? kAudioAnalogMono : kAudioDolbyProLogic);
+    return Write(kUser, kAudioFlags, &f, sizeof(f));
+}
+
+bool SetDigitalAudio(int index)
+{
+    static const DWORD kValues[] = { 0, kAudioDolbyDigital, kAudioDolbyDigitalWmaPro };
+    if (index < 0 || index > 2)
+        return false;
+    DWORD f = ReadU32(kUser, kAudioFlags);
+    f = (f & ~0x7FFF0000) | kValues[index];
+    return Write(kUser, kAudioFlags, &f, sizeof(f));
+}
+
+int RemoteIndex()
+{
+    BYTE b = 0;
+    return Read(kUser, kParentalFlags, &b, 1) && (b & 0x80) ? 0 : 1;
+}
+
+bool SetRemote(int index)
+{
+    BYTE b = 0;
+    if (!Read(kUser, kParentalFlags, &b, 1))
+        return false;
+    b = index == 0 ? (BYTE)(b | 0x80) : (BYTE)(b & ~0x80);
+    return Write(kUser, kParentalFlags, &b, 1);
+}
+
+const wchar_t* RemoteName(int index)
+{
+    return index == 0 ? L"All Channels" : L"Xbox 360 Media Remote";
+}
+
+int ZoneCount()
+{
+    return (int)(sizeof(kZones) / sizeof(kZones[0]));
+}
+
+const wchar_t* ZoneName(int index)
+{
+    return index >= 0 && index < ZoneCount() ? kZones[index].name : L"";
+}
+
+int CurrentZone()
+{
+    int bias = (int)ReadU32(kUser, kTimeZoneBias);
+    char stdName[5] = { 0 };
+    Read(kUser, kTimeZoneStdName, stdName, 4);
+    int best = -1;
+    for (int i = 0; i < ZoneCount(); i++)
+        if (kZones[i].bias == bias && (best < 0 || !strncmp(kZones[i].stdName, stdName, 4)))
+            best = i;
+    return best;
+}
+
+bool SetZone(int index)
+{
+    if (index < 0 || index >= ZoneCount())
+        return false;
+    const Zone& z = kZones[index];
+    LONG bias = z.bias, stdBias = 0, dltBias = z.dltBias;
+    char stdName[4] = { 0 }, dltName[4] = { 0 };
+    for (int i = 0; i < 4 && z.stdName[i]; i++)
+        stdName[i] = z.stdName[i];
+    for (int i = 0; i < 4 && z.dltName[i]; i++)
+        dltName[i] = z.dltName[i];
+    bool ok = Write(kUser, kTimeZoneBias, &bias, 4) && Write(kUser, kTimeZoneStdName, stdName, 4) &&
+              Write(kUser, kTimeZoneDltName, dltName, 4) && Write(kUser, kTimeZoneStdDate, z.stdDate, 4) &&
+              Write(kUser, kTimeZoneDltDate, z.dltDate, 4) && Write(kUser, kTimeZoneStdBias, &stdBias, 4) &&
+              Write(kUser, kTimeZoneDltBias, &dltBias, 4);
+    Log("xconfig: time zone %S: %s", z.name, ok ? "set" : "FAILED");
+    return ok;
+}
+
+int LocaleCount()
+{
+    return kLocaleCount;
+}
+
+const wchar_t* LocaleName(int index)
+{
+    return index >= 0 && index < kLocaleCount ? kLocaleNames[index] : L"";
+}
+
+int CurrentLocale()
+{
+    DWORD l = XGetLocale();
+    return (int)l < kLocaleCount ? (int)l : -1;
+}
+
+bool SetLocalTime(const SYSTEMTIME& local)
+{
+    // The local time's offset from UTC now (time zone and daylight saving as
+    // the console has them), taken off the new local time.
+    SYSTEMTIME nowLocal, nowUtc;
+    GetLocalTime(&nowLocal);
+    GetSystemTime(&nowUtc);
+    FILETIME a, b, n;
+    if (!SystemTimeToFileTime(&nowLocal, &a) || !SystemTimeToFileTime(&nowUtc, &b) ||
+        !SystemTimeToFileTime(&local, &n))
+        return false;
+    LARGE_INTEGER la, lb, ln;
+    la.LowPart = a.dwLowDateTime;
+    la.HighPart = (LONG)a.dwHighDateTime;
+    lb.LowPart = b.dwLowDateTime;
+    lb.HighPart = (LONG)b.dwHighDateTime;
+    ln.LowPart = n.dwLowDateTime;
+    ln.HighPart = (LONG)n.dwHighDateTime;
+    LARGE_INTEGER utc;
+    utc.QuadPart = ln.QuadPart - (la.QuadPart - lb.QuadPart);
+    LONG r = NtSetSystemTime(&utc, NULL);
+    Log("xconfig: clock set %02u/%02u/%04u %02u:%02u: %08X", local.wDay, local.wMonth, local.wYear, local.wHour,
+        local.wMinute, (unsigned)r);
+    return r >= 0;
+}
+
+bool IsWidescreen()
+{
+    XVIDEO_MODE m;
+    memset(&m, 0, sizeof(m));
+    XGetVideoMode(&m);
+    return m.fIsWideScreen != FALSE;
+}
+
+bool IsPal60()
+{
+    XVIDEO_MODE m;
+    memset(&m, 0, sizeof(m));
+    XGetVideoMode(&m);
+    return m.RefreshRate >= 59.0f;
 }
 
 }  // namespace xconfig
