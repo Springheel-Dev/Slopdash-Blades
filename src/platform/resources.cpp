@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/xex.h"
+#include "core/xma.h"
 #include "core/xur.h"
 #include "core/xzp.h"
 #include "platform/library_settings.h"
@@ -275,7 +276,101 @@ bool PackageLocator(const wchar_t* package, std::wstring& out)
     return true;
 }
 
+namespace {
+bool ResolveInPackages(const wchar_t* locator, std::wstring& out);
+
+// Sounds converted to XMA2 (core/xma.h): each as a one-file package of its own,
+// made the first time XUI asks for it. Source file's bytes -> that package.
+std::map<const unsigned char*, std::vector<unsigned char> > g_soundPackages;
+
+bool IsOurSound(unsigned addr)
+{
+    for (std::map<const unsigned char*, std::vector<unsigned char> >::const_iterator i = g_soundPackages.begin();
+         i != g_soundPackages.end(); ++i)
+        if ((unsigned)(UINT_PTR)&i->second[0] == addr)
+            return true;
+    return false;
+}
+
+void PutBe(std::vector<unsigned char>& o, unsigned v, int bytes)
+{
+    for (int i = bytes - 1; i >= 0; i--)
+        o.push_back((unsigned char)((v >> (8 * i)) & 0xFF));
+}
+
+// An XMA1 sound's locator -> its XMA2 copy's; false for anything else.
+bool SoundLocator(const wchar_t* locator, std::wstring& out)
+{
+    std::wstring s(locator);
+    size_t hash = s.rfind(L'#');
+    std::wstring file = Lower(hash == std::wstring::npos ? s.substr(s.rfind(L'/') + 1) : s.substr(hash + 1));
+    if (file.size() < 4 || file.compare(file.size() - 4, 4, L".xma") != 0)
+        return false;
+    if (s.compare(0, 9, L"memory://") == 0)
+    {
+        unsigned addr = 0;
+        swscanf_s(s.c_str() + 9, L"%X", &addr);
+        if (IsOurSound(addr))
+            return false;                   // already the converted one
+    }
+    // The file's bytes: where the locator points, or where it resolves to.
+    const unsigned char* data = NULL;
+    unsigned size = 0;
+    std::wstring resolved;
+    if (!LocatorBytes(locator, &data, &size) &&
+        !(ResolveInPackages(locator, resolved) && LocatorBytes(resolved.c_str(), &data, &size)))
+        return false;
+    if (!xma::IsXma1(data, size))
+        return false;
+    std::map<const unsigned char*, std::vector<unsigned char> >::iterator have = g_soundPackages.find(data);
+    if (have == g_soundPackages.end())
+    {
+        std::vector<unsigned char> sound;
+        if (!xma::ToXma2(data, size, sound))
+        {
+            Log("sound %S: not converted", file.c_str());
+            return false;
+        }
+        // A version 1 XUIZ package (as tools/xzp.py builds): header, one
+        // directory entry {size, offset, name length, UTF-16 name}, the file.
+        std::vector<unsigned char> dir;
+        PutBe(dir, (unsigned)sound.size(), 4);
+        PutBe(dir, 0, 4);
+        PutBe(dir, (unsigned)file.size(), 1);
+        for (size_t i = 0; i < file.size(); i++)
+            PutBe(dir, file[i], 2);
+        std::vector<unsigned char> pkg;
+        pkg.insert(pkg.end(), (const unsigned char*)"XUIZ", (const unsigned char*)"XUIZ" + 4);
+        PutBe(pkg, 1, 4);
+        PutBe(pkg, (unsigned)(22 + dir.size() + sound.size()), 4);
+        PutBe(pkg, 0, 4);
+        PutBe(pkg, (unsigned)dir.size(), 4);
+        PutBe(pkg, 1, 2);
+        pkg.insert(pkg.end(), dir.begin(), dir.end());
+        pkg.insert(pkg.end(), sound.begin(), sound.end());
+        have = g_soundPackages.insert(std::make_pair(data, pkg)).first;
+        Log("sound %S: XMA1 -> XMA2 (%u -> %u bytes)", file.c_str(), size, (unsigned)sound.size());
+    }
+    wchar_t buf[64];
+    _snwprintf_s(buf, 64, _TRUNCATE, L"memory://%X,%X#", (unsigned)(UINT_PTR)&have->second[0],
+                 (unsigned)have->second.size());
+    out = std::wstring(buf) + file;
+    return true;
+}
+}  // namespace
+
+// Off: the first converted sound played turned the console off (0.0.113 test).
+static volatile bool kConvertSounds = false;
+
 bool ResolveLocator(const wchar_t* locator, std::wstring& out)
+{
+    if (kConvertSounds && SoundLocator(locator, out))
+        return true;
+    return ResolveInPackages(locator, out);
+}
+
+namespace {
+bool ResolveInPackages(const wchar_t* locator, std::wstring& out)
 {
     std::wstring s(locator);
     const Package* p = NULL;
@@ -340,6 +435,7 @@ bool ResolveLocator(const wchar_t* locator, std::wstring& out)
     out = Locator(*p) + rest;
     return true;
 }
+}  // namespace
 
 bool LocatorBytes(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
