@@ -778,6 +778,15 @@ public:
             HttpsProbe(kUrls[g_autoKey - 0xF006]);
             g_autoKey = 0;
         }
+        else if (g_autoKey == 0xF009)
+        {
+            // Test automation: a store download end to end (ConsoleMods'
+            // Lightshow, 2.7 MB of .7z) into game:\StoreTest, logged.
+            CreateDirectoryA("game:\\StoreTest", NULL);
+            StoreProbe("https://consolemods.org/wiki/images/9/9e/Lightshow_v2.7z", "game:\\StoreTest\\download.7z",
+                       "game:\\StoreTest\\Lightshow");
+            g_autoKey = 0;
+        }
         else if (g_autoKey == 0xF005)
         {
             // Test automation: player 1 switched to the next profile on the
