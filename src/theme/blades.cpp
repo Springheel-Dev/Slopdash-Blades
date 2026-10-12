@@ -409,7 +409,9 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         if (d->bItemData && d->iItem >= 0 && d->iItem < (int)games.size())
         {
             const library::Game& g = games[d->iItem];
-            d->szText = d->iData == 0 ? g.name.c_str() : KindText(g.kind);
+            // The name alone, as 1888's list (the user's choice: the console
+            // column, "Xbox 360" / "Xbox", went).
+            d->szText = d->iData == 0 ? g.name.c_str() : L"";
             msg->bHandled = TRUE;
         }
     }

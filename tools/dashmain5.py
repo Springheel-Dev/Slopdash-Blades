@@ -30,6 +30,7 @@ time), its wallpaper and Tab1 (6717's Marketplace scene class, DashMPScene,
 laid out as 1888's Xbox Live blade).
 """
 import copy
+import math
 import json
 import os
 import sys
@@ -77,7 +78,10 @@ OLD_TAB = {j: "Tab%d" % j for j in range(1, 6)}          # 1888: Tab1 Xbox Live 
 # The colour parts: shared by the blades, their visual says whose colour.
 COLOUR = ["BG_color_1", "BG_color_2", "color_highlight_left", "color_highlight_rt"]
 MP_COLOUR = {c: c + "_mp" for c in COLOUR}
-MP_VISUAL = {"bgcolor": "blade_5_bgcolor", "highlight": "blade_5_highlight", "jewel": "blade_5_jewel"}
+# 6717's skin's Marketplace visuals, under the prefix RetroDash loads that skin
+# with (M6): named with it (0.0.111 gave the parts the prefix at run time, and
+# the timelines' own visual changes lost it: the blade drew grey).
+MP_VISUAL = {"bgcolor": "M6blade_5_bgcolor", "highlight": "M6blade_5_highlight", "jewel": "M6blade_5_jewel"}
 
 
 def read(path):
@@ -186,10 +190,18 @@ def main():
         return n
 
     clone("blade_1_grey_Left", "blade_0_grey_left", before="blade_1_grey_Left")
-    clone("blade_3_grey_rt", "blade_4_grey_rt", before="blade_3_grey_rt")
+    # The new right tab is Xbox Live's (shown only with the Marketplace
+    # selected): the nearest right tab, so drawn over the others, as 1888's
+    # nearest (Games', blade_1_grey_rt) is.
+    clone("blade_3_grey_rt", "blade_4_grey_rt", before="blade_1_txt")
     clone("blade_1_txt", "blade_0_txt", after="blade_1_txt", Text="marketplace")
+    # In 1888's order, back, jewel, face (each after the one before: inserted
+    # all after blade4's, they came out reversed and the back hid the jewel,
+    # so the Marketplace's selected tab drew grey, no blade: the user's report).
+    after = "blade4_top_face "
     for old, new in zip(TOP[1], TOP[0]):
-        clone(old, new, after="blade4_top_face ")
+        clone(old, new, after=after)
+        after = new
     s.nodes["bladeMP_top_jewel"]["props"]["Visual"] = MP_VISUAL["jewel"]
     for c in COLOUR:
         clone(c, MP_COLOUR[c], after=c)
@@ -213,9 +225,8 @@ def main():
     header = find(blade, "txt_Header") or find(blade, "labHeader")
     if header:
         header["props"]["Text"] = "Marketplace"
-    lx = find(blade, "legend_x")
-    if lx:
-        lx["props"]["Enabled"] = False
+    # (its X legend stays Sign Out, as the Xbox Live blade's and the user's
+    # screenshot of the Marketplace have it)
     at = [c["props"].get("Id") for c in children]
     children.insert(at.index("Tab2") + 1, tab_mp)        # 1888's order: Tab5 .. Tab1, then the sounds
     s.nodes = {c["props"].get("Id"): c for c in children}
@@ -281,7 +292,18 @@ def main():
                 if el in old_rest[j]:
                     out[el] = moved(el, old_rest[j][el], LEFT_SLOT)
             out["blade_0_txt"] = dict(l1[n])
-            out["blade_0_grey_left"] = shown(old_rest[2]["blade_1_grey_Left"], True)
+            # 1888's left tab shapes turn 0.2 degrees more for each tab further
+            # from the selected blade (about a pivot far to the left, -2750,
+            # 385): the cascade. The Marketplace's continues it (it sat level
+            # with Xbox Live's, above the cascade: the user's report).
+            mp = dict(shown(old_rest[2]["blade_1_grey_Left"], True))
+            angle = math.radians(0.2 * (n - 2)) / 2
+            for nm in mp:
+                if nm.endswith(":Rotation"):
+                    mp[nm] = ("Q", 0.0, 0.0, math.sin(angle), math.cos(angle))
+                elif nm.endswith(":Pivot"):
+                    mp[nm] = ("V", -2750.0, 385.0, 0.0)
+            out["blade_0_grey_left"] = mp
             out["blade_4_grey_rt"] = moved("blade_4_grey_rt", hidden_like("blade_3_grey_rt", 1), RIGHT_SLOT)
             for el in TOP[0]:
                 out[el] = hidden_like(TOP[1][TOP[0].index(el)], 2)
@@ -329,6 +351,43 @@ def main():
 
     REST = {n: rest(n) for n in range(1, 6)}
 
+    # The right tabs keep one place each in every layout, as 1888's do (its
+    # right tabs never move; only their labels rise as they near the selected
+    # blade). The Marketplace's layout (1888's Xbox Live one, every blade one
+    # along) had them up to 10 points off the others' (1888's moved one tab
+    # right), and its tab shapes in other order: they jumped at the start of
+    # every Marketplace / Xbox Live switch (the user's report: the whole
+    # dashboard's positioning changed). Games', Media's and System's tabs stay
+    # where the other layouts have them; Xbox Live's sits one tab nearer.
+    def px(vals):
+        return [v for nm, v in vals.items() if nm.endswith(":Position")][0][1]
+
+    def at_x(vals, x):
+        return {nm: (("V", x, v[2], v[3]) if nm.endswith(":Position") else v) for nm, v in vals.items()}
+    rt_x = {k: px(REST[2]["blade_%d_grey_rt" % k]) for k in (1, 2, 3)}
+    rt_x[4] = rt_x[1] - (rt_x[2] - rt_x[1])
+    base1 = old_rest[1]
+    RT_ALONG = {}                    # mine <- 1888's in the Marketplace's layout, dx
+    for k, src in ((4, 1), (1, 2), (2, 3), (3, 3)):
+        el, s_el = "blade_%d_grey_rt" % k, "blade_%d_grey_rt" % src
+        RT_ALONG[el] = (s_el, rt_x[k] - px(base1[s_el]))
+        REST[1][el] = shown(at_x(base1[s_el], rt_x[k]), True)
+    for n in range(2, 6):
+        REST[n]["blade_4_grey_rt"] = shown(at_x(REST[n]["blade_4_grey_rt"], rt_x[4]), False)
+    # Their labels likewise: one x each on the right (Xbox Live's one tab nearer).
+    lab_x = {m: px(REST[2][LABEL[m]]) for m in (2, 3, 4)}
+    lab_x[1] = lab_x[2] - (lab_x[3] - lab_x[2])
+    LABEL_DX = {LABEL[m]: lab_x[m] - px(REST[1][LABEL[m]]) for m in (1, 2, 3, 4)}
+    for m in (1, 2, 3, 4):
+        REST[1][LABEL[m]] = at_x(REST[1][LABEL[m]], lab_x[m])
+    # The right edge's shadow: where the others have it (1888's stays put
+    # while there are right tabs).
+    REST[1]["blade_topshadow_rt"] = dict(REST[2]["blade_topshadow_rt"])
+    for n in REST:                      # the Marketplace's jewel is always its own colour
+        for nm in REST[n].get("bladeMP_top_jewel", {}):
+            if nm.endswith(":Visual"):
+                REST[n]["bladeMP_top_jewel"][nm] = MP_VISUAL["jewel"]
+
     # ---- the animations ---------------------------------------------------------------
     # (new name, its end's name, 1888's range, mode, resting layout at the start,
     # at the end); mode: ("move", n) = 1888's own for blade n-1, one tab right;
@@ -371,8 +430,69 @@ def main():
     frames = []
     t_new = 0
 
-    def source_of(el, mode):
-        """The 1888 element whose keys this one takes, and how they change."""
+    # The Marketplace's tab while another blade is selected is the leftmost tab:
+    # it does what 1888's leftmost one (Xbox Live's) does, one slot to its left
+    # (no move), in the same animation; with Xbox Live itself selected (1888 had
+    # no tab on its left) in Games' matching one, timed to fit. Blade switches
+    # leave it at rest (its start and end are pinned).
+    LEFTMOST = {"blade_0_txt": "blade_1_txt", "blade_0_grey_left": "blade_1_grey_Left"}
+    ANALOG = {"2Open": "2Open", "2Close": "2Close", "2OpenFull": "2OpenFull", "2CloseFull": "2CloseFull",
+              "2Blink": "2Blink", "BootLive": "BootGames", "OOBEDone": "BootGames", "BootLiveCmd": "BootGamesCmd"}
+    END_OF = {a: b for (a, b) in zip([f[0] for f in scene["raw_timelines"]["frames"]][:-1],
+                                     [f[0] for f in scene["raw_timelines"]["frames"]][1:])}
+    # With the Marketplace selected, System's tab is outermost on the right: it
+    # does what 1888's outermost right tab (System's) does, one slot further out.
+    sys_label_at = REST[1]["blade_4_txt"]
+    sys_off = None
+    for nm, v in sys_label_at.items():
+        if nm.endswith(":Position"):
+            o = old_rest[1]["blade_4_txt"][nm]
+            sys_off = (v[1] - o[1], v[2] - o[2])
+
+    def source_of(el, mode, name=None, a=0, b=0):
+        """(1888 element, its range, offset (dx, dy)) whose keys this one takes,
+        or (None, ...) for none."""
+        if mode[0] == "move":
+            if el in LEFTMOST:
+                # A switch between Xbox Live .. System: the Marketplace's tab
+                # rests where 1888's Xbox Live tab rests with the same blade
+                # selected (its label: l1; its shape: 25.6, turned 0.2 degrees
+                # a tab), so it moves as that one does in 1888's same-numbered
+                # switch, unmoved (0.0.112 glided straight between rests, out
+                # of the cascade while the blades moved: the user's report).
+                # 4To5 / 5To4 have no 1888 counterpart: pinned rests.
+                if "To" in name and name in old_frames and END_OF.get(name):
+                    return LEFTMOST[el], old_frames[name], old_frames[END_OF[name]], (0.0, 0.0)
+                if mode[1] >= 3 and "To" not in name and name != "Default":
+                    return LEFTMOST[el], a, b, (0.0, 0.0)
+                if name in ANALOG:
+                    a2 = old_frames[ANALOG[name]]
+                    b2 = old_frames[END_OF[ANALOG[name]]]
+                    return LEFTMOST[el], a2, b2, (0.0, 0.0)
+                return None, a, b, None
+            if el in ("blade_4_grey_rt", "Picture_blade0", "Tab1") or el in TOP[0] or el in MP_COLOUR.values():
+                return None, a, b, None
+            return el, a, b, None
+        if el == LABEL[4] and sys_off:
+            return "blade_4_txt", a, b, sys_off
+        if el in RT_ALONG:
+            return RT_ALONG[el][0], a, b, (RT_ALONG[el][1], 0.0)
+        for m in range(0, 4):
+            if el == LABEL[m]:
+                return LABEL[m + 1], a, b, None
+            if el in TOP[m]:
+                return TOP[m + 1][TOP[m].index(el)], a, b, None
+            if el == PICTURE[m]:
+                return PICTURE[m + 1], a, b, None
+            if el == TAB[m]:
+                return TAB[m + 1], a, b, None
+        if el in MP_COLOUR.values():
+            return [c for c in COLOUR if MP_COLOUR[c] == el][0], a, b, None
+        if el in (PICTURE[4], TAB[4], "blade_0_grey_left") or el in TOP[4]:
+            return None, a, b, None
+        return el, a, b, None
+
+    def _unused(el, mode):
         if mode[0] == "move":
             if el in ("blade_0_txt", "blade_0_grey_left", "blade_4_grey_rt", "Picture_blade0", "Tab1") or \
                     el in TOP[0] or el in MP_COLOUR.values():
@@ -393,57 +513,268 @@ def main():
             return None
         return el
 
+    # The blade masks the contents it passes over (the user's request): the
+    # sliding blade's leading edge is 1888's three "tween" shapes (its bend
+    # going right, straight, bending left). A blade's content is clipped
+    # (ClipChildren) to the left of that edge: coming in, the old blade's
+    # content goes as the new blade crosses it, not faded across the screen;
+    # going back, the uncovered blade's content shows where the blade has left.
+    # (each shape's solid grey begins this far right of its place: 1888's skin,
+    # base1 in blade_rt_bend_tween 93.9, blade_straight_tween's group 72.8,
+    # blade_left_bend_tween's mirrored group 253.5 - 164.8)
+    TWEENS = {"right_bend_blade_tween": 93.9, "straight_blade_tween": 72.8, "left_bend_blade_tween": 88.7}
+    WIDTH = ("2.1..None:Width", s.tracks["WingBootLeft"].paths["2.1..None:Width"])
+    FULL_W = 1120.0
+    for n in range(1, 6):
+        s.nodes[TAB[n - 1]]["props"]["ClipChildren"] = True
+        s.nodes[TAB[n - 1]]["props"].setdefault("Width", FULL_W)
+
+    def track_at(t, f):
+        """(x, shown) of a track at absolute frame f, from its keys so far."""
+        pos = [nm for nm in t.order if nm.endswith(":Position")]
+        sh = [nm for nm in t.order if nm.endswith(":Show")]
+        held, prev = {}, None
+        for k in t.keys:
+            if k[0] > f:
+                if prev is not None and prev[1] != 1 and pos and pos[0] in k[3] and pos[0] in held:
+                    u = (f - prev[0]) / float(k[0] - prev[0])
+                    x0, x1 = held[pos[0]][1], k[3][pos[0]][1]
+                    return x0 + (x1 - x0) * u, held.get(sh[0], True) if sh else True
+                break
+            held.update({nm: v for nm, v in k[3].items() if v is not None})
+            prev = k
+        x = held[pos[0]][1] if pos and pos[0] in held and isinstance(held[pos[0]], tuple) else None
+        return x, (held.get(sh[0], True) if sh else True)
+
+    def mask_switch(name, t0, length):
+        n_from, n_to = (int(x) for x in name.split("To"))
+        edge = []
+        for f in range(length + 1):
+            xs = []
+            for el, pad in TWEENS.items():
+                x, shown = track_at(out_tracks[el], t0 + f)
+                if shown and x is not None:
+                    xs.append(x + pad)
+            edge.append(min(xs) if xs else None)
+        moving = [f for f in range(length + 1) if edge[f] is not None]
+        if not moving:
+            return
+        last = moving[-1]
+        forward = n_to > n_from
+        for el, which in ((TAB[n_from - 1], "out"), (TAB[n_to - 1], "in")):
+            t = out_tracks[el]
+            t.add_path(*WIDTH)
+            op = [nm for nm in t.order if nm.endswith(":Opacity")]
+            sh = [nm for nm in t.order if nm.endswith(":Show")]
+            t.keys = [k for k in t.keys if not (t0 <= k[0] <= t0 + length)]
+
+            def key(f, interp, opacity, show, width):
+                v = {WIDTH[0]: width}
+                for nm in op:
+                    v[nm] = opacity
+                for nm in sh:
+                    v[nm] = show
+                t.keys.append((t0 + f, interp, (0, 0, 0), v))
+            if forward and which == "out":
+                # (until the blade's edge comes in, the whole of it)
+                first = moving[0]
+                if first > 0:
+                    key(0, 0, 1.0, True, FULL_W)
+                for f in range(first, last + 1):
+                    key(f, 0, 1.0, True, max(0.0, edge[f] if edge[f] is not None else 0.0))
+                key(last + 1, 1, 0.0, False, FULL_W)
+                key(length, 1, 0.0, False, FULL_W)
+            elif forward:
+                # the new blade's content: 1888's, in over the last four frames
+                key(0, 1, 0.0, False, FULL_W)
+                key(max(length - 4, last + 1), 0, 0.0, True, FULL_W)
+                key(length, 1, 1.0, True, FULL_W)
+            elif which == "out":
+                # going back, the blade leaving takes its content with it (1888:
+                # gone at once)
+                key(0, 1, 0.0, False, FULL_W)
+                key(length, 1, 0.0, False, FULL_W)
+            else:
+                for f in range(0, last + 1):
+                    key(f, 0, 1.0, True, max(0.0, edge[f] if edge[f] is not None else FULL_W))
+                key(last + 1, 1, 1.0, True, FULL_W)
+                key(length, 1, 1.0, True, FULL_W)
+            t.keys.sort(key=lambda k: k[0])
+
     for name, end_name, (a, b), mode, st, en in segs:
         length = b - a
+        # A screen opened over the blades (1888: "<n>Open" .. "<n>CloseFull"):
+        # only the selected blade's tab shows, at the far left, the same for
+        # every blade, and the screen isn't moved: 1888's keys as they are
+        # (the resting ends are pinned to the moved layout; 0.0.111 moved them
+        # all, and the tab sat over the screen's list).
+        opened = name[1:] in ("Open", "Close", "OpenFull", "CloseFull")
         frames.append((name, t_new, 1 if end_name is None else 0, None))
         if end_name:
             frames.append((end_name, t_new + length, 1, None))
         for el, t in out_tracks.items():
-            src = source_of(el, mode)
+            src, a2, b2, offset = source_of(el, mode, name, a, b)
             keys = []
+            # Another animation's keys are timed to fit this one.
+            scale = (float(length) / (b2 - a2)) if (b2 - a2) else 0.0
             if src and src in s.tracks:
                 for time, interp, ease, vals in s.tracks[src].keys:
-                    if a <= time <= b:
-                        keys.append([time - a, interp, ease, dict(vals)])
+                    if a2 <= time <= b2:
+                        keys.append([int(round((time - a2) * scale)), interp, ease, dict(vals)])
             # The layout this segment starts and ends in, where it's a resting one.
             start = REST[st][el] if st and el in REST[st] else None
             end = REST[en][el] if en and el in REST[en] else None
+            # 1888's own first and last keys say how the animation begins and
+            # ends (the old blade's content hidden at once, the new label's
+            # starting place...): they stand; the resting layout only fills in
+            # what they don't have (0.0.112 overrode them: the old content
+            # stayed up until the end, then the new snapped in, and labels
+            # overlapped it: the user's report).
+            own_start = any(k[0] == 0 for k in keys)
+            own_end = any(k[0] == length for k in keys)
             if not keys or keys[0][0] != 0:
-                v = s.value_at(src, a) if src and src in s.tracks else {}
+                v = s.value_at(src, a2) if src and src in s.tracks else {}
                 keys.insert(0, [0, 0, (0, 0, 0), dict(v)])
             if keys[-1][0] != length and length:
-                v = s.value_at(src, b) if src and src in s.tracks else {}
+                v = s.value_at(src, b2) if src and src in s.tracks else {}
                 keys.append([length, 0, (0, 0, 0), dict(v)])
-            # Moved one tab right ("move"), or the Marketplace's colours ("along").
+            # (keys squeezed onto the same frame: the last one stands)
+            dedup = []
             for k in keys:
-                if mode[0] == "move":
-                    k[3] = moved(el, k[3], LEFT_SLOT)
+                if dedup and dedup[-1][0] == k[0]:
+                    dedup[-1] = k
+                else:
+                    dedup.append(k)
+            keys = dedup
+            # Moved one tab right ("move"), by its own offset, or the Marketplace's
+            # colours ("along").
+            for k in keys:
+                if offset is not None:
+                    k[3] = {nm: (vec(v, offset[0], offset[1]) if nm.endswith(":Position") and isinstance(v, tuple)
+                                 else v) for nm, v in k[3].items()}
+                elif mode[0] == "move":
+                    if not opened:
+                        k[3] = moved(el, k[3], LEFT_SLOT)
                 elif el in MP_COLOUR.values() or el in COLOUR:
                     vis = [nm for nm in k[3] if nm.endswith(":Visual")]
                     if vis:
                         live = str(k[3][vis[0]]).startswith("blade_1_")
                         if el in COLOUR and live:
                             k[3] = shown(k[3], False)
+                        elif el in COLOUR:
+                            # every other blade's colour one along too (Games'
+                            # green in 1888's animation is Xbox Live's orange here)
+                            v = str(k[3][vis[0]])
+                            if v.startswith("blade_") and v[6:7].isdigit() and int(v[6]) >= 2:
+                                k[3][vis[0]] = "blade_%d%s" % (int(v[6]) - 1, v[7:])
                         if el in MP_COLOUR.values():
                             k[3] = shown(k[3], bool(live))
                             k[3][vis[0]] = MP_VISUAL["bgcolor" if el.startswith("BG") else "highlight"]
+                if mode[0] == "along" and el in LABEL_DX and offset is None:
+                    k[3] = {nm: (vec(v, LABEL_DX[el]) if nm.endswith(":Position") and isinstance(v, tuple)
+                                 and v[1] > 600 else v) for nm, v in k[3].items()}
                 if el == "bladeMP_top_jewel":
                     for nm in list(k[3]):
                         if nm.endswith(":Visual"):
                             k[3][nm] = MP_VISUAL["jewel"]
                 for nm in list(k[3]):
                     if nm.endswith(":Visual") and isinstance(k[3][nm], str) and mode[0] == "along" \
-                            and el not in MP_COLOUR.values() and el not in COLOUR:
+                            and el not in MP_COLOUR.values() and el not in COLOUR and el != "bladeMP_top_jewel":
                         v = k[3][nm]
                         if v.startswith("blade_") and v[6:7].isdigit():
                             d = int(v[6]) - 1
                             k[3][nm] = MP_VISUAL["jewel"] if d == 0 else "blade_%d%s" % (d, v[7:])
             # Resting layouts pinned at the ends; parts with no keys of their own
             # hold the resting values throughout.
+            # A part 1888 animates keeps 1888's own values at the ends too (what
+            # it shows at that frame, value_at above): the resting layout pinned
+            # over them made Games' colour layer snap at Media's start (0.0.113).
+            if src and src in s.tracks and mode[0] == "move" and offset is None:
+                start = end = None
             if start is not None:
-                keys[0][3].update(start)
+                if own_start:
+                    for nm, v in start.items():
+                        keys[0][3].setdefault(nm, v)
+                else:
+                    keys[0][3].update(start)
             if end is not None:
-                keys[-1][3].update(end)
+                if own_end:
+                    for nm, v in end.items():
+                        keys[-1][3].setdefault(nm, v)
+                else:
+                    keys[-1][3].update(end)
+            # The left tab shapes in a switch between Xbox Live .. System: 1888's
+            # switch with the same blades shows one fewer left tab, and the one
+            # it brings in it keeps hidden, then snaps in at frame 10. Here that
+            # tab is already there: it held, then jumped (the user's report:
+            # Games and Media snapped). They slide from rest to rest over the
+            # switch's movement (frames 0 to 9) instead, as 1888's tabs do.
+            if "To" in name and mode[0] == "move" and el.endswith(("_grey_Left", "_grey_left")) \
+                    and el != "blade_0_grey_left":
+                n_from, n_to = (int(x) for x in name.split("To"))
+                if el in REST[n_from] and el in REST[n_to]:
+                    keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
+                            [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
+                            [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
+            # The right edge's shadow: 1888's Xbox Live to Games switch moves it
+            # out a tab and holds it there, then snaps it back at frame 9 (its
+            # others leave it alone): it popped at the start of Games' switch.
+            # From rest to rest over the movement, in every switch.
+            if "To" in name and el == "blade_topshadow_rt" and "End" not in name:
+                n_from, n_to = (int(x) for x in name.split("To"))
+                keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
+                        [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
+                        [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
+            # The Marketplace / Xbox Live switches are 1888's Xbox Live / Games
+            # one, whose Xbox Live layout is a few points off the one the other
+            # switches use (1888's moved one tab right): Xbox Live's panel
+            # jumped 5 points at the start of the Games switch. Their keys are
+            # eased onto that layout across the switch.
+            if mode[0] == "along" and "To" in name and length and el not in TAB.values():
+                for end_n, at_end in ((en, True), (st, False)):
+                    if end_n != 2 or el not in REST[2]:
+                        continue
+                    want = [v for nm, v in REST[2][el].items() if nm.endswith(":Position")]
+                    k_end = keys[-1] if at_end else keys[0]
+                    have = [(nm, v) for nm, v in k_end[3].items() if nm.endswith(":Position")]
+                    if not want or not have or not isinstance(have[0][1], tuple):
+                        continue
+                    pnm = have[0][0]
+                    dx, dy = want[0][1] - have[0][1][1], want[0][2] - have[0][1][2]
+                    if abs(dx) > 12 or abs(dy) > 12 or (abs(dx) < 0.05 and abs(dy) < 0.05):
+                        continue
+                    for k in keys:
+                        u = k[0] / float(length)
+                        w = u if at_end else 1.0 - u
+                        v = k[3].get(pnm)
+                        if isinstance(v, tuple):
+                            k[3] = dict(k[3])
+                            k[3][pnm] = ("V", v[1] + dx * w, v[2] + dy * w, v[3])
+            # A blade switch's contents, as the System switch did (the user's
+            # choice): the old blade's fades out across the switch, the new one
+            # fades in over its last four frames (1888's own), the rest stay hidden.
+            if "To" in name and el in TAB.values():
+                n_from, n_to = (int(x) for x in name.split("To"))
+                op = [nm for nm in t.order if nm.endswith(":Opacity")]
+                sh = [nm for nm in t.order if nm.endswith(":Show")]
+
+                def tab_key(time, interp, opacity, show):
+                    v = {}
+                    for nm in op:
+                        v[nm] = opacity
+                    for nm in sh:
+                        v[nm] = show
+                    return [time, interp, (0, 0, 0), v]
+                if el == TAB[n_from - 1]:
+                    # (out over the switch's movement, 1888's first nine frames:
+                    # across the whole switch it lingered, the user's report)
+                    keys = [tab_key(0, 0, 1.0, True), tab_key(min(9, length), 1, 0.0, False),
+                            tab_key(length, 1, 0.0, False)]
+                elif el == TAB[n_to - 1]:
+                    keys = [tab_key(0, 1, 0.0, False), tab_key(max(length - 4, 1), 0, 0.0, True),
+                            tab_key(length, 1, 1.0, True)]
+                else:
+                    keys = [tab_key(0, 1, 0.0, False), tab_key(length, 1, 0.0, False)]
             if not src or src not in s.tracks:
                 fill = start or end or (REST[2].get(el) if mode[0] == "move" else REST[1].get(el)) or {}
                 for k in keys:
@@ -455,6 +786,8 @@ def main():
                         # (a path the source has that this element's own timeline didn't)
                         t.add_path(nm, s.tracks[src].paths[nm])
                 t.keys.append((t_new + time, interp, ease, vals))
+        if "To" in name and length and name[0].isdigit():
+            mask_switch(name, t_new, length)
         t_new += length + 1
 
     # ---- written back -------------------------------------------------------------------
@@ -486,7 +819,12 @@ def main():
     raw["timelines"] = tls
 
     data = xur5w.Writer(r).write(root)
-    open(out, "wb").write(xzp.build([("dashmain.xur", data)], 1))
+    files = [("dashmain.xur", data)]
+    # The Marketplace's content (tools/marketplace5.py), when built beside it.
+    hub = os.path.join(os.path.dirname(os.path.abspath(out)), "marketplaceHub.xur")
+    if os.path.exists(hub):
+        files.append(("marketplaceHub.xur", open(hub, "rb").read()))
+    open(out, "wb").write(xzp.build(files, 1))
     print("%s: %d bytes; %d named frames, %d timelines, %d keys, last frame %d" % (
         out, os.path.getsize(out), len(frames), len(tls), sum(len(t["keys"]) for t in tls), t_new - 1))
 
