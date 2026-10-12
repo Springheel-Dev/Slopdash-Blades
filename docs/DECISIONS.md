@@ -41,7 +41,7 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 
 ## Toolchain
 - XDK at `../xdk`. On 2026-10-07 the extra libraries (d3d9, d3dx9, xgraphics, xinput2, xaudio2, x3daudio, xmcore, xmahal, xnet, xhttp, xjson, libcpMT, xbdm and others), the samples (`xdk/Source/Samples`) and the docs (`xdk/doc`) were extracted from the installer with 7-Zip (`7z e -t#` splits off the cabinets).
-- `./build.sh` → `build/RetroDash.xex`. It uses title ID 0xFFFF07D1 (placeholder).
+- `./build.sh` → `build/SlopDash.xex`. It uses title ID 0xFFFF07D1 (placeholder).
 
 ## Blades scene loads (0.0.5-0.0.7, 2026-10-07)
 - The .xur format, including timelines, is fully decoded in `tools/xur.py`. Learned on top of the earlier notes:
@@ -73,3 +73,11 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **How 17559 loads it (xam):** a start-up work item on the Guide's thread loads `\SystemRoot\huduiskin.xex`, builds `section://<module>,skin#skin.xur` (builder at 0x816C8A48, called at 0x816CEA2C), loads that skin and unloads the module, once. Replacing huduiskin.xex doesn't work: it loads before plugins, and it has a fixed 0x39000 slot. `media:` is xam's own drive (fonts), so it's left alone.
 - **RetroGuide.xex (`plugin/`):** a DashLaunch plugin at 0x81E80000, within a bl's reach of xam. If every word it relies on is 17559's, it makes one aligned store: the builder call becomes a call to its own builder, which gives `file://RetroGuide:/skin.xzp#skin.xur` (RetroGuide: = Usb:\Apps\RetroDash\Guide) when that file exists, and otherwise calls xam's builder. It logs to RetroGuide.log, including whether the Guide's skin had already loaded before it (then it only works if DashLaunch loads it earlier: to find out on the first test).
 - **Per theme:** each theme's Guide skin is at `Guide\<theme>\skin.xzp`; SlopDash copies the default theme's skin to `Guide\skin.xzp` (or removes it when that theme's Guide is set to System, Blades > Y > Guide). It applies from the next start.
+
+## Name and the homebrew store (2026-10-12)
+
+- **SlopDash** is the project's name everywhere in the repo (code, text, docs, the build's own output `build/SlopDash.xex`). The console's files keep their names: `Usb0:\Apps\RetroDash\RetroDash.xex` (launch.ini's Default), `Hdd:\RetroDash\Themes`, `RetroDash.ini`/`.log` and the Guide's `RetroDashCache:` link. tools/xbdeploy.py copies `build/SlopDash.xex` onto the console's `RetroDash.xex` (user's decision: only the GitHub side needs the new name).
+- **The Marketplace blade is a homebrew store**, reading the same repo files as Aurora's Homebrew Store script (Derf / Cheato, XboxUnity/AuroraScripts): a repo .ini (`[update] repourl`, then sections with `name`, `iniurl`, `type`, `reload`) and per-category listings (`itemTitle`, `itemVersion`, `itemAuthor`, `itemSize`, `itemDescription`, `path`, `dataurl`, `dataurlpartN`/`partNpath`; `.7z` archives are unpacked). Tiles: Homebrew Games, Homebrew Apps, Emulators, Dashboards, SlopDash Themes (a SlopDash repo of its own), Other. Links: Add Repo, Active Downloads, File Manager.
+- **Aurora-only items are listed, not hidden** (user's decision): an item that installs into Aurora's own folders (its skins, its scripts) shows a red warning saying why it can't be downloaded, and can't be installed. The "Aurora Scripts" category is shown the same way.
+- **HTTPS:** the console's own TLS (xhttp.lib) fails with today's servers, so SlopDash uses BearSSL 0.6 (`third_party/bearssl`, MIT) with Mozilla's root store (`tools/trust_anchors.py`).
+- **User agent `SlopDash (Aurora compatible)`** (user's decision): ConsoleMods' Cloudflare lets through clients naming Aurora and challenges the rest.

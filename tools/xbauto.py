@@ -114,7 +114,7 @@ def press(x, addr, key, wait=3.0):
 def main():
     host, steps = sys.argv[1], sys.argv[2:]
     x = Xbdm(host)
-    rd = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "RetroDash.map"), "?g_autoKey@@3KC")
+    rd = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_autoKey@@3KC")
     # The Guide's keys go through RetroGuide (0.32 on: Guide1888.inc g_guideKey, a
     # xam task made from its own thread). SlopDash's own (main.cpp) never ran.
     gd = address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
@@ -128,7 +128,7 @@ def main():
             press(x, gd, arg, 6.5)              # RetroGuide takes it at the Guide's next timer (up to 6 s)
         elif name == "frame":
             # Hold the blades on one frame of their animation (main.cpp g_showFrame).
-            fa = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "RetroDash.map"), "?g_showFrame@@3KC")
+            fa = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_showFrame@@3KC")
             x.setword(fa, int(arg) + 1)
             for _ in range(100):
                 time.sleep(0.03)
@@ -154,7 +154,7 @@ def main():
             print("  " + arg)
         elif name == "rdlog":
             # SlopDash's in-memory ring (src/platform/log.cpp): the file is held open.
-            mapf = os.path.join(ROOT, "build", "RetroDash.map")
+            mapf = os.path.join(ROOT, "build", "SlopDash.map")
             ring = address(x, "RetroDash.xex", mapf, "?g_logRing@@3PADA")
             pos = x.getword(address(x, "RetroDash.xex", mapf, "?g_logRingPos@@3KC"))
             n = 16384
