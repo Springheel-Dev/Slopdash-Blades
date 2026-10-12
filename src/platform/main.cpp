@@ -38,7 +38,7 @@
 static bool g_launch = false;
 
 // Test automation (tools/xbauto.py): a key code (VK_PAD_...) written here over
-// XBDM (setmem; the address from build/RetroDash.map) is pressed and released
+// XBDM (setmem; the address from build/SlopDash.map) is pressed and released
 // on the next frame, as if from controller 1, then cleared.
 volatile DWORD g_autoKey = 0;
 // Test automation: frame f + 1 written here holds the blades' scene (dashmain's
@@ -1112,7 +1112,7 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
 }
 
 // Logs a crash (its code, address and thread) before the title goes down; the
-// build's RetroDash.map turns the address into a function.
+// build's SlopDash.map turns the address into a function.
 static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* e)
 {
     // The first few only: a fault in the filter's caller repeats it many times.
