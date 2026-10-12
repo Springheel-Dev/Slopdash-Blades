@@ -1160,8 +1160,7 @@ const wchar_t* OwnDescription(const std::wstring& id)
     if (id == L"navSystemSetUp")    // the System blade's Themes (SystemBladeSetup)
         return L"Select your dashboard";
     if (id == L"navDemos")          // the Games blade's Game Library (GamesBladeSetup): 1888's Demos text was left
-        return L"Play the games on your hard drive and storage devices: Xbox 360 and original Xbox games, "
-               L"homebrew and more.\r\n\r\nY: Library Settings.";
+        return L"Play the games on your hard drive and storage devices.";
     return NULL;
 }
 
