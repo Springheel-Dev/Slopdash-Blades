@@ -3,7 +3,7 @@ checks the sizes, restarts SlopDash and waits until it's running again.
 
     python tools/xbdeploy.py <console ip> [rd] [guide] [pkg <file>] [norestart]
 
-rd: build/RetroDash.xex; guide: plugin/build/RetroGuide.xex (loads at the
+rd: build/SlopDash.xex (as the console's RetroDash.xex); guide: plugin/build/RetroGuide.xex (loads at the
 console's next start-up); pkg: a Guide package, sent as blades1888.next.xzp.
 """
 import os
@@ -29,7 +29,7 @@ def main():
     host, args = sys.argv[1], sys.argv[2:]
     files = []
     if "rd" in args:
-        files.append((os.path.join(ROOT, "build", "RetroDash.xex"), r"Usb0:\Apps\RetroDash\RetroDash.xex"))
+        files.append((os.path.join(ROOT, "build", "SlopDash.xex"), r"Usb0:\Apps\RetroDash\RetroDash.xex"))
     if "guide" in args:
         files.append((os.path.join(ROOT, "plugin", "build", "RetroGuide.xex"), r"Usb0:\Apps\RetroDash\RetroGuide.xex"))
     if "pkg" in args:
