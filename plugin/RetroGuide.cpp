@@ -620,7 +620,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.45 (for system 2.0.17559)");
+    Log("RetroGuide 0.47 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     // No log file: a thread writing it to the stick got stuck in the file
