@@ -58,10 +58,39 @@ def grab(host):
     return info_line, info, bytes(buf)
 
 
+def px_8888(b):
+    return (b[2], b[1], b[0])          # B, G, R, X as it arrives
+
+
+def px_2101010(b):
+    # A2 R10 G10 B10 in a little-endian word: the top 8 bits of each (games
+    # draw to it; XBDM gives it the same format code as the dashboard's 8888).
+    v = b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)
+    return ((v >> 22) & 255, (v >> 12) & 255, (v >> 2) & 255)
+
+
+def pick_format(info, buf):
+    """The decoding whose picture is smoother (neighbouring pixels closer)."""
+    w, h, mem_w = info["width"], info["height"], info["pitch"] // 4
+    best, score = px_8888, None
+    for fn in (px_8888, px_2101010):
+        total = 0
+        for y in range(8, h - 8, max(1, h // 40)):
+            for x in range(8, w - 9, max(1, w // 40)):
+                a = tiled_offset(x, y, mem_w) * 4
+                c = tiled_offset(x + 1, y, mem_w) * 4
+                pa, pc = fn(buf[a:a + 4]), fn(buf[c:c + 4])
+                total += sum(abs(i - j) for i, j in zip(pa, pc))
+        if score is None or total < score:
+            best, score = fn, total
+    return best
+
+
 def save(out, info, buf):
     """The front buffer as an RGB PNG."""
     w, h, pitch = info["width"], info["height"], info["pitch"]
     mem_w = pitch // 4                              # texels per row in memory
+    fn = pick_format(info, buf)
     rows = []
     for y in range(h):
         row = bytearray(w * 3)
@@ -69,8 +98,7 @@ def save(out, info, buf):
             o = tiled_offset(x, y, mem_w) * 4      # the front buffer is always tiled
             if o + 4 > len(buf):
                 continue
-            # As it arrives: B, G, R, X.
-            row[x * 3:x * 3 + 3] = bytes((buf[o + 2], buf[o + 1], buf[o]))
+            row[x * 3:x * 3 + 3] = bytes(fn(buf[o:o + 4]))
         rows.append(bytes(row))
     png(out, w, h, rows)
 

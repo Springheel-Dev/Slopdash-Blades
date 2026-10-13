@@ -678,8 +678,24 @@ void FillCard(HXUIOBJ card)
             tag[i] = (WCHAR)(unsigned char)name[i];
     SetChildText(base, L"gamerTagText", tag);
     XUID xuid = 0;
-    WCHAR score[16] = { 0 };
-    if (XUserGetXUID((DWORD)user, &xuid) == ERROR_SUCCESS)
+    // The texts are put back on every focus change (the console's own card
+    // code clears them), but the profile files are read and the picture set
+    // once per card and profile: done each time, every move in the menu read
+    // the USB stick and reloaded the picture, and the Guide crawled (the
+    // user's report, 2026-10-13).
+    static HXUIOBJ s_card = NULL;
+    static XUID s_xuid = 0;
+    static WCHAR score[16] = { 0 };
+    XUserGetXUID((DWORD)user, &xuid);
+    if (card == s_card && xuid == s_xuid)
+    {
+        SetChildText(base, L"credText", score);
+        return;
+    }
+    s_card = card;
+    s_xuid = xuid;
+    score[0] = 0;
+    if (xuid)
     {
         char path[96];
         _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.card", (unsigned __int64)xuid);
@@ -846,6 +862,18 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         g_keyTimerOn = top;
         Log("automation timer on %S (top of %S): %08X", Id(top).c_str(), Id(obj).c_str(), (unsigned)hr);
     }
+    // A, B and Y and every press in the Guide, with where they land (the exit
+    // box's Yes did nothing: the user's report, 2026-10-13).
+    if (m == XM_KEYDOWN)
+    {
+        DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        if (k == VK_PAD_A || k == VK_PAD_B || k == VK_PAD_Y)
+            Log("key %s at %S (in %S)", k == VK_PAD_A ? "A" : k == VK_PAD_B ? "B" : "Y", Id(obj).c_str(),
+                Id(Parent(obj)).c_str());
+    }
+    else if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
+             Parent(((XUINotify*)msg->pvData)->hObjSource) == obj)
+        Log("press %S (in %S)", Id(((XUINotify*)msg->pvData)->hObjSource).c_str(), Id(obj).c_str());
     if (m == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kKeyTimer)
     {
         DeliverGuideKey();
