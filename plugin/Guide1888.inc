@@ -849,6 +849,7 @@ bool InMainMenu(HXUIOBJ obj)
 // who pressed; then XamLoaderLaunchTitleEx with no title (the dashboard).
 volatile DWORD g_dashAsked = 0;        // when Y on the main screen asked
 volatile DWORD g_dashUser = 0;         // the controller of the last key
+HXUIOBJ g_dashBox = NULL;              // the box, once it has asked for its prefix
 
 DWORD WINAPI ToDashboard(LPVOID)
 {
@@ -893,6 +894,25 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         g_keyTimerOn = top;
         Log("automation timer on %S (top of %S): %08X", Id(top).c_str(), Id(obj).c_str(), (unsigned)hr);
     }
+    // The "Xbox Dashboard" box in 1888's style: it asks for its visual's
+    // prefix as it's made (XM_GET_VISUALPREFIX, bubbling up from the control),
+    // and the 1888 skin's visuals are loaded under B8_ (tools/guide1888.py).
+    // The first control to ask after Y on the main screen is the box: it, and
+    // everything that asks through it, get B8_ (so XuiMessageBox3 is 1888's).
+    if (m == XM_GET_VISUALPREFIX && g_dashAsked && obj)
+    {
+        if (!g_dashBox && GetTickCount() - g_dashAsked < 5000)
+        {
+            g_dashBox = obj;
+            Log("1888 Guide: dashboard box %S (in %S): 1888's style", Id(obj).c_str(), Id(Parent(obj)).c_str());
+        }
+        if (obj == g_dashBox)
+        {
+            ((XUIMessageGetSetVisualPrefix*)msg->pvData)->szPrefix = L"B8_";
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
+    }
     // A, B and Y and every press in the Guide, with where they land (the exit
     // box's Yes did nothing: the user's report, 2026-10-13).
     if (m == XM_KEYDOWN)
@@ -914,11 +934,15 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         // place don't have it, so Yes closed the box and nothing happened (the
         // user's report, 2026-10-13). Done as 1888's hud did it (913E3530).
         if (src == L"btnY" && here == L"sceneMainMenu")
+        {
             g_dashAsked = GetTickCount();
+            g_dashBox = NULL;
+        }
         else if (g_dashAsked && src.compare(0, 6, L"Button") == 0 && Id(Parent(obj)) == L"XuiMessageBox3")
         {
             bool yes = src == L"Button0" && GetTickCount() - g_dashAsked < 120000;
             g_dashAsked = 0;
+            g_dashBox = NULL;
             HANDLE t = NULL;
             if (yes && p_LaunchTitleEx && p_SetLaunchData &&
                 NT_OK(ExCreateThread(&t, 0, NULL, NULL, ToDashboard, NULL, 2)) && t)
