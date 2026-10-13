@@ -76,6 +76,14 @@ def main():
             nav["NavDown"] = tile_ids[i + 1]
         kids.append(node("XuiNavButton", tile_ids[i], 0, i * TILE_STEP, COL, TILE_H,
                          Visual=PREFIX + "btn_BannerBtnToplevel", Text=text, **nav))
+    # Each tile's highlight: 6717's banner button shows focus by brightening
+    # the tile's picture, and the tiles have none yet, so the focused one
+    # couldn't be seen (the user's report, 2026-10-13). Over each tile, the
+    # links' own button (6717's btn_oneline_icon), hidden: shown and played
+    # in its Focus range on the focused tile (blades1888.cpp HubProc).
+    for i in range(len(TILES)):
+        kids.append(node("XuiControl", "rdTileHi%d" % i, 0, i * TILE_STEP, COL, TILE_H,
+                         Visual=PREFIX + "btn_oneline_icon", Show=False, Enabled=False))
     # The banner: 6717's billboard slot, empty (Xbox Live filled it).
     kids.append(node("XuiScene", "scnBanner", COL + GAP, 0, COL, BANNER_H, Visual=PREFIX + "Metapane",
                      ))
@@ -90,10 +98,10 @@ def main():
     scene["children"] = kids
     scene["has_children"] = True
     scene["props"]["DefaultFocus"] = tile_ids[0]
-    scene["props"].pop("ClassOverride", None)
     for k in ("P0", "P1", "P2"):
         scene["props"].pop(k, None)
     scene["class"] = "XuiScene"
+    scene["props"]["ClassOverride"] = "SlopMarketplaceHub"       # SlopDash's (blades1888.cpp)
     scene.pop("raw_timelines", None)
     data = xur5w.Writer(r).write(root)
     open(out, "wb").write(data)
