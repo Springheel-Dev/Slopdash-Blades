@@ -40,7 +40,7 @@ struct Export { DWORD ordinal; PVOID* slot; };
 PVOID p_SetMessageFilter, p_SendMessage, p_GetChildById, p_GetId, p_GetParent, p_ControlGetVisual,
       p_FigureSetTexture, p_FigureSetFill, p_NavigateForward, p_SliderGetValue, p_SliderSetValue,
       p_ResourceLoadAll, p_Free, p_ReadTile, p_WriteTile, p_ProfileOpen, p_ProfileClose, p_NotifyBroadcast, p_ShowSignin, p_GetOuter, p_GetPropId, p_SetProp, p_FindFrame, p_PlayTimeline, p_SetImagePath, p_FirstChild, p_CreateProfile, p_ProcessInput,
-      p_XenonButton, p_NotifyCreateListener, p_NotifyGetNext, p_SetTimer;
+      p_XenonButton, p_NotifyCreateListener, p_NotifyGetNext, p_SetTimer, p_LaunchTitleEx, p_SetLaunchData;
 const Export kExports[] = {
     { 934, &p_SetMessageFilter }, { 863, &p_SendMessage },     { 810, &p_GetChildById },
     { 814, &p_GetId },            { 817, &p_GetParent },       { 917, &p_ControlGetVisual },
@@ -57,6 +57,9 @@ const Export kExports[] = {
     // XN_SYS_UI (the Guide opening and closing).
     { 650, &p_NotifyCreateListener }, { 651, &p_NotifyGetNext },
     { 868, &p_SetTimer },         // XuiSetTimer (obj, id, ms)
+    // XamLoaderLaunchTitleEx, XamLoaderSetLaunchData: the Guide's "Xbox
+    // Dashboard" (1888 hud 913E3530 imports them as xam 421 and 422).
+    { 421, &p_LaunchTitleEx },    { 422, &p_SetLaunchData },
 };
 
 extern "C" LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
@@ -745,19 +748,25 @@ void MainMenuParts(HXUIOBJ menu)
 // wrote how many it found, as hud's strings 38 "%d Profiles Found" / 39 "%d
 // Profile Found". The number is SlopDash's (game:\Guide\profiles.txt): the
 // console's own list call hung from a title (SlopDash 0.0.70).
-void ProfileCount(HXUIOBJ menu)
+// (read from the file when the Guide opens, fresh: reread, every focus change
+// read the USB stick, and the Guide lagged; the user's report, 2026-10-13)
+void ProfileCount(HXUIOBJ menu, bool fresh)
 {
     HXUIOBJ label = Child(menu, L"labelProfiles");
     if (!label)
         return;
-    HANDLE h = CreateFileA("RetroGuide:\\profiles.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return;
-    char text[16] = { 0 };
-    DWORD got = 0;
-    ReadFile(h, text, sizeof(text) - 1, &got, NULL);
-    CloseHandle(h);
-    int n = atoi(text);
+    static int n = -1;
+    if (fresh || n < 0)
+    {
+        HANDLE h = CreateFileA("RetroGuide:\\profiles.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return;
+        char text[16] = { 0 };
+        DWORD got = 0;
+        ReadFile(h, text, sizeof(text) - 1, &got, NULL);
+        CloseHandle(h);
+        n = atoi(text);
+    }
     WCHAR line[48];
     _snwprintf_s(line, ARRAYSIZE(line), _TRUNCATE, n == 1 ? L"%d Profile Found" : L"%d Profiles Found", n);
     XuiControlSetText(label, line);
@@ -834,6 +843,28 @@ bool InMainMenu(HXUIOBJ obj)
     return false;
 }
 
+// "Xbox Dashboard" from the Guide: the game ends and the dashboard starts
+// (DashLaunch sends that on to launch.ini's Default, SlopDash). As 1888's hud
+// (913E3530): launch data of 1020 bytes, all 0 but the third word, the user
+// who pressed; then XamLoaderLaunchTitleEx with no title (the dashboard).
+volatile DWORD g_dashAsked = 0;        // when Y on the main screen asked
+volatile DWORD g_dashUser = 0;         // the controller of the last key
+
+DWORD WINAPI ToDashboard(LPVOID)
+{
+    Sleep(300);                         // (the box and the Guide close first)
+    typedef DWORD (*SetLaunchDataFn)(PVOID, DWORD);
+    typedef DWORD (*LaunchTitleExFn)(LPCSTR, LPCSTR, LPCSTR, DWORD);
+    DWORD data[255] = { 0 };
+    data[2] = g_dashUser;
+    DWORD r1 = ((SetLaunchDataFn)p_SetLaunchData)(data, sizeof(data));
+    Log("1888 Guide: to the dashboard (launch data %u)", (unsigned)r1);
+    FlushLog();
+    DWORD r2 = ((LaunchTitleExFn)p_LaunchTitleEx)(NULL, NULL, NULL, 0);
+    Log("1888 Guide: dashboard launch returned %u", (unsigned)r2);     // (only on failure)
+    return 0;
+}
+
 // The console's XUI calls the filter before every message reaches its element,
 // and stops there when the filter marks it handled (17559 xam 817B3854). A
 // notification reaches the source's parent first, then bubbles up.
@@ -867,13 +898,33 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        g_dashUser = ((XUIMessageInput*)msg->pvData)->UserIndex;
         if (k == VK_PAD_A || k == VK_PAD_B || k == VK_PAD_Y)
             Log("key %s at %S (in %S)", k == VK_PAD_A ? "A" : k == VK_PAD_B ? "B" : "Y", Id(obj).c_str(),
                 Id(Parent(obj)).c_str());
     }
     else if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
              Parent(((XUINotify*)msg->pvData)->hObjSource) == obj)
-        Log("press %S (in %S)", Id(((XUINotify*)msg->pvData)->hObjSource).c_str(), Id(obj).c_str());
+    {
+        std::wstring src = Id(((XUINotify*)msg->pvData)->hObjSource), here = Id(obj);
+        Log("press %S (in %S)", src.c_str(), here.c_str());
+        // "Xbox Dashboard": Y on the main screen asks (the console's message
+        // box, XuiMessageBox3), and Yes - its first button - leaves the game.
+        // 17559's main screen class acted on the answer; 1888's screens in its
+        // place don't have it, so Yes closed the box and nothing happened (the
+        // user's report, 2026-10-13). Done as 1888's hud did it (913E3530).
+        if (src == L"btnY" && here == L"sceneMainMenu")
+            g_dashAsked = GetTickCount();
+        else if (g_dashAsked && src.compare(0, 6, L"Button") == 0 && Id(Parent(obj)) == L"XuiMessageBox3")
+        {
+            bool yes = src == L"Button0" && GetTickCount() - g_dashAsked < 120000;
+            g_dashAsked = 0;
+            HANDLE t = NULL;
+            if (yes && p_LaunchTitleEx && p_SetLaunchData &&
+                NT_OK(ExCreateThread(&t, 0, NULL, NULL, ToDashboard, NULL, 2)) && t)
+                CloseHandle(t);
+        }
+    }
     if (m == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kKeyTimer)
     {
         DeliverGuideKey();
@@ -919,14 +970,20 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         g_pickArmed = false;
     if (m == XM_GET_ITEMCOUNT || m == XM_GET_SOURCE_TEXT || m == XM_GET_SOURCE_IMAGE || m == XM_GET_CURSEL)
     {
-        std::wstring id = Id(obj);
-        if (id == L"listUser")
+        // (every list asks these while it draws: the name compared in place,
+        // no string made, unless it's one of RetroGuide's lists)
+        LPCWSTR raw = NULL;
+        if (obj && SUCCEEDED(((GetIdFn)p_GetId)(obj, &raw)) && raw)
         {
-            if (HideBadAvatar(obj, msg))
-                return S_OK;
+            if (!wcscmp(raw, L"listUser"))
+            {
+                if (HideBadAvatar(obj, msg))
+                    return S_OK;
+            }
+            else if ((m == XM_GET_ITEMCOUNT || m == XM_GET_SOURCE_TEXT) &&
+                     (!wcscmp(raw, L"TileListId") || !wcscmp(raw, L"SkinsListId")))
+                Answer(msg, raw);
         }
-        else if (m == XM_GET_ITEMCOUNT || m == XM_GET_SOURCE_TEXT)
-            Answer(msg, id);
     }
     else if (m == XM_NOTIFY)
     {
@@ -937,7 +994,7 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         // taken wherever they're seen (what they do can be done twice).
         bool first = src && Parent(src) == obj;
         if (n->dwNotify == XN_SET_FOCUS && Id(obj) == L"sceneMainMenu")
-            ProfileCount(obj);
+            ProfileCount(obj, false);
         if (n->dwNotify == XN_SET_FOCUS && Id(obj) == L"sceneMainMenu" && Child(obj, L"ctlGamerCard"))
         {
             MainMenuParts(obj);
@@ -1026,7 +1083,7 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
             if (id == L"sceneMainMenu")
             {
                 ApplyBackground();      // the Guide opening: whoever is signed in now
-                ProfileCount(obj);
+                ProfileCount(obj, true);
                 if (Child(obj, L"ctlGamerCard"))
                 {
                     MainMenuParts(obj);
