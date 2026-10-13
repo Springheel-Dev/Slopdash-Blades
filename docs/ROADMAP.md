@@ -20,7 +20,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 - **Temperatures and fan** in System Info (from the system controller, which SlopDash already talks to for the tray).
 - **Low-space warning** when a drive runs low.
 - **Network info on the System blade:** IP address; FTP and debug connection reachable.
-- **Join a VPN** in Network Settings: Insignia, "Link" (to be clarified), XLink Kai, Tailscale. Each works differently (see the notes below).
+- **Join a VPN** in Network Settings: a placeholder entry first (2026-10-13); later Insignia, XLink Kai, Tailscale. Each works differently (see the notes below).
 
 ## Content
 
@@ -30,22 +30,22 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 - **Screenshot browser** (Media > Pictures).
 - **Game saves and trainers in the Game Library** work: the game menu's Saves and Trainers entries (Trainers today only says where to put them).
 - **Trainers / cheats in game from the Guide** (RetroGuide is already loaded system-wide).
-- **RetroAchievements** integration (scope to be agreed).
-- **Spotify** from the Guide's music area (approach to be agreed).
+- **RetroAchievements**, built in the way EmuDeck does it: one RetroAchievements sign-in in SlopDash, handed to the emulators on the console that support it (rcheevos), plus the user's profile and progress shown on the dashboard.
+- **Spotify sign-in from the Guide:** an authorisation flow in the homebrew Guide's music area (Spotify's own OAuth, approved on a phone or PC). A full Spotify app is a bigger, later piece.
 
 ## Look
 
 - **Customise the blades:** colours, backgrounds (each blade already has a wallpaper slot, Picture_blade), and more.
-- **Dashboard assets at higher resolution** (sharper at 1080p; see the notes below).
 
 ## Dropped
 
 - Clock on the blades, tray from anywhere, remember the last blade (2026-10-13).
+- Higher-resolution dashboard assets (2026-10-13, for now).
+- "Link" in the VPN list (2026-10-13, for now).
 
 ## Notes on the harder items
 
-- **Higher-resolution assets:** the Xbox 360 outputs at most 1080p, and SlopDash draws at 1280x720 today, so the real gains are drawing at a native 1920x1080 and using higher-resolution artwork. Microsoft's artwork isn't shipped, so upscaled copies would be made on the console (or the user's PC) from the user's own files, as the rest of SlopDash's assets are.
 - **Trainers in game:** a plugin that patches the running game's memory, as Aurora's trainer support does. Offline or single-player only: patching a game on a live service risks a ban.
 - **VPNs:** XLink Kai tunnels system link through an engine on a PC or Pi, so the console side is pointing its network at that engine. Tailscale has no Xbox 360 client: either a WireGuard implementation on the console (large) or a subnet router on the user's network. Insignia's support for 360 titles needs checking.
-- **RetroAchievements:** it has no Xbox 360 support of its own. Options: show the user's RetroAchievements profile and progress (their web API), and/or achievements inside emulators that run on the 360.
-- **Spotify:** there is no Spotify client for the 360 and its streams are DRM-protected. Realistic: Spotify Connect remote control from the Guide (play / pause / skip / what's playing on another device), through Spotify's Web API. Playing audio on the console itself would need an unofficial client, against Spotify's terms.
+- **RetroAchievements:** it has no Xbox 360 support of its own. Building it, as EmuDeck does, means the sign-in is SlopDash's and the achievements come from the emulators that integrate rcheevos.
+- **Spotify:** Spotify has no device-code sign-in, so the flow is OAuth with PKCE: the Guide shows a link / QR code, the user approves on a phone or PC, and the console receives the token. Playing audio on the console in a later full app needs Spotify's playback SDK terms to allow it: to check when that work starts.
