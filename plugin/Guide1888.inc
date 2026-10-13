@@ -40,7 +40,8 @@ struct Export { DWORD ordinal; PVOID* slot; };
 PVOID p_SetMessageFilter, p_SendMessage, p_GetChildById, p_GetId, p_GetParent, p_ControlGetVisual,
       p_FigureSetTexture, p_FigureSetFill, p_NavigateForward, p_SliderGetValue, p_SliderSetValue,
       p_ResourceLoadAll, p_Free, p_ReadTile, p_WriteTile, p_ProfileOpen, p_ProfileClose, p_NotifyBroadcast, p_ShowSignin, p_GetOuter, p_GetPropId, p_SetProp, p_FindFrame, p_PlayTimeline, p_SetImagePath, p_FirstChild, p_CreateProfile, p_ProcessInput,
-      p_XenonButton, p_NotifyCreateListener, p_NotifyGetNext, p_SetTimer, p_LaunchTitleEx, p_SetLaunchData;
+      p_XenonButton, p_NotifyCreateListener, p_NotifyGetNext, p_SetTimer, p_LaunchTitleEx, p_SetLaunchData,
+      p_Unlink, p_AddChild, p_SetBounds, p_GetUserFocus, p_SetUserFocus, p_KillTimer, p_CurrentTitleId;
 const Export kExports[] = {
     { 934, &p_SetMessageFilter }, { 863, &p_SendMessage },     { 810, &p_GetChildById },
     { 814, &p_GetId },            { 817, &p_GetParent },       { 917, &p_ControlGetVisual },
@@ -60,6 +61,12 @@ const Export kExports[] = {
     // XamLoaderLaunchTitleEx, XamLoaderSetLaunchData: the Guide's "Xbox
     // Dashboard" (1888 hud 913E3530 imports them as xam 421 and 422).
     { 421, &p_LaunchTitleEx },    { 422, &p_SetLaunchData },
+    // Message boxes moved onto 1888's error blade: XuiElementUnlink,
+    // XuiElementAddChild, XuiElementSetBounds, XuiElementGetUserFocus,
+    // XuiElementSetUserFocus, XuiKillTimer; XamGetCurrentTitleId.
+    { 900, &p_Unlink },           { 808, &p_AddChild },        { 822, &p_SetBounds },
+    { 818, &p_GetUserFocus },     { 824, &p_SetUserFocus },    { 881, &p_KillTimer },
+    { 463, &p_CurrentTitleId },
 };
 
 extern "C" LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
@@ -843,26 +850,169 @@ bool InMainMenu(HXUIOBJ obj)
     return false;
 }
 
-// "Xbox Dashboard" from the Guide: the game ends and the dashboard starts
-// (DashLaunch sends that on to launch.ini's Default, SlopDash). As 1888's hud
-// (913E3530): launch data of 1020 bytes, all 0 but the third word, the user
-// who pressed; then XamLoaderLaunchTitleEx with no title (the dashboard).
-volatile DWORD g_dashAsked = 0;        // when Y on the main screen asked
-volatile DWORD g_dashUser = 0;         // the controller of the last key
-HXUIOBJ g_dashBox = NULL;              // the box, once it has asked for its prefix
+// --- message boxes on 1888's error blade -----------------------------------------
+// 2.0.1888 showed a message box (the Guide's "Xbox Dashboard" question among
+// them) on a blade of its own: the frame's ErrorHUD, a mirrored Guide blade
+// that slides in from the right while the Guide's blade closes (named frames
+// HalfToError 299-358, ClosedToError 239-268 and back: ErrorToHalf,
+// ErrorToClosed), the box in its ErrorHostElement (516 x 770). The box itself
+// is 1888's skin visual XuiMessageBox2/3/4 (515 x 770: Title, MessageText in
+// edit_Error, Button0-2, legends).
+// 17559's xam makes the box (817CE9F0) as an XuiMessageBox whose Visual is
+// "XuiMessageBox%d" (or "Xui%sMessageBox%d", %s "" or "Nui": 81694190,
+// 81694244), and adds it to the top of the asker's tree, where 17559's own
+// visual sits. Here those names become "B8_MessageBox%d" (the same length),
+// 1888's visuals under that name in the package's skin (tools/guide1888.py),
+// and the box is moved into ErrorHostElement once xam has finished making it.
+const DWORD kBoxFormat = 0x815F4A3C;     // L"XuiMessageBox%d"
+const DWORD kBoxFormatNui = 0x815F4A0C;  // L"Xui%sMessageBox%d"
+const DWORD kHostTimer = 0x52474D42;     // "RGMB"
+HXUIOBJ g_box = NULL;                    // the box being hosted (or waiting to be)
+HXUIOBJ g_boxHosted = NULL;              // ... once it's on the blade
+bool g_boxFromOpen = false;              // the Guide was open when it came
 
-DWORD WINAPI ToDashboard(LPVOID)
+void PatchWide(DWORD at, LPCWSTR text)
 {
-    Sleep(300);                         // (the box and the Guide close first)
+    for (size_t i = 0; text[i]; i++)
+        ((volatile WCHAR*)at)[i] = text[i];
+    __dcbst(0, (void*)at);
+    __dcbst(0, (void*)(at + 32));
+    __sync();
+}
+
+// Only when the package has the visuals (else the box would find none).
+void UseBladeBoxes()
+{
+    if (wcsncmp((LPCWSTR)kBoxFormat, L"XuiMessageBox%d", 15) || wcsncmp((LPCWSTR)kBoxFormatNui, L"Xui%sMessageBox%d", 17))
+    {
+        Log("1888 Guide: message box names not as expected: left");
+        return;
+    }
+    PatchWide(kBoxFormat, L"B8_MessageBox%d");
+    PatchWide(kBoxFormatNui, L"B8_%sMessageBox%d");
+    Log("1888 Guide: message boxes are 1888's");
+}
+
+typedef HRESULT (APIENTRY *UnlinkFn)(HXUIOBJ);
+typedef HRESULT (APIENTRY *AddChildFn)(HXUIOBJ, HXUIOBJ);
+typedef HRESULT (APIENTRY *SetBoundsFn)(HXUIOBJ, float, float);
+typedef HXUIOBJ (APIENTRY *GetUserFocusFn)(BYTE);
+typedef HRESULT (APIENTRY *SetUserFocusFn)(HXUIOBJ, BYTE);
+typedef HRESULT (APIENTRY *KillTimerFn)(HXUIOBJ, DWORD);
+
+bool Inside(HXUIOBJ obj, HXUIOBJ top)
+{
+    for (int i = 0; obj && i < 24; i++, obj = Parent(obj))
+        if (obj == top)
+            return true;
+    return false;
+}
+
+void SetPosition(HXUIOBJ obj, float x, float y)
+{
+    DWORD id = 0;
+    if (!obj || FAILED(((GetPropIdFn)p_GetPropId)(obj, L"Position", &id)))
+        return;
+    RawVector v = { XUI_EPT_VECTOR, x, y, 0.0f, { 0, 0 } };
+    ((SetPropFn)p_SetProp)(obj, id, 0, &v);
+}
+
+void HostBox(HXUIOBJ box)
+{
+    HXUIOBJ root = FrameRoot();
+    HXUIOBJ host = Child(Child(root, L"ErrorHUD"), L"ErrorHostElement");
+    if (!host)
+    {
+        Log("1888 Guide: no ErrorHostElement for the box");
+        return;
+    }
+    // Whoever had focus in the box keeps it after the move.
+    HXUIOBJ focus[4] = { NULL, NULL, NULL, NULL };
+    for (BYTE u = 0; u < 4; u++)
+    {
+        HXUIOBJ f = ((GetUserFocusFn)p_GetUserFocus)(u);
+        if (Inside(f, box))
+            focus[u] = f;
+    }
+    HRESULT a = ((UnlinkFn)p_Unlink)(box);
+    HRESULT b = ((AddChildFn)p_AddChild)(host, box);
+    SetPosition(box, 0.0f, 0.0f);
+    ((SetBoundsFn)p_SetBounds)(box, 515.0f, 770.0f);
+    for (BYTE u = 0; u < 4; u++)
+        if (focus[u])
+            ((SetUserFocusFn)p_SetUserFocus)(focus[u], u);
+    // (The legends' texts, btnA and btnB, are the box scene class's own:
+    // 17559's MessageBox, XM_INIT 816936B0.)
+    g_boxHosted = box;
+    g_boxFromOpen = g_sysUiOpen != 0;
+    if (g_boxFromOpen)
+        PlayNamed(root, L"HalfToError", L"EndHalfToError");
+    else
+        PlayNamed(root, L"ClosedToError", L"EndClosedToError");
+    Log("1888 Guide: box on the error blade (%08X %08X, Guide %s)", (unsigned)a, (unsigned)b,
+        g_boxFromOpen ? "open" : "closed");
+}
+
+// The box going: the blade goes back as 1888's did.
+void BoxGone()
+{
+    HXUIOBJ root = FrameRoot();
+    if (g_boxFromOpen && g_sysUiOpen)
+        PlayNamed(root, L"ErrorToHalf", L"EndErrorToHalf");
+    else
+        PlayNamed(root, L"ErrorToClosed", L"EndErrorToClosed");
+    Log("1888 Guide: box closed");
+    g_boxHosted = NULL;
+    g_box = NULL;
+}
+
+// "Xbox Dashboard" from the Guide. 17559's own button class
+// (GuideDashCommandNavButton, which the 1888 main screens' btnY is) does it
+// all (hud 17559: press 913E63A8 asks with XamShowMessageBox; the answer,
+// XM_MSG_RETURN 913E6228, button 0: launch data of 1020 bytes (word 1 the
+// button's DashCommand, word 2 the user, 913E9378) to xam export 2105
+// (816A1330), which keeps it and calls XamLoaderLaunchTitleEx(NULL, ...)
+// unless the dashboard itself is running; then the Guide closes). RetroGuide
+// only watches it: what the answer was, and whether the title changed after.
+// If after 12 s the same title still runs, the same launch is made again here.
+volatile DWORD g_dashUser = 0;         // the controller of the last key
+volatile LONG g_dashWatch = 0;
+
+DWORD WINAPI WatchDashboard(LPVOID)
+{
+    typedef DWORD (*TitleIdFn)();
     typedef DWORD (*SetLaunchDataFn)(PVOID, DWORD);
     typedef DWORD (*LaunchTitleExFn)(LPCSTR, LPCSTR, LPCSTR, DWORD);
-    DWORD data[255] = { 0 };
-    data[2] = g_dashUser;
-    DWORD r1 = ((SetLaunchDataFn)p_SetLaunchData)(data, sizeof(data));
-    Log("1888 Guide: to the dashboard (launch data %u)", (unsigned)r1);
+    DWORD title = ((TitleIdFn)p_CurrentTitleId)();
+    Log("1888 Guide: Yes to the dashboard in title %08X", (unsigned)title);
     FlushLog();
-    DWORD r2 = ((LaunchTitleExFn)p_LaunchTitleEx)(NULL, NULL, NULL, 0);
-    Log("1888 Guide: dashboard launch returned %u", (unsigned)r2);     // (only on failure)
+    static const DWORD kAt[] = { 1000, 3000, 6000, 12000 };
+    DWORD waited = 0;
+    for (int i = 0; i < ARRAYSIZE(kAt); i++)
+    {
+        Sleep(kAt[i] - waited);
+        waited = kAt[i];
+        DWORD now = ((TitleIdFn)p_CurrentTitleId)();
+        Log("1888 Guide: %u s later: title %08X", (unsigned)(waited / 1000), (unsigned)now);
+        FlushLog();
+        if (now != title)
+        {
+            g_dashWatch = 0;
+            return 0;
+        }
+    }
+    if (title != kDashTitle)
+    {
+        DWORD data[255] = { 0 };
+        data[2] = g_dashUser;
+        DWORD r1 = ((SetLaunchDataFn)p_SetLaunchData)(data, sizeof(data));
+        Log("1888 Guide: still in the title: launching the dashboard (launch data %u)", (unsigned)r1);
+        FlushLog();
+        DWORD r2 = ((LaunchTitleExFn)p_LaunchTitleEx)(NULL, NULL, NULL, 0);
+        Log("1888 Guide: dashboard launch returned %u", (unsigned)r2);
+        FlushLog();
+    }
+    g_dashWatch = 0;
     return 0;
 }
 
@@ -894,60 +1044,73 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         g_keyTimerOn = top;
         Log("automation timer on %S (top of %S): %08X", Id(top).c_str(), Id(obj).c_str(), (unsigned)hr);
     }
-    // The "Xbox Dashboard" box in 1888's style: it asks for its visual's
-    // prefix as it's made (XM_GET_VISUALPREFIX, bubbling up from the control),
-    // and the 1888 skin's visuals are loaded under B8_ (tools/guide1888.py).
-    // The first control to ask after Y on the main screen is the box: it, and
-    // everything that asks through it, get B8_ (so XuiMessageBox3 is 1888's).
-    if (m == XM_GET_VISUALPREFIX && g_dashAsked && obj)
+    // A message box made (XM_INIT_RESOURCES, xam broadcasting it to the new
+    // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...). It's
+    // moved on a timer of its own, once xam's making it (and giving it focus)
+    // is over.
+    if (m == XM_INIT_RESOURCES && obj && !g_box)
     {
-        if (!g_dashBox && GetTickCount() - g_dashAsked < 5000)
+        LPCWSTR raw = NULL;
+        if (SUCCEEDED(((GetIdFn)p_GetId)(obj, &raw)) && raw && !wcscmp(raw, L"XuiScene1"))
         {
-            g_dashBox = obj;
-            Log("1888 Guide: dashboard box %S (in %S): 1888's style", Id(obj).c_str(), Id(Parent(obj)).c_str());
-        }
-        if (obj == g_dashBox)
-        {
-            ((XUIMessageGetSetVisualPrefix*)msg->pvData)->szPrefix = L"B8_";
-            msg->bHandled = TRUE;
-            return S_OK;
+            if (Id(Parent(obj)).compare(0, 13, L"B8_MessageBox") == 0)
+            {
+                // What xam added: the element right under the top of the tree.
+                HXUIOBJ box = obj;
+                for (int i = 0; i < 24 && Parent(box) && Parent(Parent(box)); i++)
+                    box = Parent(box);
+                typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
+                g_box = box;
+                HRESULT hr = ((SetTimerFn)p_SetTimer)(box, kHostTimer, 10);
+                Log("1888 Guide: message box %S: %08X", Id(box).c_str(), (unsigned)hr);
+            }
         }
     }
-    // A, B and Y and every press in the Guide, with where they land (the exit
-    // box's Yes did nothing: the user's report, 2026-10-13).
+    if (m == XM_TIMER && obj && obj == g_box && ((XUIMessageTimer*)msg->pvData)->nId == kHostTimer)
+    {
+        ((KillTimerFn)p_KillTimer)(obj, kHostTimer);
+        if (!g_boxHosted)
+            HostBox(obj);
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    if (m == XM_DESTROY && obj && obj == g_box)
+    {
+        if (g_boxHosted)
+            BoxGone();
+        g_box = NULL;
+    }
+    // Keys and presses in the Guide, with where they land (the exit box's
+    // Yes did nothing: the user's report, 2026-10-13; no A reached the box).
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
         g_dashUser = ((XUIMessageInput*)msg->pvData)->UserIndex;
-        if (k == VK_PAD_A || k == VK_PAD_B || k == VK_PAD_Y)
-            Log("key %s at %S (in %S)", k == VK_PAD_A ? "A" : k == VK_PAD_B ? "B" : "Y", Id(obj).c_str(),
-                Id(Parent(obj)).c_str());
+        if (k == VK_PAD_A || k == VK_PAD_B || k == VK_PAD_Y || g_box)
+            Log("key %04X at %S (in %S)", (unsigned)k, Id(obj).c_str(), Id(Parent(obj)).c_str());
     }
     else if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
              Parent(((XUINotify*)msg->pvData)->hObjSource) == obj)
     {
         std::wstring src = Id(((XUINotify*)msg->pvData)->hObjSource), here = Id(obj);
         Log("press %S (in %S)", src.c_str(), here.c_str());
-        // "Xbox Dashboard": Y on the main screen asks (the console's message
-        // box, XuiMessageBox3), and Yes - its first button - leaves the game.
-        // 17559's main screen class acted on the answer; 1888's screens in its
-        // place don't have it, so Yes closed the box and nothing happened (the
-        // user's report, 2026-10-13). Done as 1888's hud did it (913E3530).
-        if (src == L"btnY" && here == L"sceneMainMenu")
+    }
+    else if (m == XM_MSG_RETURN && obj)
+    {
+        // The box's answer, to whoever asked: on btnY (the dashboard button),
+        // 0 is Yes, and 17559's class goes on to the launch (watched).
+        int button = ((XUIMessageMessageBoxReturn*)msg->pvData)->nButton;
+        std::wstring here = Id(obj);
+        Log("box answer %d at %S", button, here.c_str());
+        HANDLE t = NULL;
+        if (here == L"btnY" && button == 0 && InterlockedCompareExchange(&g_dashWatch, 1, 0) == 0)
         {
-            g_dashAsked = GetTickCount();
-            g_dashBox = NULL;
-        }
-        else if (g_dashAsked && src.compare(0, 6, L"Button") == 0 && Id(Parent(obj)) == L"XuiMessageBox3")
-        {
-            bool yes = src == L"Button0" && GetTickCount() - g_dashAsked < 120000;
-            g_dashAsked = 0;
-            g_dashBox = NULL;
-            HANDLE t = NULL;
-            if (yes && p_LaunchTitleEx && p_SetLaunchData &&
-                NT_OK(ExCreateThread(&t, 0, NULL, NULL, ToDashboard, NULL, 2)) && t)
+            if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, WatchDashboard, NULL, 2)) && t)
                 CloseHandle(t);
+            else
+                g_dashWatch = 0;
         }
+        FlushLog();
     }
     if (m == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kKeyTimer)
     {
@@ -1184,6 +1347,7 @@ void Install()
     Log("1888 Guide behaviour on (filter chained to %p)", g_previous);
     PlaceFrame();
     ApplyBackground();
+    UseBladeBoxes();
 }
 
 }  // namespace g1888

@@ -32,6 +32,7 @@ The input scenes are 1888's, already renumbered for the current XuiControl
 hud/hud.bin, huduiskin/skin.bin, xam/xam.bin, xam/shrdres.bin. The package
 holds Microsoft's art: built from the user's own files, never committed.
 """
+import copy
 import json
 import os
 import sys
@@ -450,9 +451,23 @@ def gamercard(scenes, shared):
 SKIN_NAMES = set()
 
 
+# The console's message boxes as 1888's: 17559's xam names a box's visual
+# "XuiMessageBox%d" (buttons + 1), which RetroGuide changes to "B8_MessageBox%d"
+# (plugin/Guide1888.inc UseBladeBoxes); these are 1888's own XuiMessageBox2-4
+# under that name. RetroGuide hosts them on 1888's error blade (HostBox).
+BOX_VISUALS = ("XuiMessageBox2", "XuiMessageBox3", "XuiMessageBox4")
+
+
 def skin(scenes, shared):
     r, root = read(os.path.join(scenes, "skin#skin.xur"))
     SKIN_NAMES.update(guidens.rename_skin(r, root))
+    for v in list(root["children"]):
+        name = v["props"].get("Id", "")
+        if v["class"] == "XuiVisual" and name[len(guidens.PREFIX):] in BOX_VISUALS:
+            box = copy.deepcopy(v)
+            box["props"]["Id"] = guidens.PREFIX + name[len(guidens.PREFIX) + 3:]      # B8_MessageBox3
+            root["children"].append(box)
+            SKIN_NAMES.add(box["props"]["Id"])
     local_paths(root, shared)
     return xur5to8.Converter(r).convert(root)
 
