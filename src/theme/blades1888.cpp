@@ -2584,6 +2584,32 @@ const StandInInfo kListClasses[] = {
     { L"CAchievementsGridList", L"XuiList", 0, { 0 } },
 };
 const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitleListProc, AchGridListProc };
+// The Marketplace hub (tools/marketplace5.py): the focused tile's highlight.
+// 6717's banner buttons show focus by brightening their picture, and the
+// tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
+// button) shown and played in its Focus range while the tile has the focus.
+HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage != XM_NOTIFY)
+        return S_OK;
+    XUINotify* n = (XUINotify*)msg->pvData;
+    if (n->dwNotify != XN_SET_FOCUS && n->dwNotify != XN_KILL_FOCUS)
+        return S_OK;
+    std::wstring id = ElementId(n->hObjSource);
+    if (id.compare(0, 7, L"btnTile") != 0)
+        return S_OK;
+    wchar_t hi[16];
+    _snwprintf_s(hi, 16, _TRUNCATE, L"rdTileHi%s", id.c_str() + 7);
+    HXUIOBJ bar = Child(obj, hi);
+    if (!bar)
+        return S_OK;
+    bool on = n->dwNotify == XN_SET_FOCUS;
+    XuiElementSetShow(bar, on ? TRUE : FALSE);
+    if (on)
+        XuiControlPlayVisualRangeEx(bar, L"Focus", L"Focus", L"EndFocus", FALSE);
+    return S_OK;
+}
+
 const StandInInfo kSceneClasses[] = {
     { L"CGameShowcaseScene", L"XuiScene", 0, { 0 } },
     { L"DeviceSelectorScene", L"XuiScene", 0, { 0 } },
@@ -2591,9 +2617,10 @@ const StandInInfo kSceneClasses[] = {
     { L"dashSettingsRoot", L"DashScene", 0, { 0 } },
     { L"MetaPanelScene", L"XuiScene", 0, { 0 } },
     { L"CAchievementsGridScene", L"DashScene", 0, { 0 } },
+    { L"SlopMarketplaceHub", L"XuiScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
-                                     MetaPanelProc, AchievementsSceneProc };
+                                     MetaPanelProc, AchievementsSceneProc, HubProc };
 
 }  // namespace launch
 

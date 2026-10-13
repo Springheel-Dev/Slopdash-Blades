@@ -398,6 +398,27 @@ DWORD WINAPI Reloader(LPVOID)
 volatile LONG g_scenes = 0;
 const WCHAR kGuideBase[] = L"file://RetroGuide:/guide.xzp#";
 
+// Whether this base | path pair hasn't been logged yet (a small table of
+// hashes: the plugin keeps no heap of its own).
+bool FirstTimeSeen(LPCWSTR base, LPCWSTR path)
+{
+    static DWORD seen[512];
+    static LONG count = 0;
+    DWORD h = 2166136261u;
+    for (LPCWSTR s = base ? base : L""; *s; s++)
+        h = (h ^ (DWORD)*s) * 16777619u;
+    h = (h ^ '|') * 16777619u;
+    for (LPCWSTR s = path ? path : L""; *s; s++)
+        h = (h ^ (DWORD)*s) * 16777619u;
+    LONG n = count < 512 ? count : 512;
+    for (LONG i = 0; i < n; i++)
+        if (seen[i] == h)
+            return false;
+    if (count < 512)
+        seen[count++] = h;
+    return true;
+}
+
 bool AnyoneSignedIn()
 {
     for (DWORD i = 0; i < 4; i++)
@@ -493,7 +514,9 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             return hr;
     }
     HRESULT hr = create(base, path, init, 0, 0, scene);
-    if (InterlockedIncrement(&g_scenes) <= 400 || SigninModule(base, path))
+    // Every scene the console makes, each name once (a count cap filled up
+    // over a long session and the exit message box went unseen, 0.43).
+    if (FirstTimeSeen(base, path) || SigninModule(base, path))
         Log("scene %S | %S -> %08X", base ? base : L"-", path ? path : L"-", (unsigned)hr);
     if (SigninModule(base, path))
         FlushLog();
@@ -597,7 +620,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.43 (for system 2.0.17559)");
+    Log("RetroGuide 0.45 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     // No log file: a thread writing it to the stick got stuck in the file
