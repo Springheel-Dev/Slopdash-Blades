@@ -787,6 +787,13 @@ public:
             g_autoKey = 0;
             Blades1888CancelBox();
         }
+        else if (g_autoKey == 0xF00C)
+        {
+            // Test automation: the library scanned again in the background, as
+            // when a drive is plugged in.
+            g_autoKey = 0;
+            Log("auto: background scan: %s", StartBackgroundScan() ? "started" : "busy");
+        }
         else if (g_autoKey == 0xF004)
         {
             // Test automation: the Xbox (Guide) button itself, as xam's input
@@ -932,8 +939,34 @@ public:
             Log("notification %08X (%08X)", (unsigned)id, (unsigned)param);
             if (id == XN_SYS_SIGNINCHANGED)
                 SigninChanged(true);
-            else if (id == XN_SYS_STORAGEDEVICESCHANGED && !g_launch)
-                RequestDiscCheck();
+            else if (id == XN_SYS_STORAGEDEVICESCHANGED)
+            {
+                if (!g_launch)
+                    RequestDiscCheck();
+                m_storageAt = GetTickCount() | 1;
+            }
+        }
+
+        // A drive plugged in or out: once the notifications have stopped for
+        // 3 s, and only if the USB drive (the one the library scans besides the
+        // hard drive) came or went - the tray sends the same notification -
+        // the library is scanned again in the background; then a toast says
+        // what's new.
+        static bool usbWas = GetFileAttributesA("usb:\\") != (DWORD)-1;
+        if (m_storageAt && GetTickCount() - m_storageAt > 3000)
+        {
+            m_storageAt = 0;
+            bool usb = GetFileAttributesA("usb:\\") != (DWORD)-1;
+            Log("storage changed: USB %s", usb == usbWas ? "as it was" : usb ? "plugged in" : "removed");
+            if (usb != usbWas && StartBackgroundScan())
+                usbWas = usb;
+        }
+        int added = 0, removed = 0;
+        if (TakeBackgroundScan(added, removed) && added > 0)
+        {
+            wchar_t b[64];
+            _snwprintf_s(b, 64, _TRUNCATE, added == 1 ? L"%d New Game Found" : L"%d New Games Found", added);
+            console::Notify(b, false);
         }
 
         // The hard drive's space: 10 s in, then every 10 minutes (a toast once
@@ -1023,6 +1056,7 @@ public:
     HXUIOBJ m_currentFull, m_pendingBack;
     DWORD m_backFrame;                // the blade expanded around a full-screen scene, or 0
     DWORD m_launchBackFrame;          // Blades (launch): B to check, or 0
+    DWORD m_storageAt;                // the last drive notification (its tick, or 0)
     HXUIOBJ m_launchBackFocus;
     std::vector<HXUIOBJ> m_hidden;  // blade elements hidden while a screen is open
 };
@@ -1368,6 +1402,7 @@ int __cdecl main()
     g_app.m_openBlade = 0;
     g_app.m_currentFull = g_app.m_pendingBack = NULL;
     g_app.m_backFrame = 0;
+    g_app.m_storageAt = 0;
     g_app.m_launchBackFrame = 0;
     g_app.m_launchBackFocus = NULL;
     g_app.m_started = g_app.m_lastBeat = GetTickCount();

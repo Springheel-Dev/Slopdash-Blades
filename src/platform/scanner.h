@@ -7,8 +7,21 @@
 #include "core/library.h"
 
 // Scans the usual places (HDD and USB content folders, Games folders). Logs a
-// line per game. Synchronous for now: it only reads headers.
+// line per game. Synchronous: it only reads headers.
 void ScanLibrary();
+
+// A drive plugged in or out (main.cpp): the same scan on a thread of its own,
+// which also stops the fetcher. False if one is already under way.
+bool StartBackgroundScan();
+bool BackgroundScanBusy();
+
+// On the UI thread: once the background scan is done, its list becomes the
+// library's (the fetcher started again). How many entries are new and gone.
+bool TakeBackgroundScan(int& added, int& removed);
+
+// Whether the library's list was replaced since last asked (an open Game
+// Library shows the new one), and how many entries it showed before.
+bool TakeLibraryReplaced(size_t& shownBefore);
 
 // The games the library shows: those of the current scope, by name.
 const std::vector<library::Game>& Games();
