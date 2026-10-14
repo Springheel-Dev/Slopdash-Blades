@@ -1,0 +1,63 @@
+FB000008 start xboxkrnl.exe+EE3C0 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- 03560000 <- xboxkrnl.exe+F0860 <- xboxkrnl.exe+EE7BC <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB00000C start xboxkrnl.exe+595B8 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+59624 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB00001C start xam.xex+C9668 iar xboxkrnl.exe+356D4 lr xboxkrnl.exe+3553C
+      xam.xex+1BB728
+FB000020 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9578 <- xam.xex+C96F8 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000024 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000028 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB00002C start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000030 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000034 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000038 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+C9354 <- xam.xex+C9710 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB00003C start xam.xex+B0C90 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xam.xex+B0D50 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000040 start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- xam.xex+132178 <- xam.xex+1190FC <- xam.xex+119188 <- xam.xex+C8B64 <- xam.xex+C971C <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000000 start JRPC2.xex+E870 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- JRPC2.xex+25C24 <- JRPC2.xex+ECE8 <- JRPC2.xex+216EC <- xboxkrnl.exe+35E5C
+FB00004C start 360Sync.xex+D198 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- xam.xex+155988 <- 360Sync.xex+D54C <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000054 start RetroGuide.xex+126A8 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- RetroGuide.xex+172E4 <- RetroGuide.xex+12708 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000050 start RetroGuide.xex+12308 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- RetroGuide.xex+172E4 <- RetroGuide.xex+12380 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000048 start default.xex+A06B0 iar xboxkrnl.exe+35E24 lr 00000000
+FB00005C start xam.xex+C9668 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- default.xex+B97218 <- xam.xex+C8B64 <- xam.xex+C971C <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+FB000060 start RetroGuide.xex+12160 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xam.xex+AE0D4 <- xam.xex+AE2E8 <- xam.xex+AF4D8 <- RetroGuide.xex+122B4 <- xboxkrnl.exe+25F0C <- xboxkrnl.exe+35E5C
+F9000000 start xam.xex+B0400 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- default.xex+B79F9C <- default.xex+62D514 <- default.xex+6950BC <- default.xex+B870F8 <- xboxkrnl.exe+3B0B4 <- xboxkrnl.exe+35E5C
+F9000004 start default.xex+942C08 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- default.xex+942D58 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000008 start default.xex+B84348 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- default.xex+B8F470 <- default.xex+B84414 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F900000C start default.xex+696E20 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32B4C
+      xboxkrnl.exe+32B4C <- xboxkrnl.exe+3340C <- xboxkrnl.exe+400B0
+F9000010 start default.xex+2185B0 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- default.xex+B8F470 <- default.xex+690358 <- default.xex+2185D8 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000014 start default.xex+180B58 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+35F48
+      xboxkrnl.exe+35F48 <- 00000000 <- default.xex+B79F9C <- default.xex+180B84 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000018 start default.xex+160738 iar xboxkrnl.exe+356D4 lr xboxkrnl.exe+3553C
+      xboxkrnl.exe+3553C <- 00000000 <- 00000000 <- default.xex+926240 <- default.xex+92674C <- default.xex+9213B8 <- default.xex+921550 <- default.xex+157124 <- default.xex+1606E0 <- default.xex+160778 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F900001C start default.xex+62D110 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- default.xex+B8F470 <- default.xex+690358 <- 00000000
+F9000038 start default.xex+1C26F8 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- default.xex+B8F470 <- default.xex+690358 <- default.xex+1C2754 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F900003C start default.xex+8923E0 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32FF0
+      xboxkrnl.exe+32FF0 <- default.xex+8923AC <- default.xex+893E40 <- default.xex+892410 <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000040 start default.xex+892440 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+332FC
+      xboxkrnl.exe+332FC <- xboxkrnl.exe+4B1F0 <- default.xex+B8F470 <- default.xex+893160 <- default.xex+89245C <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000044 start default.xex+658B90 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- default.xex+B79F9C <- default.xex+130334 <- default.xex+658BAC <- default.xex+B997FC <- xboxkrnl.exe+35E5C
+F9000048 start default.xex+3461B0 iar xboxkrnl.exe+35360 lr xboxkrnl.exe+32C7C
+      xboxkrnl.exe+32C7C <- default.xex+B79F9C <- default.xex+34622C <- default.xex+B997FC <- xboxkrnl.exe+35E5C
