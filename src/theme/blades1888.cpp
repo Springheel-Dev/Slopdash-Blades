@@ -1927,9 +1927,27 @@ void PressTray()
     ToggleTray();
 }
 
+// The console's box SlopDash has open, if any (test automation closes it:
+// the Guide's key automation can't reach a title's box).
+XOVERLAPPED* g_boxOv = NULL;
+
+void BoxOpened(XOVERLAPPED* ov, DWORD r)
+{
+    if (r == ERROR_IO_PENDING)
+        g_boxOv = ov;
+}
+
+void CancelBox()
+{
+    if (g_boxOv && !XHasOverlappedIoCompleted(g_boxOv))
+        Log("message box closed: %u", (unsigned)XCancelOverlapped(g_boxOv));
+    g_boxOv = NULL;
+}
+
 // The Xbox Live blade's buttons that went to Xbox Live itself (Join, Connect,
 // Recover Gamertag): SlopDash runs offline, so the console's message box says
 // so (XShowMessageBoxUI: drawn by the Guide, in 1888's style with RetroGuide).
+// Short (the user's choice for messages, 2026-10-14).
 void SayOffline(const wchar_t* title)
 {
     static XOVERLAPPED ov;
@@ -1937,10 +1955,9 @@ void SayOffline(const wchar_t* title)
     static LPCWSTR buttons[] = { L"OK" };
     int user = SignedInUser();
     ZeroMemory(&ov, sizeof(ov));
-    DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, title,
-                                L"SlopDash runs offline, so Xbox Live sign-up and sign-in aren't available here. "
-                                L"Online play through community services is planned for Network Settings.",
-                                1, buttons, 0, XMB_ALERTICON, &result, &ov);
+    DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, title, L"Cannot Connect. SlopDash Runs Offline", 1, buttons, 0,
+                                XMB_ALERTICON, &result, &ov);
+    BoxOpened(&ov, r);
     Log("1888 xbox live: %S: message box %u", title, (unsigned)r);
 }
 
@@ -2622,6 +2639,7 @@ void SayBox(const wchar_t* title, const wchar_t* text)
     int user = SignedInUser();
     ZeroMemory(&ov, sizeof(ov));
     DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, title, text, 1, buttons, 0, XMB_ALERTICON, &result, &ov);
+    BoxOpened(&ov, r);
     Log("1888 message %S: %u", title, (unsigned)r);
 }
 
@@ -2834,7 +2852,12 @@ HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 
 // Network Settings' list (network#ConnStatus.xur: Test Xbox Live Connection,
 // Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
-// Defaults).
+// Defaults). Windows Connect Now (2005's wireless setup from a PC's USB stick,
+// never supported here) is Join a VPN: a placeholder until Insignia, XLink
+// Kai and Tailscale come (ROADMAP). Renamed in place, the list keeps 1888's
+// five rows (setting its ItemsText at runtime crashed, 0.0.52).
+const int kVpnItem = 3;
+
 void NetworkAction(HXUIOBJ obj, int item)
 {
     switch (item)
@@ -2842,7 +2865,7 @@ void NetworkAction(HXUIOBJ obj, int item)
     case 0: OpenOver(obj, L"network", L"2010_TestingNetwork.xur"); break;
     case 1: SayBox(L"Test Media Connection", L"Cannot Test. Media Streaming Not Supported"); break;
     case 2: OpenOver(obj, L"network", L"2012_TestInformation.xur"); break;
-    case 3: SayBox(L"Windows Connect Now", L"Not Supported"); break;
+    case kVpnItem: SayBox(L"Join a VPN", L"Coming Soon"); break;
     default: SayBox(L"Restore to Factory Defaults", L"Not Available"); break;
     }
 }
@@ -2883,6 +2906,10 @@ HRESULT ConnStatusProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
         HXUIOBJ main = Child(obj, L"scene_main");
         SetText(main, L"txt_MetaBody", body);
         Show(obj, L"ctlLoading", false);
+        HXUIOBJ list = Find(obj, L"list_items");
+        LPCWSTR was = list && XuiListGetItemCount(list) > kVpnItem ? XuiListGetText(list, kVpnItem) : NULL;
+        if (was && !wcscmp(was, L"Windows Connect Now"))
+            Log("1888 network: Join a VPN: %08X", (unsigned)XuiListSetText(list, kVpnItem, L"Join a VPN"));
         msg->bHandled = TRUE;
     }
     else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
@@ -3386,9 +3413,9 @@ void Blades1888Back()
 // the Game Library): its full-screen frames now. Waiting for the focus to
 // reach it (the depth check, every 100 ms) started them half a second after
 // the screen showed (the user's report: severely delayed).
-void Blades1888CancelPowerBox()
+void Blades1888CancelBox()
 {
-    launch::CancelPower();
+    launch::CancelBox();
 }
 
 void Blades1888ScreenOpened()
