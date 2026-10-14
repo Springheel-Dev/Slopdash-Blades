@@ -16,7 +16,11 @@ const std::vector<library::Game>& Games();
 // Which games the library shows (one scan; the scope picks from it): all of
 // them, Xbox LIVE Arcade only (Blades (launch): Xbox Live Arcade > My Arcade
 // Games), or everything else (its Game Library).
-enum LibraryScope { kScopeAll, kScopeArcade, kScopeNoArcade };
+// Applications and Emulators are what's in the Apps and Emulators folders
+// (HDD and USB, where the Marketplace's store installs them), apart from the
+// games.
+enum LibraryScope { kScopeAll, kScopeArcade, kScopeNoArcade, kScopeApps, kScopeEmulators };
+enum Place { kPlaceGames, kPlaceApps, kPlaceEmulators };
 void SetLibraryScope(LibraryScope scope);
 LibraryScope CurrentLibraryScope();
 
