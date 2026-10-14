@@ -1,11 +1,25 @@
 #include "platform/settings.h"
 
+#include <xtl.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "platform/log.h"
 
 namespace {
+
+// One reader or writer at a time: the file is read and written whole, and the
+// store's download thread and the library's background scan use it too.
+CRITICAL_SECTION g_lock;
+struct LockInit
+{
+    LockInit() { InitializeCriticalSection(&g_lock); }
+} g_lockInit;
+struct Guard
+{
+    Guard() { EnterCriticalSection(&g_lock); }
+    ~Guard() { LeaveCriticalSection(&g_lock); }
+};
 
 const char* const kSettingsFile = "game:\\RetroDash.ini";
 
@@ -63,6 +77,7 @@ bool IsListKey(const std::string& key, const char* prefix)
 
 std::string GetSetting(const char* key)
 {
+    Guard g;
     std::vector<Line> lines = Load();
     for (size_t i = 0; i < lines.size(); i++)
         if (lines[i].key == key)
@@ -72,6 +87,7 @@ std::string GetSetting(const char* key)
 
 bool SetSetting(const char* key, const std::string& value)
 {
+    Guard g;
     std::vector<Line> lines = Load(), kept;
     for (size_t i = 0; i < lines.size(); i++)
         if (lines[i].key != key)
@@ -88,6 +104,7 @@ bool SetSetting(const char* key, const std::string& value)
 
 std::vector<std::string> GetSettingList(const char* prefix, bool* exists)
 {
+    Guard g;
     std::vector<Line> lines = Load();
     std::vector<std::string> out;
     bool any = false;
@@ -109,6 +126,7 @@ std::vector<std::string> GetSettingList(const char* prefix, bool* exists)
 
 bool SetSettingList(const char* prefix, const std::vector<std::string>& values)
 {
+    Guard g;
     std::vector<Line> lines = Load(), kept;
     std::string countKey = std::string(prefix) + ".count";
     for (size_t i = 0; i < lines.size(); i++)
