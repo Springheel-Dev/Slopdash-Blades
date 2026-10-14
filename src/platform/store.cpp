@@ -417,6 +417,101 @@ DWORD WINAPI FetchThread(LPVOID)
     }
 }
 
+// --- what's installed ----------------------------------------------------------
+// Each install the store finishes is recorded: its folder and version
+// (settings store.installed.N, "<folder>|<version>"). An item the store has
+// no record of (installed before records were kept, or by hand) counts as
+// installed when its own folder is there - one below the drive's Games,
+// Apps... folders, as hdd:\Apps\ alone holds everyone's. Under g_lock.
+std::map<std::string, std::string> g_installed;     // lower-case folder -> version (UTF-8)
+std::map<std::string, bool> g_folderThere;          // folder checks, until the next install
+bool g_installedRead = false;
+
+std::string Utf8(const std::wstring& w)
+{
+    std::string s;
+    for (size_t i = 0; i < w.size(); i++)
+    {
+        unsigned c = w[i];
+        if (c < 0x80)
+            s += (char)c;
+        else if (c < 0x800)
+            s += (char)(0xC0 | (c >> 6)), s += (char)(0x80 | (c & 0x3F));
+        else
+            s += (char)(0xE0 | (c >> 12)), s += (char)(0x80 | ((c >> 6) & 0x3F)), s += (char)(0x80 | (c & 0x3F));
+    }
+    return s;
+}
+
+void ReadInstalled()
+{
+    if (g_installedRead)
+        return;
+    g_installedRead = true;
+    std::vector<std::string> v = GetSettingList("store.installed");
+    for (size_t i = 0; i < v.size(); i++)
+    {
+        size_t bar = v[i].find('|');
+        if (bar != std::string::npos && bar > 0)
+            g_installed[Lower(v[i].substr(0, bar))] = v[i].substr(bar + 1);
+    }
+}
+
+void RecordInstall(const Item& item)
+{
+    std::vector<std::string> list;
+    {
+        Lock l;
+        ReadInstalled();
+        g_installed[Lower(FolderOf(item.destination))] = Utf8(item.version);
+        g_folderThere.clear();
+        for (std::map<std::string, std::string>::const_iterator i = g_installed.begin(); i != g_installed.end(); ++i)
+            list.push_back(i->first + "|" + i->second);
+    }
+    SetSettingList("store.installed", list);
+}
+
+// Whether a folder is an item's own: at least two below the drive
+// (hdd:\Games\360sweeper\), not one of the shared ones (hdd:\Apps\).
+bool OwnFolder(const std::string& folder)
+{
+    size_t colon = folder.find(':');
+    if (colon == std::string::npos)
+        return false;
+    int slashes = 0;
+    for (size_t i = colon; i < folder.size(); i++)
+        slashes += folder[i] == '\\';
+    return slashes >= 3;
+}
+
+void MarkInstalled(Item& it)
+{
+    it.installed = kNotInstalled;
+    it.installedVersion.clear();
+    if (it.destination.empty() || !it.blocked.empty())
+        return;
+    ReadInstalled();
+    std::string folder = Lower(FolderOf(it.destination));
+    std::map<std::string, std::string>::const_iterator r = g_installed.find(folder);
+    if (r != g_installed.end())
+    {
+        it.installedVersion = Widen(r->second);
+        bool differ = !r->second.empty() && !it.version.empty() && _stricmp(r->second.c_str(), Utf8(it.version).c_str());
+        it.installed = differ ? kUpdateAvailable : kInstalled;
+        return;
+    }
+    if (!OwnFolder(folder))
+        return;
+    std::map<std::string, bool>::const_iterator f = g_folderThere.find(folder);
+    if (f == g_folderThere.end())
+    {
+        std::string bare = folder.substr(0, folder.size() - 1);
+        f = g_folderThere.insert(std::make_pair(folder, GetFileAttributesA(bare.c_str()) != (DWORD)-1)).first;
+    }
+    if (f->second)
+        it.installed = kInstalled;
+}
+
 // --- the download queue --------------------------------------------------------
 std::vector<Job> g_jobs;
 std::map<int, Item> g_jobItems;
@@ -574,6 +669,7 @@ void RunJob(int id)
             }
         }
     }
+    RecordInstall(item);
     SetJob(id, kDone, L"Installed in " + Widen(dir) + L".");
 }
 
@@ -628,6 +724,7 @@ ShelfState GetShelf(Shelf s)
 {
     Start();
     ShelfState out;
+    out.updates = 0;
     Lock l;
     out.loading = g_loading[s];
     std::vector<std::string> urls = RepoUrls();
@@ -657,6 +754,11 @@ ShelfState GetShelf(Shelf s)
     }
     if (out.items.empty())
         out.error = errors;
+    for (size_t i = 0; i < out.items.size(); i++)
+    {
+        MarkInstalled(out.items[i]);
+        out.updates += out.items[i].installed == kUpdateAvailable;
+    }
     return out;
 }
 

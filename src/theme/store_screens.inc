@@ -76,10 +76,16 @@ public:
     {
         if (m_state.loading && m_state.items.empty())
             return L"Reading the repos...";
-        wchar_t b[48];
-        _snwprintf_s(b, 48, _TRUNCATE, m_state.items.size() == 1 ? L"%u item%s" : L"%u items%s",
+        wchar_t b[64];
+        _snwprintf_s(b, 64, _TRUNCATE, m_state.items.size() == 1 ? L"%u item%s" : L"%u items%s",
                      (unsigned)m_state.items.size(), m_state.loading ? L", more coming" : L"");
-        return b;
+        std::wstring s = b;
+        if (m_state.updates)
+        {
+            _snwprintf_s(b, 64, _TRUNCATE, m_state.updates == 1 ? L"%d update" : L"%d updates", m_state.updates);
+            s += L", " + std::wstring(b);
+        }
+        return s;
     }
     void Rebuild()
     {
@@ -88,8 +94,14 @@ public:
         items.clear();
         for (size_t i = 0; i < m_state.items.size(); i++)
         {
+            // (what's on the console marked: Update, or Installed)
             const store::Item& it = m_state.items[i];
-            items.push_back(it.version.empty() ? it.title : it.title + L"  " + it.version);
+            std::wstring row = it.version.empty() ? it.title : it.title + L"  " + it.version;
+            if (it.installed == store::kUpdateAvailable)
+                row += L"  (Update)";
+            else if (it.installed == store::kInstalled)
+                row += L"  (Installed)";
+            items.push_back(row);
         }
         if (items.empty())
             items.push_back(m_state.loading ? L"Loading..."
@@ -109,6 +121,11 @@ public:
         }
         const store::Item& it = m_state.items[i];
         std::wstring s;
+        if (it.installed == store::kUpdateAvailable)
+            s += L"Update Available. Installed: " + it.installedVersion + L"\r\n";
+        else if (it.installed == store::kInstalled)
+            s += it.installedVersion.empty() ? std::wstring(L"Installed\r\n")
+                                             : L"Installed: " + it.installedVersion + L"\r\n";
         if (!it.author.empty())
             s += L"By " + it.author + L"\r\n";
         if (!it.size.empty())
@@ -140,8 +157,13 @@ public:
             return;                         // (the red warning says why)
         if (!m_confirm.Ask(i))
         {
-            SetStatus(scene, L"Press A again to download " + it.title + L" and install it to " +
-                                 Widen(it.destination) + L".");
+            if (it.installed == store::kUpdateAvailable)
+                SetStatus(scene, L"Press A again to update " + it.title + L" to " + it.version + L".");
+            else if (it.installed == store::kInstalled)
+                SetStatus(scene, L"Press A again to install " + it.title + L" again.");
+            else
+                SetStatus(scene, L"Press A again to download " + it.title + L" and install it to " +
+                                     Widen(it.destination) + L".");
             return;
         }
         int job = store::Install(it);
