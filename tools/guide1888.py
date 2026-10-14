@@ -463,6 +463,14 @@ def skin(scenes, shared):
     SKIN_NAMES.update(guidens.rename_skin(r, root))
     for v in list(root["children"]):
         name = v["props"].get("Id", "")
+        if v["class"] == "XuiVisual" and name == guidens.PREFIX + "scr_Notification":
+            # The toast's text, centred top to bottom in its border. 1888's
+            # toasts were always two lines ("Gamertag / is online") filling
+            # this 60-high box (no TextStyle: top-aligned); 17559's are one
+            # line, which sat against the top edge (the user's report).
+            for c in v["children"]:
+                if c["props"].get("Id") == "TextPresenter":
+                    c["props"]["TextStyle"] = 0x1000           # XUI_FONT_STYLE_VERTICAL_CENTER
         if v["class"] == "XuiVisual" and name[len(guidens.PREFIX):] in BOX_VISUALS:
             box = copy.deepcopy(v)
             box["props"]["Id"] = guidens.PREFIX + name[len(guidens.PREFIX) + 3:]      # B8_MessageBox3
