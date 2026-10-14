@@ -668,6 +668,7 @@ void ShowSelectedGame(HXUIOBJ scene, int item)
 #include "theme/library_views.inc"
 
 const DWORD kRefreshTimer = 0x52465348;    // "RFSH"
+const DWORD kPanelTimer = 0x504E4C31;      // "PNL1": the info panel, once the selection rests
 const DWORD kLibraryPollTimer = 0x4C504F4C; // "LPOL": scan paths changed in Library Settings
 HRESULT OpenLibrarySettings(HXUIOBJ from);  // system_settings.inc
 DWORD g_lastSettingsOpen = 0;
@@ -748,6 +749,13 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         XuiKillTimer(obj, kRefreshTimer);
         RefreshLibrary(obj);
     }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kPanelTimer)
+    {
+        XuiKillTimer(obj, kPanelTimer);
+        HXUIOBJ list = Descendant(obj, L"listTitles");
+        if (list)
+            ShowSelectedGame(obj, XuiListGetCurSel(list, NULL));
+    }
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kLibraryPollTimer)
     {
         if (TakeLibraryChanged())
@@ -794,7 +802,24 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         if (n->dwNotify == XN_SELCHANGED)
         {
             int item = ((XUINotifySelChanged*)n->pvData)->iItem;
-            ShowSelectedGame(obj, item);
+            if (IsListView(g_lv.id))
+            {
+                // The list views: the count now, the panel (a cover JPEG
+                // loaded and drawn the first time: 50-60 ms a move in the
+                // crawl of 2026-10-14) once the selection rests, so holding
+                // down scrolls the list alone.
+                HXUIOBJ totals = Descendant(obj, L"lblTotals");
+                if (totals && item >= 0 && item < (int)Games().size())
+                {
+                    wchar_t buf[32];
+                    _snwprintf_s(buf, 32, _TRUNCATE, L"%d of %d", item + 1, (int)Games().size());
+                    XuiControlSetText(totals, buf);
+                }
+                XuiKillTimer(obj, kPanelTimer);
+                XuiSetTimer(obj, kPanelTimer, 120);
+            }
+            else
+                ShowSelectedGame(obj, item);
             if (g_lv.scene == obj && !IsListView(g_lv.id) && item != g_lv.sel)
                 ViewSelect(item, g_lv.sel);     // up/down on the list in Cover Flow etc.
         }
