@@ -91,3 +91,8 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **Power menu** on System Info's Y (its scene has an unused Y legend): one box, Restart Dashboard / Restart Console / Turn Off Console. The values are 1888 xam's: HalReturnToFirmware(1) to restart (818DFC84), (5) to turn off (818EA440, after its own Turn Off box). A restart drops a softmod; the box says nothing about it.
 - **Low space** means under 2 GB free on the hard drive: one toast (xam's sad-face notification) when it goes low, again only after it has recovered.
 - **SlopDash's xex has the no-force-reboot privilege** (`<privilege id="0"/>`): without it xam exits the running title when the tray opens (1888 xam 818C2C54, the flag from XexCheckExecutablePrivilege(0) at launch), and DashLaunch then started SlopDash again.
+
+## Game content (2026-10-14)
+
+- **Switched-off DLC and title updates** wait in `<drive>:\RetroDash\Disabled\Content\<XUID>\<TID>\<type>\`, on the drive they were on: moving there and back is a rename, however big the package. It is SlopDash's own folder (it relies on no other dashboard's); the system only looks in `Content`.
+- **Copying a save** (Y in Saved Games) puts it at the same `Content\<XUID>\<TID>\00000001\` path on the other drive; replacing a save already there takes a second press.

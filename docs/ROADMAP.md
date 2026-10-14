@@ -27,9 +27,9 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 - **Updates for installed homebrew** *(done 2026-10-14)*: the store records each install's version; a shelf marks items (Installed) or (Update) when the repo has another version, counts the updates, and A says "update". Items installed before the records (or by hand) show as Installed when their own folder is there, without a version.
 - **Rescan when storage is plugged in** *(done 2026-10-14)*: when the USB drive comes or goes, the library is scanned again in the background (an open Game Library follows) and a toast says "3 New Games Found". Still to check with a real stick: the notification and the toast on screen.
-- **Title updates and DLC per game** in the game's menu, with enable / disable.
+- **Title updates and DLC per game** *(done 2026-10-14)*: the game menu's Downloadable Content and new Title Updates list both drives' packages, (On) or (Off); A switches one (moved to SlopDash's own folder on the same drive and back), X deletes. Tested with a dummy file (the console has no title updates or DLC): still to see a game pick up a real title update.
 - **Screenshot browser** (Media > Pictures).
-- **Game saves and trainers in the Game Library** work: the game menu's Saves and Trainers entries (Trainers today only says where to put them).
+- **Game saves and trainers in the Game Library** work: Saved Games *(done 2026-10-14)* list both drives (HDD / USB), Y copies a save to the other drive (asking before replacing one), X deletes. Trainers: still only listed and switched on or off (loading them is the Guide item below).
 - **Trainers / cheats in game from the Guide** (RetroGuide is already loaded system-wide).
 - **RetroAchievements**, built in the way EmuDeck does it: one RetroAchievements sign-in in SlopDash, handed to the emulators on the console that support it (rcheevos), plus the user's profile and progress shown on the dashboard.
 - **Spotify sign-in from the Guide:** an authorisation flow in the homebrew Guide's music area (Spotify's own OAuth, approved on a phone or PC). A full Spotify app is a bigger, later piece.
