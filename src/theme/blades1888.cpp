@@ -2418,6 +2418,7 @@ struct Device
 {
     std::wstring name, space, icon;
     int used;                       // percent of the drive in use (its bar)
+    std::string root;               // "hdd:", "usb:" (the File Manager's root)
 };
 std::vector<Device> g_devices;
 
@@ -2437,7 +2438,8 @@ void ScanDevices()
         _snwprintf_s(buf, 96, _TRUNCATE, L"%.1f GB free of %.1f GB", freeBytes.QuadPart / 1073741824.0,
                      total.QuadPart / 1073741824.0);
         int used = total.QuadPart ? (int)(100 - freeBytes.QuadPart * 100 / total.QuadPart) : 0;
-        Device d = { kDrives[i].name, buf, kDrives[i].icon, used };
+        std::string root = kDrives[i].root;
+        Device d = { kDrives[i].name, buf, kDrives[i].icon, used, root.substr(0, root.size() - 1) };
         g_devices.push_back(d);
     }
 }
@@ -2483,6 +2485,23 @@ HRESULT DeviceListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const
 
 HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
+    // A on a device: its files (the File Manager at the drive's root).
+    if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+    {
+        HXUIOBJ list = Child(obj, L"list_devices");
+        int i = list ? XuiListGetCurSel(list, NULL) : -1;
+        bool fromList = false;
+        for (HXUIOBJ o = ((XUINotify*)msg->pvData)->hObjSource; o && !fromList; XuiElementGetParent(o, &o))
+            fromList = o == list;
+        if ((fromList || ElementId(((XUINotify*)msg->pvData)->hObjSource) == L"legend_a") && i >= 0 &&
+            i < (int)g_devices.size())
+        {
+            HRESULT hr = OpenFileManager(obj, g_devices[i].root.c_str());
+            Log("1888 memory: %S files: %08X", g_devices[i].name.c_str(), (unsigned)hr);
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
+    }
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, 0x44455631, 50);           // "DEV1"
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == 0x44455631)
@@ -2499,6 +2518,8 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
         HXUIOBJ list = Child(obj, L"list_devices");
         if (list && !g_devices.empty())
             XuiElementSetFocus(list);
+        // Device Options (format, rename...) isn't built: no Y legend for it.
+        SetText(obj, L"legend_y", L"");
         XuiSetTimer(obj, 0x44455632, 200);          // "DEV2": the bars, once the items exist
         msg->bHandled = TRUE;
     }
@@ -2838,6 +2859,13 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
     if (msg->dwMessage != XM_NOTIFY)
         return S_OK;
     XUINotify* n = (XUINotify*)msg->pvData;
+    if (n->dwNotify == XN_PRESS && ElementId(n->hObjSource) == L"btnFileManager")
+    {
+        HRESULT hr = OpenFileManager(n->hObjSource, NULL);
+        Log("1888 marketplace: File Manager: %08X", (unsigned)hr);
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
     if (n->dwNotify != XN_SET_FOCUS && n->dwNotify != XN_KILL_FOCUS)
         return S_OK;
     std::wstring id = ElementId(n->hObjSource);

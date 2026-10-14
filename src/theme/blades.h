@@ -39,6 +39,9 @@ void RegisterSharedBladesClasses();
 bool OpenRecentArcadeGame(HXUIOBJ from);      // Xbox Live Arcade > Last Played Game
 // System > Themes, opened from `from`.
 HRESULT OpenThemesScreen(HXUIOBJ from);
+// The File Manager (looking only): a drive's root ("hdd:", "usb:"), or with
+// NULL the drives to choose from.
+HRESULT OpenFileManager(HXUIOBJ from, const char* root);
 // Where a screen opened from the blades goes is the theme's: the opener
 // navigates to `scene` and returns S_OK (or a failure), or E_NOTIMPL when
 // `from` isn't on its blades.
