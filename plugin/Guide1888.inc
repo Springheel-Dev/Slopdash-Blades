@@ -1048,12 +1048,18 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
     // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...). It's
     // moved on a timer of its own, once xam's making it (and giving it focus)
     // is over.
-    if (m == XM_INIT_RESOURCES && obj && !g_box)
+    // (also on its first focus or key, should XM_INIT_RESOURCES not reach it)
+    if ((m == XM_INIT_RESOURCES || m == XM_INIT || m == XM_SET_FOCUS || m == XM_KEYDOWN) && obj && !g_box)
     {
         LPCWSTR raw = NULL;
         if (SUCCEEDED(((GetIdFn)p_GetId)(obj, &raw)) && raw && !wcscmp(raw, L"XuiScene1"))
         {
-            if (Id(Parent(obj)).compare(0, 13, L"B8_MessageBox") == 0)
+            std::wstring visual = Id(Parent(obj));
+            static int s_otherBoxes = 0;
+            if (visual.compare(0, 13, L"B8_MessageBox") && visual.find(L"MessageBox") != std::wstring::npos &&
+                s_otherBoxes++ < 3)
+                Log("1888 Guide: a message box not in 1888's style: %S (msg %u)", visual.c_str(), (unsigned)m);
+            if (visual.compare(0, 13, L"B8_MessageBox") == 0)
             {
                 // What xam added: the element right under the top of the tree.
                 HXUIOBJ box = obj;
