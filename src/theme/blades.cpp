@@ -8,6 +8,7 @@
 #include <set>
 #include <map>
 #include <algorithm>
+#include "platform/store.h"
 #include <stdio.h>
 #include <math.h>
 #include <xonline.h>
@@ -2009,6 +2010,24 @@ HRESULT OpenFileManager(HXUIOBJ from, const char* root)
         return OpenListScreen(from, new FilesScreen(root));
     return OpenListScreen(from, new DrivesScreen());
 }
+
+HRESULT OpenStoreShelf(HXUIOBJ from, int shelf)
+{
+    if (shelf < 0 || shelf >= store::kShelfCount)
+        return E_INVALIDARG;
+    return OpenListScreen(from, new storeui::ShelfScreen((store::Shelf)shelf));
+}
+
+HRESULT OpenStoreDownloads(HXUIOBJ from)
+{
+    return storeui::OpenDownloads(from);
+}
+
+HRESULT OpenStoreRepos(HXUIOBJ from)
+{
+    return storeui::OpenRepos(from);
+}
+
 
 void SetScreenOpener(ScreenOpener opener)
 {
