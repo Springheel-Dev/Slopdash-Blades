@@ -22,5 +22,5 @@ void Blades1888Back();
 // A screen was opened from one open over the blades: play its frames now.
 void Blades1888ScreenOpened();
 
-// Test automation: System Info's power box, if open, closed unanswered.
-void Blades1888CancelPowerBox();
+// Test automation: the console's box SlopDash has open, if any, closed unanswered.
+void Blades1888CancelBox();

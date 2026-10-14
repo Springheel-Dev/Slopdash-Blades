@@ -782,10 +782,10 @@ public:
         }
         else if (g_autoKey == 0xF00B)
         {
-            // Test automation: System Info's power box closed unanswered (the
+            // Test automation: SlopDash's open message box closed unanswered (the
             // Guide's key automation can't reach a title's box).
             g_autoKey = 0;
-            Blades1888CancelPowerBox();
+            Blades1888CancelBox();
         }
         else if (g_autoKey == 0xF004)
         {
