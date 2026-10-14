@@ -1,0 +1,16 @@
+{
+  "header": { "framework": "SlopDash test", "engine": "none", "icon": "" },
+  "execinfo": { "titleid": "555307D4", "mediaid": "00000000", "basever": 0, "discnum": 1, "tuver": 0 },
+  "metadata": {
+    "displayname": "SlopDash Test Trainer",
+    "description": "Not a real trainer: it changes nothing in the game. It shows that SlopDash loads trainers and hands them the cheats you chose.",
+    "author": "Jakben Imbel",
+    "version": "1.0"
+  },
+  "cheats": [
+    { "text": "Test Cheat A", "type": "toggle", "default": true },
+    { "text": "Test Cheat B", "type": "toggle", "default": false },
+    { "text": "Test Cheat C", "type": "toggle", "default": true },
+    { "text": "Test Button", "type": "button", "default": false }
+  ]
+}
