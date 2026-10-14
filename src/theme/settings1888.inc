@@ -252,13 +252,8 @@ void AskPower()
     DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, L"Power", L"Choose what to do.", 3, buttons, 0,
                                 XMB_NOICON, &g_powerResult, &g_powerOv);
     g_powerAsked = r == ERROR_IO_PENDING;
+    BoxOpened(&g_powerOv, r);
     Log("system info: power box %u", (unsigned)r);
-}
-
-void CancelPower()
-{
-    if (g_powerAsked)
-        Log("system info: power box closed: %u", (unsigned)XCancelOverlapped(&g_powerOv));
 }
 
 void PowerAnswered()

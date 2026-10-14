@@ -20,7 +20,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 - **Temperatures** in System Info *(done 2026-10-14)*: CPU, GPU and memory, live (every 2 s). The fan isn't shown: no documented way to read its speed.
 - **Low-space warning** *(done 2026-10-14)*: a toast when the hard drive has under 2 GB free (10 s after start, then every 10 minutes); System Info says "(Almost Full)".
 - **Network info** *(done 2026-10-14)*: IP address and the debug connection (XBDM) in System Info. FTP isn't shown (no FTP server runs alongside SlopDash).
-- **Join a VPN** in Network Settings: a placeholder entry first (2026-10-13); later Insignia, XLink Kai, Tailscale. Each works differently (see the notes below).
+- **Join a VPN** in Network Settings: the placeholder entry is in *(2026-10-14: 1888's unused Windows Connect Now row, "Coming Soon")*; later Insignia, XLink Kai, Tailscale. Each works differently (see the notes below).
 
 ## Content
 
@@ -36,6 +36,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 ## Look
 
 - **Customise the blades:** colours, backgrounds (each blade already has a wallpaper slot, Picture_blade), and more.
+- **Marketplace icons** (user, 2026-10-14): thematic icons on the Marketplace blade's buttons and banners: the six shelf tiles (Homebrew Games, Homebrew Apps, Emulators, Dashboards, SlopDash Themes, Other) and the links (Add Repo, Active Downloads, File Manager).
 
 ## Dropped
 
