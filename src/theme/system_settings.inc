@@ -854,6 +854,7 @@ HRESULT OpenLibrarySettings(HXUIOBJ from)
 }
 
 #include "theme/game_menu.inc"
+#include "theme/store_screens.inc"
 
 // --- The scene and its list -------------------------------------------------------
 const wchar_t* const kLanguageNames[] = { L"English", L"Japanese", L"German", L"French", L"Spanish", L"Italian",

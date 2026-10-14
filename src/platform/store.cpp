@@ -1,0 +1,814 @@
+#include "platform/store.h"
+
+#include <xtl.h>
+#include <map>
+#include <set>
+#include <string.h>
+#include <stdlib.h>
+
+#include "core/sevenzip.h"
+#include "platform/https.h"
+#include "platform/log.h"
+#include "platform/settings.h"
+
+namespace store {
+namespace {
+
+// ConsoleMods' repo, as Aurora's Homebrew Store ships it (its Repos folder).
+const char kConsoleMods[] = "https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini";
+const char kRepoKey[] = "store.repo";               // settings list: the repos added
+const char kDownloads[] = "game:\\StoreDownloads";  // the downloads, while they're unpacked
+
+CRITICAL_SECTION g_lock;
+volatile LONG g_generation = 1;
+bool g_started = false;
+
+void Changed()
+{
+    InterlockedIncrement(&g_generation);
+}
+
+struct Lock
+{
+    Lock() { EnterCriticalSection(&g_lock); }
+    ~Lock() { LeaveCriticalSection(&g_lock); }
+};
+
+std::wstring Widen(const std::string& s)
+{
+    // UTF-8 (the listings are ASCII almost everywhere).
+    std::wstring w;
+    for (size_t i = 0; i < s.size();)
+    {
+        unsigned char c = (unsigned char)s[i];
+        unsigned cp = c;
+        size_t n = 1;
+        if (c >= 0xF0 && i + 3 < s.size())
+            cp = ((c & 7) << 18) | ((s[i + 1] & 0x3F) << 12) | ((s[i + 2] & 0x3F) << 6) | (s[i + 3] & 0x3F), n = 4;
+        else if (c >= 0xE0 && i + 2 < s.size())
+            cp = ((c & 15) << 12) | ((s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F), n = 3;
+        else if (c >= 0xC0 && i + 1 < s.size())
+            cp = ((c & 31) << 6) | (s[i + 1] & 0x3F), n = 2;
+        w += cp > 0xFFFF ? L'?' : (wchar_t)cp;
+        i += n;
+    }
+    return w;
+}
+
+std::string Lower(std::string s)
+{
+    for (size_t i = 0; i < s.size(); i++)
+        if (s[i] >= 'A' && s[i] <= 'Z')
+            s[i] = (char)(s[i] - 'A' + 'a');
+    return s;
+}
+
+std::string Trim(const std::string& s)
+{
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n' || (unsigned char)s[a] == 0xEF ||
+                     (unsigned char)s[a] == 0xBB || (unsigned char)s[a] == 0xBF))
+        a++;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n'))
+        b--;
+    return s.substr(a, b - a);
+}
+
+// An .ini: [section] then key=value lines; # and ; start comments. Sections
+// in file order, keys lower-cased.
+typedef std::map<std::string, std::string> Section;
+typedef std::vector<std::pair<std::string, Section> > Ini;
+
+Ini ParseIni(const std::vector<unsigned char>& body)
+{
+    Ini ini;
+    std::string text(body.begin(), body.end());
+    size_t at = 0;
+    while (at < text.size())
+    {
+        size_t nl = text.find('\n', at);
+        std::string line = Trim(text.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+        at = nl == std::string::npos ? text.size() : nl + 1;
+        if (line.empty() || line[0] == '#' || line[0] == ';')
+            continue;
+        if (line[0] == '[')
+        {
+            size_t close = line.find(']');
+            ini.push_back(std::make_pair(Lower(Trim(line.substr(1, close == std::string::npos ? std::string::npos
+                                                                                               : close - 1))),
+                                         Section()));
+            continue;
+        }
+        size_t eq = line.find('=');
+        if (eq == std::string::npos || ini.empty())
+            continue;
+        ini.back().second[Lower(Trim(line.substr(0, eq)))] = Trim(line.substr(eq + 1));
+    }
+    return ini;
+}
+
+std::string Get(const Section& s, const char* key)
+{
+    Section::const_iterator it = s.find(key);
+    return it == s.end() ? std::string() : it->second;
+}
+
+// --- where things install ----------------------------------------------------
+// As Aurora's store does with no scan paths set (Main.lua GetDestinationPath),
+// on the hard drive, with one change: homebrew games go in Games, where the
+// Game Library looks (Aurora: Homebrew). Absolute paths keep their drive when
+// SlopDash can write there; Aurora's own folder (Game:) and the system
+// partition (Hddx:) can't be.
+std::string DriveFor(const std::string& path, std::wstring& blocked, bool& aurora)
+{
+    std::string low = Lower(path);
+    if (!low.compare(0, 5, "game:"))
+    {
+        aurora = true;
+        blocked = L"Aurora only: this installs into Aurora's own folder (" + Widen(path) +
+                  L"), and works only inside Aurora. SlopDash has no such folder, so it can't be installed here.";
+        return "";
+    }
+    if (!low.compare(0, 5, "hddx:"))
+    {
+        blocked = L"This installs into the console's system partition (Hddx:), which SlopDash doesn't write to.";
+        return "";
+    }
+    static const char* const kDrives[][2] = { { "hdd1:", "hdd:" }, { "hdd:", "hdd:" }, { "usb0:", "usb:" },
+                                              { "usb1:", "usb:" }, { "usb:", "usb:" } };
+    for (int i = 0; i < 5; i++)
+    {
+        size_t n = strlen(kDrives[i][0]);
+        if (!low.compare(0, n, kDrives[i][0]))
+            return kDrives[i][1] + path.substr(n);
+    }
+    blocked = L"This installs to " + Widen(path) + L", a place SlopDash doesn't know.";
+    return "";
+}
+
+std::string Destination(const std::string& type, const std::string& path, std::wstring& blocked, bool& aurora)
+{
+    std::string t = Lower(type);
+    if (path.find(':') != std::string::npos)            // a drive of its own ("Usb0:\...", "Game:\...")
+        return DriveFor(path, blocked, aurora);
+    if (t == "app")
+        return "hdd:\\Apps\\" + path;
+    if (t == "homebrew" || t == "game")
+        return "hdd:\\Games\\" + path;
+    if (t == "emulator")
+        return "hdd:\\Emulators\\" + path;
+    if (t == "publicprofile")
+        return "hdd:\\Content\\0000000000000000\\" + path;
+    if (t == "profile")
+    {
+        for (DWORD u = 0; u < 4; u++)
+        {
+            XUID x = 0;
+            if (XUserGetSigninState(u) != eXUserSigninState_NotSignedIn && XUserGetXUID(u, &x) == ERROR_SUCCESS)
+            {
+                char b[40];
+                _snprintf_s(b, sizeof(b), _TRUNCATE, "hdd:\\Content\\%016I64X\\", x);
+                return b + path;
+            }
+        }
+        blocked = L"This goes in a profile's own folder: sign in first.";
+        return "";
+    }
+    return DriveFor(path, blocked, aurora);
+}
+
+// The folder a path ends in: up to its last backslash (as Aurora's store).
+std::string FolderOf(const std::string& path)
+{
+    size_t slash = path.find_last_of('\\');
+    return slash == std::string::npos ? path : path.substr(0, slash + 1);
+}
+
+Shelf ShelfFor(const std::string& key, const std::string& type)
+{
+    std::string t = Lower(type);
+    if (key == "dashboards")
+        return kDashboards;
+    if (t == "slopdashtheme")
+        return kThemes;
+    if (t == "app")
+        return kApps;
+    if (t == "homebrew" || t == "game")
+        return kGames;
+    if (t == "emulator")
+        return kEmulators;
+    return kOther;
+}
+
+// --- reading the repos ---------------------------------------------------------
+struct Category
+{
+    std::string key, url, type;
+    std::wstring name;
+    Shelf shelf;
+};
+
+struct RepoState
+{
+    RepoState() : read(false), failed(false) {}
+    bool read, failed;
+    std::wstring name, error;
+    std::vector<Category> categories;
+};
+
+std::map<std::string, RepoState> g_repos;               // by URL
+std::map<std::string, std::vector<Item> > g_categoryItems;   // by category URL
+std::map<std::string, std::wstring> g_categoryErrors;
+bool g_loading[kShelfCount];
+std::set<int> g_wanted;                                  // shelves to (re)load
+HANDLE g_fetchEvent = NULL;
+
+std::vector<std::string> RepoUrls()
+{
+    std::vector<std::string> urls(1, kConsoleMods);
+    std::vector<std::string> added = GetSettingList(kRepoKey);
+    for (size_t i = 0; i < added.size(); i++)
+        if (!added[i].empty() && Lower(added[i]) != Lower(kConsoleMods))
+            urls.push_back(added[i]);
+    return urls;
+}
+
+std::wstring HostOf(const std::string& url)
+{
+    size_t a = url.find("://");
+    a = a == std::string::npos ? 0 : a + 3;
+    size_t b = url.find('/', a);
+    return Widen(url.substr(a, b == std::string::npos ? std::string::npos : b - a));
+}
+
+bool Fetch(const std::string& url, std::vector<unsigned char>& body, std::wstring& error)
+{
+    int status = 0;
+    std::string err;
+    DWORD t0 = GetTickCount();
+    bool ok = HttpsGet(url, body, status, err, 2 * 1024 * 1024);
+    Log("store: %s: %s (%d, %u bytes, %u ms)%s%s", url.c_str(), ok ? "OK" : "FAILED", status, (unsigned)body.size(),
+        (unsigned)(GetTickCount() - t0), err.empty() ? "" : " ", err.c_str());
+    if (!ok)
+    {
+        wchar_t b[160];
+        if (status)
+            _snwprintf_s(b, 160, _TRUNCATE, L"The server answered %d.", status);
+        else
+            _snwprintf_s(b, 160, _TRUNCATE, L"It couldn't be reached (%S).", err.empty() ? "no network?" : err.c_str());
+        error = b;
+    }
+    return ok;
+}
+
+void ReadRepo(const std::string& url)
+{
+    {
+        Lock l;
+        std::map<std::string, RepoState>::const_iterator it = g_repos.find(url);
+        if (it != g_repos.end() && it->second.read)
+            return;
+    }
+    std::vector<unsigned char> body;
+    std::wstring error;
+    RepoState r;
+    r.read = true;
+    r.failed = !Fetch(url, body, error);
+    r.error = error;
+    r.name = HostOf(url);
+    if (!r.failed)
+    {
+        Ini ini = ParseIni(body);
+        for (size_t i = 0; i < ini.size(); i++)
+        {
+            const Section& s = ini[i].second;
+            std::string iniurl = Get(s, "iniurl");
+            if (ini[i].first == "update" || iniurl.empty())
+                continue;
+            Category c;
+            c.key = ini[i].first;
+            c.url = iniurl;
+            c.type = Get(s, "type");
+            c.name = Widen(Get(s, "name"));
+            c.shelf = ShelfFor(c.key, c.type);
+            r.categories.push_back(c);
+        }
+        if (r.categories.empty())
+        {
+            r.failed = true;
+            r.error = L"It isn't a repo .ini (no categories in it).";
+        }
+    }
+    Lock l;
+    g_repos[url] = r;
+    Changed();
+}
+
+void ReadCategory(const Category& c, const std::wstring& repoName)
+{
+    {
+        Lock l;
+        if (g_categoryItems.count(c.url) || g_categoryErrors.count(c.url))
+            return;
+    }
+    std::vector<unsigned char> body;
+    std::wstring error;
+    std::vector<Item> items;
+    if (Fetch(c.url, body, error))
+    {
+        Ini ini = ParseIni(body);
+        for (size_t i = 0; i < ini.size(); i++)
+        {
+            const Section& s = ini[i].second;
+            Item it;
+            it.title = Widen(Get(s, "itemtitle"));
+            if (it.title.empty())
+                continue;
+            it.version = Widen(Get(s, "itemversion"));
+            it.author = Widen(Get(s, "itemauthor"));
+            it.size = Widen(Get(s, "itemsize"));
+            it.description = Widen(Get(s, "itemdescription"));
+            it.path = Get(s, "path");
+            it.type = c.type;
+            it.repo = c.name.empty() ? repoName : c.name;
+            it.auroraOnly = false;
+            std::string first = Get(s, "dataurl");
+            if (!first.empty())
+            {
+                it.urls.push_back(first);
+                it.partPaths.push_back("");
+            }
+            for (int n = 2; n < 100; n++)
+            {
+                char key[32];
+                _snprintf_s(key, sizeof(key), _TRUNCATE, "dataurlpart%d", n);
+                std::string u = Get(s, key);
+                if (u.empty())
+                    break;
+                _snprintf_s(key, sizeof(key), _TRUNCATE, "part%dpath", n);
+                it.urls.push_back(u);
+                it.partPaths.push_back(Get(s, key));
+            }
+            it.destination = Destination(it.type, it.path, it.blocked, it.auroraOnly);
+            for (size_t p = 0; p < it.partPaths.size() && it.blocked.empty(); p++)
+                if (!it.partPaths[p].empty())
+                {
+                    std::wstring why;
+                    bool aurora = false;
+                    if (Destination(it.type, it.partPaths[p], why, aurora).empty())
+                    {
+                        it.blocked = why;
+                        it.auroraOnly = aurora;
+                    }
+                }
+            if (it.urls.empty() && it.blocked.empty())
+                it.blocked = L"The listing gives no file to download.";
+            if (!it.blocked.empty())
+                it.destination.clear();
+            items.push_back(it);
+        }
+    }
+    Lock l;
+    if (error.empty())
+        g_categoryItems[c.url] = items;
+    else
+        g_categoryErrors[c.url] = error;
+    Changed();
+}
+
+void LoadShelfNow(Shelf shelf)
+{
+    std::vector<std::string> urls = RepoUrls();
+    for (size_t i = 0; i < urls.size(); i++)
+    {
+        ReadRepo(urls[i]);
+        RepoState r;
+        {
+            Lock l;
+            std::map<std::string, RepoState>::const_iterator it = g_repos.find(urls[i]);
+            if (it != g_repos.end())
+                r = it->second;
+        }
+        for (size_t c = 0; c < r.categories.size(); c++)
+            if (r.categories[c].shelf == shelf)
+                ReadCategory(r.categories[c], r.name);
+    }
+    Lock l;
+    g_loading[shelf] = false;
+    Changed();
+}
+
+DWORD WINAPI FetchThread(LPVOID)
+{
+    for (;;)
+    {
+        WaitForSingleObject(g_fetchEvent, INFINITE);
+        for (;;)
+        {
+            int shelf = -1;
+            {
+                Lock l;
+                if (g_wanted.empty())
+                    break;
+                shelf = *g_wanted.begin();
+                g_wanted.erase(g_wanted.begin());
+            }
+            LoadShelfNow((Shelf)shelf);
+        }
+    }
+}
+
+// --- the download queue --------------------------------------------------------
+std::vector<Job> g_jobs;
+std::map<int, Item> g_jobItems;
+std::set<int> g_cancel;
+int g_nextJob = 1;
+HANDLE g_jobEvent = NULL;
+
+Job* FindJob(int id)
+{
+    for (size_t i = 0; i < g_jobs.size(); i++)
+        if (g_jobs[i].id == id)
+            return &g_jobs[i];
+    return NULL;
+}
+
+struct ProgressContext
+{
+    int id;
+    DWORD last;
+};
+
+bool OnProgress(void* context, unsigned long long done, unsigned long long total)
+{
+    ProgressContext* p = (ProgressContext*)context;
+    Lock l;
+    if (Job* j = FindJob(p->id))
+    {
+        j->done = done;
+        j->total = total;
+    }
+    if (GetTickCount() - p->last > 400)
+    {
+        p->last = GetTickCount();
+        Changed();
+    }
+    return g_cancel.count(p->id) == 0;
+}
+
+void SetJob(int id, JobState state, const std::wstring& message)
+{
+    Lock l;
+    if (Job* j = FindJob(id))
+    {
+        j->state = state;
+        j->message = message;
+    }
+    Changed();
+}
+
+std::string FileNameOf(const std::string& url)
+{
+    size_t slash = url.find_last_of('/');
+    std::string name = slash == std::string::npos ? url : url.substr(slash + 1);
+    size_t q = name.find_first_of("?#");
+    return q == std::string::npos ? name : name.substr(0, q);
+}
+
+bool IsSevenZip(const std::string& url)
+{
+    std::string n = Lower(FileNameOf(url));
+    return n.size() > 3 && n.compare(n.size() - 3, 3, ".7z") == 0;
+}
+
+void MakeFolders(const std::string& path)
+{
+    for (size_t i = path.find('\\'); i != std::string::npos; i = path.find('\\', i + 1))
+        CreateDirectoryA(path.substr(0, i).c_str(), NULL);
+    CreateDirectoryA(path.c_str(), NULL);
+}
+
+void RunJob(int id)
+{
+    Item item;
+    {
+        Lock l;
+        item = g_jobItems[id];
+    }
+    CreateDirectoryA(kDownloads, NULL);
+    std::string dir = FolderOf(item.destination);
+    for (size_t p = 0; p < item.urls.size(); p++)
+    {
+        std::string target = dir;
+        if (!item.partPaths[p].empty())
+        {
+            std::wstring why;
+            bool aurora = false;
+            target = FolderOf(Destination(item.type, item.partPaths[p], why, aurora));
+        }
+        {
+            Lock l;
+            if (Job* j = FindJob(id))
+            {
+                j->state = kDownloading;
+                j->part = (int)p + 1;
+                j->done = j->total = 0;
+            }
+            Changed();
+        }
+        char tmp[96];
+        _snprintf_s(tmp, sizeof(tmp), _TRUNCATE, "%s\\job%d-%u%s", kDownloads, id, (unsigned)p,
+                    IsSevenZip(item.urls[p]) ? ".7z" : ".bin");
+        ProgressContext ctx = { id, 0 };
+        int status = 0;
+        std::string error;
+        bool ok = HttpsDownload(item.urls[p], tmp, OnProgress, &ctx, status, error);
+        Log("store job %d: %s -> %s: %s (%d)%s%s", id, item.urls[p].c_str(), tmp, ok ? "OK" : "FAILED", status,
+            error.empty() ? "" : " ", error.c_str());
+        bool cancelled;
+        {
+            Lock l;
+            cancelled = g_cancel.count(id) != 0;
+        }
+        if (!ok)
+        {
+            DeleteFileA(tmp);
+            wchar_t why[160];
+            if (status)
+                _snwprintf_s(why, 160, _TRUNCATE, L"The download failed (the server answered %d).", status);
+            else
+                _snwprintf_s(why, 160, _TRUNCATE, L"The download failed: %S.", error.c_str());
+            SetJob(id, cancelled ? kCancelled : kFailed, cancelled ? L"Cancelled." : why);
+            return;
+        }
+        MakeFolders(target.substr(0, target.size() && target[target.size() - 1] == '\\' ? target.size() - 1
+                                                                                          : target.size()));
+        if (IsSevenZip(item.urls[p]))
+        {
+            SetJob(id, kUnpacking, L"");
+            ctx.last = 0;
+            ok = sevenzip::Extract(tmp, target, OnProgress, &ctx, error);
+            Log("store job %d: unpack into %s: %s%s%s", id, target.c_str(), ok ? "OK" : "FAILED",
+                error.empty() ? "" : ", ", error.c_str());
+            DeleteFileA(tmp);
+            if (!ok)
+            {
+                {
+                    Lock l;
+                    cancelled = g_cancel.count(id) != 0;
+                }
+                SetJob(id, cancelled ? kCancelled : kFailed,
+                       cancelled ? L"Cancelled." : L"It couldn't be unpacked: " + Widen(error) + L".");
+                return;
+            }
+        }
+        else
+        {
+            std::string to = target + FileNameOf(item.urls[p]);
+            ok = MoveFileA(tmp, to.c_str()) || (CopyFileA(tmp, to.c_str(), FALSE) && DeleteFileA(tmp));
+            Log("store job %d: %s -> %s: %s", id, tmp, to.c_str(), ok ? "OK" : "FAILED");
+            if (!ok)
+            {
+                DeleteFileA(tmp);
+                SetJob(id, kFailed, L"It couldn't be copied to " + Widen(to) + L".");
+                return;
+            }
+        }
+    }
+    SetJob(id, kDone, L"Installed in " + Widen(dir) + L".");
+}
+
+DWORD WINAPI JobThread(LPVOID)
+{
+    for (;;)
+    {
+        WaitForSingleObject(g_jobEvent, INFINITE);
+        for (;;)
+        {
+            int id = -1;
+            {
+                Lock l;
+                for (size_t i = 0; i < g_jobs.size() && id < 0; i++)
+                    if (g_jobs[i].state == kQueued)
+                        id = g_jobs[i].id;
+            }
+            if (id < 0)
+                break;
+            RunJob(id);
+        }
+    }
+}
+
+void Start()
+{
+    if (g_started)
+        return;
+    g_started = true;
+    InitializeCriticalSection(&g_lock);
+    g_fetchEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
+    g_jobEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
+    // (big stacks: BearSSL's handshake uses a few KB, the 7z reader more)
+    HANDLE t = CreateThread(NULL, 256 * 1024, FetchThread, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
+    t = CreateThread(NULL, 512 * 1024, JobThread, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
+}
+
+}  // namespace
+
+const wchar_t* ShelfName(Shelf s)
+{
+    static const wchar_t* const kNames[] = { L"Homebrew Games", L"Homebrew Apps", L"Emulators", L"Dashboards",
+                                             L"SlopDash Themes", L"Other" };
+    return s >= 0 && s < kShelfCount ? kNames[s] : L"";
+}
+
+ShelfState GetShelf(Shelf s)
+{
+    Start();
+    ShelfState out;
+    Lock l;
+    out.loading = g_loading[s];
+    std::vector<std::string> urls = RepoUrls();
+    std::wstring errors;
+    for (size_t i = 0; i < urls.size(); i++)
+    {
+        std::map<std::string, RepoState>::const_iterator r = g_repos.find(urls[i]);
+        if (r == g_repos.end())
+            continue;
+        if (r->second.failed)
+        {
+            errors += r->second.name + L": " + r->second.error + L"\r\n";
+            continue;
+        }
+        for (size_t c = 0; c < r->second.categories.size(); c++)
+        {
+            const Category& cat = r->second.categories[c];
+            if (cat.shelf != s)
+                continue;
+            std::map<std::string, std::vector<Item> >::const_iterator it = g_categoryItems.find(cat.url);
+            if (it != g_categoryItems.end())
+                out.items.insert(out.items.end(), it->second.begin(), it->second.end());
+            std::map<std::string, std::wstring>::const_iterator e = g_categoryErrors.find(cat.url);
+            if (e != g_categoryErrors.end())
+                errors += cat.name + L": " + e->second + L"\r\n";
+        }
+    }
+    if (out.items.empty())
+        out.error = errors;
+    return out;
+}
+
+void LoadShelf(Shelf s, bool again)
+{
+    Start();
+    {
+        Lock l;
+        if (g_loading[s])
+            return;
+        if (again)
+        {
+            g_repos.clear();
+            g_categoryItems.clear();
+            g_categoryErrors.clear();
+        }
+        else
+        {
+            // Everything this shelf needs already read: nothing to do.
+            bool all = true;
+            std::vector<std::string> urls = RepoUrls();
+            for (size_t i = 0; i < urls.size() && all; i++)
+            {
+                std::map<std::string, RepoState>::const_iterator r = g_repos.find(urls[i]);
+                if (r == g_repos.end())
+                    all = false;
+                else
+                    for (size_t c = 0; c < r->second.categories.size() && all; c++)
+                        if (r->second.categories[c].shelf == s && !g_categoryItems.count(r->second.categories[c].url) &&
+                            !g_categoryErrors.count(r->second.categories[c].url))
+                            all = false;
+            }
+            if (all)
+                return;
+        }
+        g_loading[s] = true;
+        g_wanted.insert((int)s);
+    }
+    Changed();
+    SetEvent(g_fetchEvent);
+}
+
+std::vector<Repo> Repos()
+{
+    Start();
+    std::vector<std::string> urls = RepoUrls();
+    std::vector<Repo> out;
+    Lock l;
+    for (size_t i = 0; i < urls.size(); i++)
+    {
+        Repo r;
+        r.url = urls[i];
+        r.builtIn = i == 0;
+        std::map<std::string, RepoState>::const_iterator it = g_repos.find(urls[i]);
+        r.name = it != g_repos.end() ? it->second.name : HostOf(urls[i]);
+        out.push_back(r);
+    }
+    return out;
+}
+
+bool AddRepo(const std::string& url)
+{
+    std::string low = Lower(url);
+    if (low.compare(0, 7, "http://") && low.compare(0, 8, "https://"))
+        return false;
+    std::vector<std::string> urls = RepoUrls();
+    for (size_t i = 0; i < urls.size(); i++)
+        if (Lower(urls[i]) == low)
+            return false;
+    std::vector<std::string> added = GetSettingList(kRepoKey);
+    added.push_back(url);
+    bool ok = SetSettingList(kRepoKey, added);
+    Changed();
+    return ok;
+}
+
+bool RemoveRepo(const std::string& url)
+{
+    std::vector<std::string> added = GetSettingList(kRepoKey), kept;
+    for (size_t i = 0; i < added.size(); i++)
+        if (Lower(added[i]) != Lower(url))
+            kept.push_back(added[i]);
+    if (kept.size() == added.size())
+        return false;
+    bool ok = SetSettingList(kRepoKey, kept);
+    Changed();
+    return ok;
+}
+
+std::vector<Job> Jobs()
+{
+    Start();
+    Lock l;
+    return g_jobs;
+}
+
+int Install(const Item& item)
+{
+    Start();
+    if (!item.blocked.empty() || item.destination.empty() || item.urls.empty())
+        return -1;
+    Lock l;
+    for (size_t i = 0; i < g_jobs.size(); i++)
+        if ((g_jobs[i].state == kQueued || g_jobs[i].state == kDownloading || g_jobs[i].state == kUnpacking) &&
+            g_jobs[i].destination == item.destination && g_jobs[i].title == item.title)
+            return g_jobs[i].id;            // (already on its way)
+    Job j;
+    j.id = g_nextJob++;
+    j.title = item.title;
+    j.destination = item.destination;
+    j.state = kQueued;
+    j.part = 0;
+    j.parts = (int)item.urls.size();
+    j.done = j.total = 0;
+    g_jobs.push_back(j);
+    g_jobItems[j.id] = item;
+    Log("store: job %d: %S -> %s", j.id, item.title.c_str(), item.destination.c_str());
+    Changed();
+    SetEvent(g_jobEvent);
+    return j.id;
+}
+
+void Cancel(int id)
+{
+    Lock l;
+    if (Job* j = FindJob(id))
+    {
+        g_cancel.insert(id);
+        if (j->state == kQueued)
+        {
+            j->state = kCancelled;
+            j->message = L"Cancelled.";
+        }
+    }
+    Changed();
+}
+
+int ActiveJobs()
+{
+    Start();
+    Lock l;
+    int n = 0;
+    for (size_t i = 0; i < g_jobs.size(); i++)
+        if (g_jobs[i].state == kQueued || g_jobs[i].state == kDownloading || g_jobs[i].state == kUnpacking)
+            n++;
+    return n;
+}
+
+unsigned Generation()
+{
+    return (unsigned)g_generation;
+}
+
+}  // namespace store

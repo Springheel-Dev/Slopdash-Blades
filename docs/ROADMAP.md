@@ -4,8 +4,8 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 ## In progress
 
-- **Homebrew store (Marketplace blade):** HTTPS (done), 7z unpacker (done), then the store screens: category lists, item details, install, the download queue, Add Repo, Aurora-only items with a red warning, SlopDash Themes. See DECISIONS.md.
-- **File Manager** (the Marketplace's third link).
+- **Homebrew store (Marketplace blade):** HTTPS, 7z unpacker, and the store screens (2026-10-14): each tile's shelf with item details, install (A twice), Active Downloads with cancel, Add Repo (keyboard) / remove, Aurora-only and unsupported items with a red warning. Still to do: test an install on the console (needs the user's go-ahead), SlopDash's own themes repo, update checks for installed items.
+- **File Manager** (the Marketplace's third link): browsing drives and folders works (2026-10-14, also from System > Memory). Still to do: copy, move, delete, rename.
 
 ## Getting into games faster
 

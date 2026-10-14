@@ -1,0 +1,74 @@
+// The homebrew store behind the Marketplace blade: the same repos Aurora's
+// Homebrew Store script reads (a repo .ini naming its categories, one .ini per
+// category listing its items), fetched over HTTPS on a worker thread, and a
+// download queue that installs items (a .7z is unpacked) on another. The
+// screens (theme/store_screens.inc) only read snapshots of the state here and
+// poll Generation() for changes. See docs/DECISIONS.md, "the homebrew store".
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace store {
+
+// The Marketplace hub's tiles, in order.
+enum Shelf { kGames, kApps, kEmulators, kDashboards, kThemes, kOther, kShelfCount };
+const wchar_t* ShelfName(Shelf s);
+
+struct Item
+{
+    std::wstring title, version, author, size, description;
+    std::string path;                       // as the listing gives it
+    std::string type;                       // the category's type (App, Homebrew, Emulator...)
+    std::vector<std::string> urls;          // dataurl, then dataurlpart2...
+    std::vector<std::string> partPaths;     // per url: its own path ("" = the item's)
+    std::wstring repo;                      // the repo's name, for the details
+    std::string destination;                // where it installs on the console ("" = it can't)
+    std::wstring blocked;                   // why it can't ("" = it can)
+    bool auroraOnly;                        // installs into Aurora's own folders
+};
+
+// A shelf's items, as fetched so far. `loading` while repos are still being
+// read; `error` when nothing could be read.
+struct ShelfState
+{
+    std::vector<Item> items;
+    bool loading;
+    std::wstring error;
+};
+ShelfState GetShelf(Shelf s);
+void LoadShelf(Shelf s, bool again = false);   // starts reading (once, unless again)
+
+// Repos: ConsoleMods' (built in) and the ones added with Add Repo (settings
+// store.repo.N: the repo .ini's URL).
+struct Repo
+{
+    std::string url;
+    std::wstring name;                      // its categories' prefix, once read ("" before)
+    bool builtIn;
+};
+std::vector<Repo> Repos();
+bool AddRepo(const std::string& url);       // false: already there, or not http(s)
+bool RemoveRepo(const std::string& url);    // built-in ones stay
+
+// The download queue.
+enum JobState { kQueued, kDownloading, kUnpacking, kDone, kFailed, kCancelled };
+struct Job
+{
+    int id;
+    std::wstring title;
+    std::string destination;
+    JobState state;
+    int part, parts;
+    unsigned long long done, total;         // bytes of the current part
+    std::wstring message;                   // what failed, or where it went
+};
+std::vector<Job> Jobs();
+int Install(const Item& item);              // the job's id, or -1
+void Cancel(int id);
+int ActiveJobs();                           // queued or running
+
+// Bumped whenever anything above changes (the screens redraw then).
+unsigned Generation();
+
+}  // namespace store
