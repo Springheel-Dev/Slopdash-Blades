@@ -15,6 +15,10 @@ namespace store {
 enum Shelf { kGames, kApps, kEmulators, kDashboards, kThemes, kOther, kShelfCount };
 const wchar_t* ShelfName(Shelf s);
 
+// Whether an item is on the console: the store's record of its install
+// (folder and version), else its own folder being there.
+enum InstallState { kNotInstalled, kInstalled, kUpdateAvailable };
+
 struct Item
 {
     std::wstring title, version, author, size, description;
@@ -26,6 +30,8 @@ struct Item
     std::string destination;                // where it installs on the console ("" = it can't)
     std::wstring blocked;                   // why it can't ("" = it can)
     bool auroraOnly;                        // installs into Aurora's own folders
+    InstallState installed;                 // (set by GetShelf)
+    std::wstring installedVersion;          // the version installed, when the store recorded it
 };
 
 // A shelf's items, as fetched so far. `loading` while repos are still being
@@ -33,6 +39,7 @@ struct Item
 struct ShelfState
 {
     std::vector<Item> items;
+    int updates;                            // items with an update available
     bool loading;
     std::wstring error;
 };

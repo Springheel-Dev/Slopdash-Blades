@@ -25,7 +25,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 ## Content
 
-- **Updates for installed homebrew:** compare installed versions with the repos; flag them on the Marketplace.
+- **Updates for installed homebrew** *(done 2026-10-14)*: the store records each install's version; a shelf marks items (Installed) or (Update) when the repo has another version, counts the updates, and A says "update". Items installed before the records (or by hand) show as Installed when their own folder is there, without a version.
 - **Rescan when storage is plugged in** *(done 2026-10-14)*: when the USB drive comes or goes, the library is scanned again in the background (an open Game Library follows) and a toast says "3 New Games Found". Still to check with a real stick: the notification and the toast on screen.
 - **Title updates and DLC per game** in the game's menu, with enable / disable.
 - **Screenshot browser** (Media > Pictures).
