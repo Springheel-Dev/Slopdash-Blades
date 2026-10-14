@@ -1,0 +1,78 @@
+# Menu inventory (crawl of 2026-10-14)
+
+Every blade, screen and sub-screen of SlopDash's Blades Homebrew theme, opened
+on the console (signed out and signed in), three to four levels deep. **Works**
+means it opens, reads right and does what it says. Items fixed during the crawl
+are marked *(fixed)*.
+
+## Everywhere
+
+| Item | State |
+|---|---|
+| A/B/X/Y legends | *(fixed)* Empty legends (blank Y/X icons on most screens) are hidden; Sign Out shows only to someone signed in. |
+| Info panes | *(fixed)* Built once per move (they were built twice, about 30 ms each). |
+| Screen dimming during automated tests | *(fixed)* Automation resets the console's inactivity timer. |
+
+## Xbox Live
+
+| Item | State |
+|---|---|
+| Sign In card (signed out) | Works: opens the console's sign-in, 1888 style. Its list takes about 2 s to fill. |
+| Your gamer card (signed in) | *(fixed)* A shows your gamer card (it did nothing). |
+| Join Xbox Live / Connect to Xbox Live / Recover Gamertag | *(fixed)* Say SlopDash runs offline (they did nothing). |
+| Xbox Live banner | *(fixed)* Goes to the Marketplace blade. |
+| Open Tray | Works. |
+
+## Marketplace (homebrew store)
+
+| Item | State |
+|---|---|
+| Six tiles | *(new)* Each opens its shelf: the repos' items with author, size, install folder, repo, description. ConsoleMods: Homebrew Games 31, Apps 20, Emulators 42, Dashboards 12, Other 44. |
+| Install | *(new)* A twice; downloads and unpacks in the background. **Not yet tried on the console** (it writes to the hard drive). |
+| Aurora-only items | *(new)* Red warning saying why (Aurora's own `Game:` folder). |
+| SlopDash Themes | Empty: no SlopDash themes repo exists yet. |
+| Add Repo | *(new)* Keyboard entry; X removes added repos. |
+| Active Downloads | *(new)* Progress, cancel. |
+| File Manager | *(new)* Drives, then folders (looking only). |
+
+## Games
+
+| Item | State |
+|---|---|
+| Create Gamer Profile (signed out) | Works (the console's own, 1888 style). |
+| Game Library | Works. *(fixed)* The cover now loads once you stop on a game (each move cost 50–60 ms). |
+| Some games have no icon | **Open:** e.g. Assassin's Creed Brotherhood, II, III show no icon in the list. |
+| Game menu: Launch, Achievements, Screenshots, Saved Games, DLC, Trainers, File Manager, Game Settings | All open. *(fixed)* Saved Games opened in 380 ms (it scanned twice). Trainers only lists files (loading them isn't built). |
+| Xbox Live Arcade: My Arcade Games, Download Games, Last Played Game | Work; Last Played says "none" without an Arcade game played. |
+| Achievements (signed in) | Works: all games grid, per-game grids. |
+| Played Games | Works. |
+| Library Settings (Y): Scan Paths, Library View | Work. |
+
+## Media
+
+| Item | State |
+|---|---|
+| Music | *(fixed)* The pane shows each source's name, icon and 1888's own words (it showed `<Source Name>`, `<Text>` and a spinner). **Open:** the sources (Hard Drive, Computer, Disc, Portable Device) do nothing on A. |
+| Music Player | *(fixed)* 1888's empty state instead of placeholder text. **Open:** no playback (the console's music player API is there to use). |
+| Pictures | *(fixed)* Same pane fix. **Open:** sources do nothing on A. |
+| Video | *(fixed)* "No videos found." instead of `<Message>` and a spinner. **Open:** no video listing. |
+| Media Center | **Open:** does nothing; first focus costs a 360 ms hitch (its pane's art loads). |
+
+## System
+
+| Item | State |
+|---|---|
+| Console Settings: Display, Audio (Analog, Digital), Language, Clock (4 screens), Locale, Auto-Off, Screen Saver, Remote Control, System Info | All open and read the console's settings. *(fixed)* Display shows 1888's TV picture with the mode. |
+| Family Settings | Opens. **Open:** Console Controls / Xbox Live Controls not checked in depth. |
+| Memory | Works (drives with bars). *(fixed)* A on a drive opens the File Manager there; Y Device Options (not built) is no longer shown. |
+| Network Settings | Opens with IP and link status. **Open:** Test Xbox Live Connection, Test Media Connection, Edit Settings, Windows Connect Now do nothing (Restore to Factory Defaults was not pressed). |
+| Computers | Opens with 1888's "not connected" text. **Open:** both entries do nothing. |
+| Themes | Works. *(fixed)* Y Customize (no options for Blades Homebrew yet) no longer shown. |
+
+## Guide (RetroGuide)
+
+| Item | State |
+|---|---|
+| Guide, signed in and out | Opens, 1888 style. |
+| Xbox Dashboard > Yes | **Open:** plugin 0.49 is on the stick (loads at the next restart). It shows the box on 1888's own error blade and logs the exit; to be tested. |
+| Achievements in the Guide | **Open:** still 17559's screen; needs the console's `gamerprofile.xex` and its scene names. |
