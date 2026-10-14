@@ -453,6 +453,99 @@ const Resource* Image::Find(const char* name) const
     return NULL;
 }
 
+// The image from the file's body, `master` decrypting the image key. False
+// (error set) if it doesn't come out as a PE image (the wrong key, say).
+static bool Unpack(const u8* file, size_t size, u32 dataOff, u32 secOff, u32 fmt, const u8* master, Image& out,
+                   std::string& error)
+{
+    const u32 fmtSize = Be32(file + fmt);
+    const u16 encryption = Be16(file + fmt + 4), compression = Be16(file + fmt + 6);
+    const u32 imageSize = Be32(file + secOff + 4);
+    std::vector<u8> body(file + dataOff, file + size);
+    if (encryption == 1)
+    {
+        u8 key[16];
+        memcpy(key, file + secOff + 0x150, 16);
+        Aes(master).DecryptBlock(key);
+        CbcDecrypt(Aes(key), &body[0], body.size() / 16 * 16);
+    }
+    if (compression != 2)
+    {
+        // None: the image as it is. Basic: runs of [data size][zeros size].
+        out.data.assign(imageSize, 0);
+        if (compression == 0)
+            memcpy(&out.data[0], &body[0], body.size() < imageSize ? body.size() : imageSize);
+        else
+        {
+            size_t from = 0, to = 0;
+            for (u32 o = 8; o + 8 <= fmtSize && fmt + o + 8 <= size; o += 8)
+            {
+                u32 data = Be32(file + fmt + o), zeros = Be32(file + fmt + o + 4);
+                if (from + data > body.size() || to + data + zeros > imageSize)
+                {
+                    error = "XEX basic block out of range";
+                    return false;
+                }
+                if (data)
+                    memcpy(&out.data[to], &body[from], data);
+                from += data;
+                to += data + zeros;
+            }
+        }
+    }
+    else
+    {
+        // Hash-chained blocks: [next size][next SHA-1] then [u16 len][chunk]... until len 0.
+        std::vector<u8> stream;
+        u32 window = Be32(file + fmt + 8), blockSize = Be32(file + fmt + 12);
+        size_t pos = 0;
+        while (blockSize)
+        {
+            if (pos + blockSize > body.size() || blockSize < 26)
+            {
+                error = "XEX block out of range";
+                return false;
+            }
+            const u8* blk = &body[pos];
+            u32 next = Be32(blk);
+            size_t p = 24;
+            for (;;)
+            {
+                if (p + 2 > blockSize)
+                {
+                    error = "XEX chunk out of range";
+                    return false;
+                }
+                u16 len = Be16(blk + p);
+                p += 2;
+                if (len == 0)
+                    break;
+                if (p + len > blockSize)
+                {
+                    error = "XEX chunk out of range";
+                    return false;
+                }
+                stream.insert(stream.end(), blk + p, blk + p + len);
+                p += len;
+            }
+            pos += blockSize;
+            blockSize = next;
+        }
+        unsigned bits = 0;
+        while ((1u << bits) < window)
+            bits++;
+        out.data.assign(imageSize, 0);
+        if (!Lzx(&stream[0], stream.size(), bits, &out.data[0], imageSize, error))
+            return false;
+    }
+    if (imageSize < 2 || out.data[0] != 'M' || out.data[1] != 'Z')
+    {
+        error = "XEX image isn't a PE image (the wrong key?)";
+        return false;
+    }
+    return true;
+}
+
 bool Load(const u8* file, size_t size, Image& out, std::string& error)
 {
     if (size < 24 || memcmp(file, "XEX2", 4) != 0)
@@ -479,65 +572,22 @@ bool Load(const u8* file, size_t size, Image& out, std::string& error)
         return false;
     }
     const u16 encryption = Be16(file + fmt + 4), compression = Be16(file + fmt + 6);
-    if (compression != 2)
+    if (compression > 2)
     {
-        error = "XEX compression type isn't 'normal' (LZX)";
+        error = "XEX compression type isn't none, basic or normal (LZX)";
         return false;
     }
-    const u32 imageSize = Be32(file + secOff + 4);
     out.loadAddress = Be32(file + secOff + 0x110);
-
-    std::vector<u8> body(file + dataOff, file + size);
-    if (encryption == 1)
+    // Retail-signed first (the system's files); homebrew is often signed with
+    // the devkit's all-zero key instead (Aurora's plugins; trainers).
+    if (!Unpack(file, size, dataOff, secOff, fmt, kRetailKey, out, error))
     {
-        u8 key[16];
-        memcpy(key, file + secOff + 0x150, 16);
-        Aes(kRetailKey).DecryptBlock(key);
-        CbcDecrypt(Aes(key), &body[0], body.size());
-    }
-
-    // Hash-chained blocks: [next size][next SHA-1] then [u16 len][chunk]... until len 0.
-    std::vector<u8> stream;
-    u32 window = Be32(file + fmt + 8), blockSize = Be32(file + fmt + 12);
-    size_t pos = 0;
-    while (blockSize)
-    {
-        if (pos + blockSize > body.size() || blockSize < 26)
-        {
-            error = "XEX block out of range";
+        static const u8 kDevkitKey[16] = { 0 };
+        std::string again;
+        if (encryption != 1 || !Unpack(file, size, dataOff, secOff, fmt, kDevkitKey, out, again))
             return false;
-        }
-        const u8* blk = &body[pos];
-        u32 next = Be32(blk);
-        size_t p = 24;
-        for (;;)
-        {
-            if (p + 2 > blockSize)
-            {
-                error = "XEX chunk out of range";
-                return false;
-            }
-            u16 len = Be16(blk + p);
-            p += 2;
-            if (len == 0)
-                break;
-            if (p + len > blockSize)
-            {
-                error = "XEX chunk out of range";
-                return false;
-            }
-            stream.insert(stream.end(), blk + p, blk + p + len);
-            p += len;
-        }
-        pos += blockSize;
-        blockSize = next;
+        error.clear();                  // (the retail key's complaint)
     }
-    unsigned bits = 0;
-    while ((1u << bits) < window)
-        bits++;
-    out.data.assign(imageSize, 0);
-    if (!Lzx(&stream[0], stream.size(), bits, &out.data[0], imageSize, error))
-        return false;
 
     out.resources.clear();
     if (res && res + 4 <= size)

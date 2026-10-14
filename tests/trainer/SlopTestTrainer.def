@@ -1,0 +1,4 @@
+LIBRARY SlopTestTrainer
+EXPORTS
+    TrainerInit @2 NONAME
+    TrainerAbort @3 NONAME
