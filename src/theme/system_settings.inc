@@ -552,8 +552,7 @@ public:
         const std::vector<ThemeInfo>& themes = Themes();
         if (i < 0 || i >= (int)themes.size())
             return L"";
-        return std::wstring(themes[i].description) +
-               L"\r\n\r\nA: use this theme now.\r\nX: start with it every time.\r\nY: customize it.";
+        return themes[i].description;      // (what A and X do: the legends say)
     }
     void Press(HXUIOBJ scene, int i)
     {
@@ -565,7 +564,9 @@ public:
         else
             SwitchTheme(t.id);
     }
-    const wchar_t* YLabel() { return L"Customize"; }
+    // Customize: only the 6717 Blades theme has options so far (Blades Homebrew's
+    // are on the roadmap): no Y legend promising them meanwhile.
+    const wchar_t* YLabel() { return CurrentTheme() == "blades" ? L"Customize" : NULL; }
     void Y(HXUIOBJ scene, int i)
     {
         const ThemeInfo& t = Themes()[i];
