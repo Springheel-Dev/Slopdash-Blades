@@ -42,6 +42,11 @@ HRESULT OpenThemesScreen(HXUIOBJ from);
 // The File Manager (looking only): a drive's root ("hdd:", "usb:"), or with
 // NULL the drives to choose from.
 HRESULT OpenFileManager(HXUIOBJ from, const char* root);
+// The homebrew store's screens (theme/store_screens.inc): a shelf (the
+// Marketplace hub's tiles, store::Shelf order), Active Downloads, Add Repo.
+HRESULT OpenStoreShelf(HXUIOBJ from, int shelf);
+HRESULT OpenStoreDownloads(HXUIOBJ from);
+HRESULT OpenStoreRepos(HXUIOBJ from);
 // Where a screen opened from the blades goes is the theme's: the opener
 // navigates to `scene` and returns S_OK (or a failure), or E_NOTIMPL when
 // `from` isn't on its blades.

@@ -2859,12 +2859,26 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
     if (msg->dwMessage != XM_NOTIFY)
         return S_OK;
     XUINotify* n = (XUINotify*)msg->pvData;
-    if (n->dwNotify == XN_PRESS && ElementId(n->hObjSource) == L"btnFileManager")
+    if (n->dwNotify == XN_PRESS)
     {
-        HRESULT hr = OpenFileManager(n->hObjSource, NULL);
-        Log("1888 marketplace: File Manager: %08X", (unsigned)hr);
-        msg->bHandled = TRUE;
-        return S_OK;
+        // The store (theme/store_screens.inc): a tile opens its shelf, the
+        // links their screens.
+        std::wstring pressed = ElementId(n->hObjSource);
+        HRESULT hr = S_FALSE;
+        if (pressed == L"btnFileManager")
+            hr = OpenFileManager(n->hObjSource, NULL);
+        else if (pressed == L"btnActiveDownloads")
+            hr = OpenStoreDownloads(n->hObjSource);
+        else if (pressed == L"btnAddRepo")
+            hr = OpenStoreRepos(n->hObjSource);
+        else if (!pressed.compare(0, 7, L"btnTile"))
+            hr = OpenStoreShelf(n->hObjSource, _wtoi(pressed.c_str() + 7));
+        if (hr != S_FALSE)
+        {
+            Log("1888 marketplace: %S: %08X", pressed.c_str(), (unsigned)hr);
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
     }
     if (n->dwNotify != XN_SET_FOCUS && n->dwNotify != XN_KILL_FOCUS)
         return S_OK;
