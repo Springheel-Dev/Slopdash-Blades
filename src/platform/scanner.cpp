@@ -34,18 +34,26 @@ bool ReadHead(const std::string& path, size_t want, std::vector<unsigned char>& 
 void Add(library::Game& g, const std::string& path)
 {
     g.place = g_place;
-    if (g_place == kPlaceGames)
+    // Games: one entry per title ID (multi-disc GOD installs, copies). Homebrew
+    // without a title ID (360sweeper...) is listed by its path.
+    if (g_place == kPlaceGames && g.titleId)
     {
-        if (!g.titleId || g_seen.count(g.titleId))
+        if (g_seen.count(g.titleId))
             return;
         g_seen.insert(g.titleId);
     }
-    else if (g.name.empty() || g.name.size() == 8)
+    if (g.kind != library::kArcade && g.contentType == 0 && (g.name.empty() || g.name.size() == 8))
     {
-        // Apps and emulators: homebrew often shares title IDs and has no name
-        // of its own, so each is listed by its folder (unless it names itself).
+        // An executable without a name of its own (homebrew, apps, emulators):
+        // listed by its folder.
         std::string dir = path.substr(0, path.find_last_of('\\'));
         std::string folder = dir.substr(dir.find_last_of('\\') + 1);
+        // (in a folder of the same name plus a version - the store's
+        // Games\360sweeper\360sweeperv1.0.1 - the outer folder's name)
+        std::string up = dir.substr(0, dir.find_last_of('\\'));
+        std::string outer = up.substr(up.find_last_of('\\') + 1);
+        if (outer.size() >= 3 && folder.size() > outer.size() && !_strnicmp(folder.c_str(), outer.c_str(), outer.size()))
+            folder = outer;
         bool hexName = g.name.size() == 8 && wcsspn(g.name.c_str(), L"0123456789ABCDEFabcdef") == 8;
         if (g.name.empty() || hexName)
             g.name = std::wstring(folder.begin(), folder.end());
@@ -137,7 +145,8 @@ void AddApp(const std::string& dir, const std::vector<std::string>& xexes, const
     // Its own name and icon when the file is small enough to read whole at
     // start-up (Aurora's 12 MB alone took 2 s from USB); its folder names it
     // otherwise.
-    if (sizes[pick] <= 1536 * 1024 && ReadHead(full, 0, data) && !data.empty())
+    if (sizes[pick] <= (g_place == kPlaceGames ? 16u * 1024 * 1024 : 1536u * 1024) && ReadHead(full, 0, data) &&
+        !data.empty())
         library::ReadXex(&data[0], data.size(), g);
     g.titleId = tid;
     g.kind = library::kXbox360;
@@ -175,8 +184,12 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
                 library::ReadStfs(&data[0], data.size(), g))
                 Add(g, full);
         }
-        else if (g_place != kPlaceGames)
+        else if (g_place != kPlaceGames ||
+                 (_stricmp(name.c_str(), "default.xex") && name.size() > 4 &&
+                  !_stricmp(name.c_str() + name.size() - 4, ".xex")))
         {
+            // (apps and emulators: any executable; games: homebrew not called
+            // default.xex, which the store installs as its archive has it)
             if (name.size() > 4 && !_stricmp(name.c_str() + name.size() - 4, ".xex"))
             {
                 xexes.push_back(name);
@@ -197,7 +210,7 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         }
     } while (FindNextFileA(h, &fd));
     FindClose(h);
-    if (!xexes.empty())
+    if (!xexes.empty() && !isGame)
     {
         size_t before = g_all.size();
         AddApp(dir, xexes, sizes);
