@@ -42,7 +42,7 @@ are marked *(fixed)*.
 | Create Gamer Profile (signed out) | Works (the console's own, 1888 style). |
 | Game Library | Works. *(fixed)* The cover now loads once you stop on a game (each move cost 50–60 ms). |
 | Some games have no icon | **Open:** e.g. Assassin's Creed Brotherhood, II, III show no icon in the list. |
-| Game menu: Launch, Achievements, Screenshots, Saved Games, DLC, Trainers, File Manager, Game Settings | All open. *(fixed)* Saved Games opened in 380 ms (it scanned twice). Trainers only lists files (loading them isn't built). |
+| Game menu: Launch, Achievements, Screenshots, Saved Games, DLC, Title Updates, Trainers, File Manager, Game Settings | All open. *(fixed)* Saved Games opened in 380 ms (it scanned twice). *(new)* Saved Games: Y copies to the other drive. DLC and Title Updates: A switches on/off. Trainers only lists files (loading them isn't built). |
 | Emulators | *(new)* The Emulators folders (HDD, USB): where the store's Emulators install. None on the console yet. |
 | Xbox Live Arcade: My Arcade Games, Download Games, Last Played Game | Work; Last Played says "none" without an Arcade game played. |
 | Achievements (signed in) | Works: all games grid, per-game grids. |
