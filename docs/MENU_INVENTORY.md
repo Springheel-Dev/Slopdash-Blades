@@ -64,11 +64,11 @@ are marked *(fixed)*.
 
 | Item | State |
 |---|---|
-| Console Settings: Display, Audio (Analog, Digital), Language, Clock (4 screens), Locale, Auto-Off, Screen Saver, Remote Control, System Info | All open and read the console's settings. *(fixed)* Display shows 1888's TV picture with the mode. |
-| Family Settings | Opens. **Open:** Console Controls / Xbox Live Controls not checked in depth. |
+| Console Settings: Display, Audio (Analog, Digital), Language, Clock (4 screens), Locale, Auto-Off, Screen Saver, Remote Control, System Info | All open and read the console's settings, and change them, except Display (shown only). *(fixed)* Language and Locale now change the console's (as 1888's dash writes them); Display shows 1888's TV picture with the mode. |
+| Family Settings | *(fixed)* Every entry says "Not Available" (it opened empty rating screens); changing parental controls could lock games away. Done goes back. |
 | Memory | Works (drives with bars). *(fixed)* A on a drive opens the File Manager there; Y Device Options (not built) is no longer shown. |
-| Network Settings | Opens with IP and link status. **Open:** Test Xbox Live Connection, Test Media Connection, Edit Settings, Windows Connect Now do nothing (Restore to Factory Defaults was not pressed). |
-| Computers | Opens with 1888's "not connected" text. **Open:** both entries do nothing. |
+| Network Settings | *(fixed)* Test Xbox Live Connection runs SlopDash's own test on 1888's screen (adapter, IP, DNS, internet; MTU/ICMP/NAT "Not Run"); Edit Settings shows the connection's details; Test Media Connection, Windows Connect Now and Restore to Factory Defaults say they aren't available. |
+| Computers | *(fixed)* Both entries say "Cannot Connect. Not Supported". |
 | Themes | Works. *(fixed)* Y Customize (no options for Blades Homebrew yet) no longer shown. |
 
 ## Guide (RetroGuide)

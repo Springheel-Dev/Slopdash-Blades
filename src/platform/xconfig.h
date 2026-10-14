@@ -91,10 +91,16 @@ int ZoneCount();
 const wchar_t* ZoneName(int index);
 int CurrentZone();
 bool SetZone(int index);
-// Locales: the names LocaleText uses, in XGetLocale's order (read only).
+// Locales: the names LocaleText uses, in XGetLocale's order.
 int LocaleCount();
 const wchar_t* LocaleName(int index);
 int CurrentLocale();
+// A change, as 1888's dash.xex makes it (92124A18): the locale's country
+// (XONLINE_COUNTRY_*, the same name as its XC_LOCALE_*) in user setting 14, one
+// byte. Worldwide has no country: false.
+bool SetLocale(int index);
+// Language: XC_LANGUAGE_* in user setting 9, 4 bytes (1888 dash.xex 921249C8).
+bool SetLanguage(DWORD language);
 // The console's clock, set from a local date and time.
 bool SetLocalTime(const SYSTEMTIME& local);
 // Display: what the console runs now (read only: a change needs 1888's
