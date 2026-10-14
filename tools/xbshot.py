@@ -69,8 +69,15 @@ def px_2101010(b):
     return ((v >> 22) & 255, (v >> 12) & 255, (v >> 2) & 255)
 
 
+FORMAT_8888 = 0x18280186     # the front buffer's format code with SlopDash's 8-bit buffer (2026-10-14)
+
+
 def pick_format(info, buf):
-    """The decoding whose picture is smoother (neighbouring pixels closer)."""
+    """The decoding whose picture is smoother (neighbouring pixels closer).
+    A known format code wins: a smooth full-screen picture (a gradient, in
+    the picture viewer) fooled the guess into 10:10:10:2 stripes."""
+    if info.get("format") == FORMAT_8888:
+        return px_8888
     w, h, mem_w = info["width"], info["height"], info["pitch"] // 4
     best, score = px_8888, None
     for fn in (px_8888, px_2101010):

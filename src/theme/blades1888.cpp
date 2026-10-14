@@ -15,6 +15,7 @@
 #include "platform/net.h"
 #include "platform/achievements.h"
 #include "platform/console.h"
+#include "platform/pictures.h"
 #include "platform/launcher.h"
 #include "platform/log.h"
 #include "platform/profiles.h"
@@ -1277,6 +1278,8 @@ const SourceWords kPictureSources[] = {
       L"To view pictures stored on a digital camera, connect the camera to your console's USB port." },
     { L"btnOption3", L"Current Disc", L"ico_96x_OpticalMedia.png", L"To view pictures on a data disc, insert the data disc." },
     { L"btnOption4", L"Portable Device", L"ico_96x_folder.png", L"View pictures stored on the connected portable device." },
+    // (SlopDash's: the scene's hidden fifth row, its words after 1888's)
+    { L"btnOption5", L"Screenshots", L"ico_96x_folder.png", L"View screenshots taken in your games." },
 };
 
 void MediaMeta(HXUIOBJ shown, const std::wstring& scene, const std::wstring& button)
@@ -3170,6 +3173,383 @@ HRESULT AchGridListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, cons
     return ListImageAnswer(msg, (int)g_achGrid.size(), GridCellImage);
 }
 
+// --- Pictures (pictures#900_PicturesMain, 905_IndividualDeviceMain, slideshowControls) ----
+// 1888's own screens, which its code filled: the sources (PhotoAreaMainScene),
+// a source's pictures in a grid (DeviceMainScene and its GridList, with
+// "%u of %u" and "No pictures found.": pictures strings 8 and 10), and one
+// picture full screen (FullScreenPhotoScene: its transport's Play, Stop,
+// Previous, Next, Shuffle, Repeat and Rotate, LB / RB, and the help line in
+// 1888's words, strings 12-27). The scene's hidden fifth source row shows
+// SlopDash's Screenshots; Computer can't connect (as System > Computers).
+struct PictureRoot
+{
+    const wchar_t* button;
+    const wchar_t* name;
+    const char* root;
+    int depth;
+};
+const PictureRoot kPictureRoots[] = {
+    { L"btnOption2", L"Digital Camera", "usb:\\DCIM", 2 },
+    { L"btnOption3", L"Current Disc", "dvd:", 3 },
+    { L"btnOption4", L"Portable Device", "usb:", 2 },
+    { L"btnOption5", L"Screenshots", "game:\\Screenshots", 1 },
+};
+std::wstring g_pictureSource;
+int g_pictureAt = 0;                // the picture the viewer shows
+bool g_slideshow = false;           // the viewer moving on by itself
+const DWORD kPicturesTimer = 0x50494331;    // "PIC1": once a pictures screen's parts exist
+const DWORD kSlideTimer = 0x50494332;       // "PIC2": the slideshow's next picture
+const DWORD kOsuiTimer = 0x50494333;        // "PIC3": the transport fades after a while
+
+bool SetUint(HXUIOBJ obj, const wchar_t* name, unsigned value)
+{
+    DWORD id = 0;
+    if (!obj || FAILED(XuiObjectGetPropertyId(obj, name, &id)))
+        return false;
+    XUIElementPropVal v;
+    XUIElementPropVal_SetUint(&v, value);
+    return SUCCEEDED(XuiObjectSetProperty(obj, id, 0, &v));
+}
+
+HRESULT PhotoMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kPicturesTimer, 30);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kPicturesTimer)
+    {
+        XuiKillTimer(obj, kPicturesTimer);
+        if (HXUIOBJ shots = Child(obj, L"btnOption5"))
+        {
+            XuiControlSetText(shots, L"Screenshots");
+            SetStringProperty(shots, L"ImagePath", L"common://ico_32x_DigitalCamera.png");
+            XuiElementSetShow(shots, TRUE);
+        }
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        if (id == L"btnOption1")
+        {
+            SayBox(L"Computer", L"Cannot Connect. Not Supported");
+            msg->bHandled = TRUE;
+        }
+        for (size_t i = 0; i < ARRAYSIZE(kPictureRoots); i++)
+            if (id == kPictureRoots[i].button)
+            {
+                pictures::Find(kPictureRoots[i].root, kPictureRoots[i].depth);
+                g_pictureSource = kPictureRoots[i].name;
+                OpenOver(obj, L"pictures", L"905_IndividualDeviceMain.xur");
+                msg->bHandled = TRUE;
+            }
+    }
+    return S_OK;
+}
+
+void ShowPictureCount(HXUIOBJ scene, int at)
+{
+    wchar_t b[32];
+    _snwprintf_s(b, 32, _TRUNCATE, L"%u of %u", (unsigned)(at + 1), (unsigned)pictures::Count());
+    SetText(scene, L"labelHighlightedOfTotal", pictures::Count() ? b : L"");
+}
+
+HRESULT PictureDeviceProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    HXUIOBJ list = Child(obj, L"List");
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kPicturesTimer, 30);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kPicturesTimer)
+    {
+        XuiKillTimer(obj, kPicturesTimer);
+        bool any = pictures::Count() > 0;
+        SetText(obj, L"Header_Text", g_pictureSource.c_str());
+        SetText(obj, L"labelMessage", any ? L"" : L"No pictures found.");
+        Show(obj, L"labelMessage", !any);
+        Show(obj, L"labelWaitingAnimation", false);
+        Show(obj, L"btnPlay", any);
+        SetText(obj, L"navX", L"");             // (Apply as Background: later, with the blades' own)
+        if (list)
+        {
+            XuiElementSetShow(list, any);
+            if (any)
+            {
+                XuiListSetCurSel(list, 0);
+                XuiElementSetFocus(list);
+            }
+        }
+        ShowPictureCount(obj, 0);
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SELCHANGED && list)
+        ShowPictureCount(obj, XuiListGetCurSel(list, NULL));
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        bool fromList = false;
+        for (HXUIOBJ o = ((XUINotify*)msg->pvData)->hObjSource; o && list && !fromList; XuiElementGetParent(o, &o))
+            fromList = o == list;
+        if ((fromList || id == L"btnPlay") && pictures::Count())
+        {
+            g_pictureAt = fromList ? max(0, XuiListGetCurSel(list, NULL)) : 0;
+            g_slideshow = id == L"btnPlay";
+            OpenOver(obj, L"pictures", L"slideshowControls.xur");
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
+std::wstring PictureThumb(int i)
+{
+    return pictures::Locator((size_t)i, true);
+}
+
+HRESULT PictureGridProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    return ListImageAnswer(msg, (int)pictures::Count(), PictureThumb);
+}
+
+// The viewer. Its picture: an image element of SlopDash's (1888's own
+// ImageRenderControl drew it), over a black backdrop as wide as any screen.
+bool g_shuffle = false, g_repeat = true;
+int g_rotation = 0;                 // quarter turns, clockwise
+
+// Where the picture goes: the part of the scene the screen shows. The 1888
+// layer is scaled unevenly (main.cpp FitLaunchDash: x w/1120, y h/660, raised
+// 64 px), so a picture fitted in the scene's own units came out cropped top
+// and bottom and 5% too wide (the test of 2026-10-14). The picture sits in a
+// holder that undoes the uneven part and covers the screen exactly; it turns
+// inside the holder, in square units, so a turned picture keeps its shape.
+void PlacePicture(HXUIOBJ scene)
+{
+    HXUIOBJ holder = Child(scene, L"slopPictureHolder"), img = Find(scene, L"slopPicture");
+    if (!holder || !img)
+        return;
+    D3DXVECTOR3 s(1, 1, 1), p(0, 0, 0);
+    if (g_layer)
+    {
+        XuiElementGetScale(g_layer, &s);
+        XuiElementGetPosition(g_layer, &p);
+    }
+    if (s.x <= 0 || s.y <= 0)
+        s.x = s.y = 1;
+    // (the scene's own place in the layer, if it isn't at its corner)
+    for (HXUIOBJ o = scene; o && o != g_layer; XuiElementGetParent(o, &o))
+    {
+        D3DXVECTOR3 at(0, 0, 0);
+        XuiElementGetPosition(o, &at);
+        p.x += at.x * s.x;
+        p.y += at.y * s.y;
+    }
+    XVIDEO_MODE m;
+    ZeroMemory(&m, sizeof(m));
+    XGetVideoMode(&m);
+    float screenW = m.dwDisplayWidth ? (float)m.dwDisplayWidth : 1280.0f;
+    float screenH = m.dwDisplayHeight ? (float)m.dwDisplayHeight : 720.0f;
+    float k = s.x / s.y, visW = screenW / s.x, visH = screenH / s.y;
+    float cx = -p.x / s.x + visW / 2, cy = -p.y / s.y + visH / 2;
+    float bw = visW * k, bh = visH;
+    XuiElementSetBounds(holder, bw, bh);
+    D3DXVECTOR3 at(cx - bw / 2, cy - bh / 2, 0), pivot(bw / 2, bh / 2, 0), squeeze(1 / k, 1, 1);
+    XuiElementSetPosition(holder, &at);
+    XuiElementSetPivot(holder, &pivot);
+    XuiElementSetScale(holder, &squeeze);
+    bool turned = g_rotation % 2 == 1;
+    float iw = turned ? bh : bw, ih = turned ? bw : bh;
+    XuiElementSetBounds(img, iw, ih);
+    D3DXVECTOR3 iat((bw - iw) / 2, (bh - ih) / 2, 0), ipivot(iw / 2, ih / 2, 0);
+    XuiElementSetPosition(img, &iat);
+    XuiElementSetPivot(img, &ipivot);
+    D3DXQUATERNION q;
+    D3DXVECTOR3 axis(0, 0, 1);
+    D3DXQuaternionRotationAxis(&q, &axis, -g_rotation * D3DX_PI / 2);
+    XuiElementSetRotation(img, &q);
+}
+
+void ShowPicture(HXUIOBJ scene)
+{
+    HXUIOBJ img = Find(scene, L"slopPicture");
+    if (!img || !pictures::Count())
+        return;
+    g_pictureAt = (g_pictureAt % (int)pictures::Count() + (int)pictures::Count()) % (int)pictures::Count();
+    g_rotation = 0;
+    PlacePicture(scene);
+    XuiImageElementSetImagePath(img, pictures::Locator((size_t)g_pictureAt, false).c_str());
+    Log("pictures: showing %d of %u, %S", g_pictureAt + 1, (unsigned)pictures::Count(),
+        pictures::Name((size_t)g_pictureAt).c_str());
+}
+
+void TurnPicture(HXUIOBJ scene, int quarters)
+{
+    g_rotation = (g_rotation + quarters + 4) % 4;
+    PlacePicture(scene);
+}
+
+void StepPicture(HXUIOBJ scene, int by)
+{
+    int n = (int)pictures::Count();
+    if (n == 0)
+        return;
+    if (g_shuffle && n > 1)
+    {
+        int next = g_pictureAt;
+        while (next == g_pictureAt)
+            next = rand() % n;
+        g_pictureAt = next;
+    }
+    else if (!g_repeat && g_pictureAt + by >= n)
+    {
+        g_slideshow = false;                // (the end, with repeat off)
+        XuiKillTimer(scene, kSlideTimer);
+        return;
+    }
+    else
+        g_pictureAt += by;
+    ShowPicture(scene);
+}
+
+void ShowTransport(HXUIOBJ scene, bool show)
+{
+    if (HXUIOBJ t = Child(scene, L"TransportControlsScene"))
+        XuiElementSetShow(t, show);
+    if (show)
+        XuiSetTimer(scene, kOsuiTimer, 4000);
+}
+
+void HelpLine(HXUIOBJ scene)
+{
+    std::wstring id = ElementId(XuiElementGetFocus());
+    const wchar_t* text = L"";
+    if (id == L"btn_Play")
+        text = g_slideshow ? L"Pause" : L"Play";
+    else if (id == L"btn_Stop")
+        text = L"Stop";
+    else if (id == L"btn_NextTrack")
+        text = L"Go to Next Image";
+    else if (id == L"btn_PrevTrack")
+        text = L"Go to Previous Image";
+    else if (id == L"btn_Shuffle")
+        text = g_shuffle ? L"Toggle Shuffle Off" : L"Toggle Shuffle On";
+    else if (id == L"btn_Loop")
+        text = g_repeat ? L"Toggle Repeat Off" : L"Toggle Repeat On";
+    else if (id == L"btn_RotateRight")
+        text = L"Rotate Image Clockwise";
+    else if (id == L"btn_RotateLeft")
+        text = L"Rotate Image Counter-Clockwise";
+    if (HXUIOBJ t = Child(scene, L"TransportControlsScene"))
+        SetText(t, L"lab_helpText", text);
+}
+
+HRESULT PhotoViewerProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kPicturesTimer, 30);
+    else if (msg->dwMessage == XM_TIMER)
+    {
+        DWORD id = ((XUIMessageTimer*)msg->pvData)->nId;
+        if (id == kPicturesTimer)
+        {
+            XuiKillTimer(obj, kPicturesTimer);
+            // The backdrop and the picture, behind the transport.
+            HXUIOBJ back = NULL, img = NULL;
+            if (SUCCEEDED(XuiCreateObject(L"XuiControl", &back)) && back)
+            {
+                SetStringProperty(back, L"Visual", L"BlackSceneVisual");
+                XuiElementSetBounds(back, 4000.0f, 4000.0f);
+                D3DXVECTOR3 at(-1440.0f, -1615.0f, 0);
+                XuiElementSetPosition(back, &at);
+                XuiElementAddChild(obj, back);
+                XuiElementSetShow(back, TRUE);
+            }
+            HXUIOBJ holder = NULL;
+            if (SUCCEEDED(XuiCreateObject(L"XuiControl", &holder)) && holder &&
+                SUCCEEDED(XuiCreateObject(L"XuiImage", &img)) && img)
+            {
+                SetStringProperty(holder, L"Id", L"slopPictureHolder");
+                SetStringProperty(img, L"Id", L"slopPicture");
+                SetUint(img, L"SizeMode", 0x10);         // fit, keeping its shape
+                XuiElementAddChild(obj, holder);
+                XuiElementAddChild(holder, img);
+            }
+            if (HXUIOBJ t = Child(obj, L"TransportControlsScene"))
+            {
+                XuiElementUnlink(t);                    // (the transport on top again)
+                XuiElementAddChild(obj, t);
+            }
+            ShowPicture(obj);
+            ShowTransport(obj, true);
+            if (g_slideshow)
+                XuiSetTimer(obj, kSlideTimer, 5000);
+            HelpLine(obj);
+        }
+        else if (id == kSlideTimer)
+            StepPicture(obj, 1);
+        else if (id == kOsuiTimer)
+        {
+            XuiKillTimer(obj, kOsuiTimer);
+            ShowTransport(obj, false);
+        }
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_KEYDOWN && !HudOpen())
+    {
+        DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        HXUIOBJ t = Child(obj, L"TransportControlsScene");
+        bool shown = t && XuiElementIsShown(t);
+        if (key == VK_PAD_LSHOULDER || key == VK_PAD_RSHOULDER)
+        {
+            StepPicture(obj, key == VK_PAD_RSHOULDER ? 1 : -1);
+            msg->bHandled = TRUE;
+        }
+        else if (!shown && key != VK_PAD_B)
+        {
+            ShowTransport(obj, true);           // a press brings the controls back first
+            msg->bHandled = TRUE;
+        }
+        else
+            ShowTransport(obj, true);
+        HelpLine(obj);
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        bool handled = true;
+        if (id == L"btn_Play")
+        {
+            g_slideshow = !g_slideshow;
+            if (g_slideshow)
+                XuiSetTimer(obj, kSlideTimer, 5000);
+            else
+                XuiKillTimer(obj, kSlideTimer);
+        }
+        else if (id == L"btn_Stop")
+        {
+            g_slideshow = false;
+            XuiKillTimer(obj, kSlideTimer);
+        }
+        else if (id == L"btn_NextTrack" || id == L"btnRShoulder")
+            StepPicture(obj, 1);
+        else if (id == L"btn_PrevTrack" || id == L"btnLShoulder")
+            StepPicture(obj, -1);
+        else if (id == L"btn_Shuffle")
+            g_shuffle = !g_shuffle;
+        else if (id == L"btn_Loop")
+            g_repeat = !g_repeat;
+        else if (id == L"btn_RotateRight")
+            TurnPicture(obj, 1);
+        else if (id == L"btn_RotateLeft")
+            TurnPicture(obj, -1);
+        else
+            handled = false;
+        if (handled)
+        {
+            HelpLine(obj);
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
 #include "theme/settings1888.inc"
 
 const StandInInfo kListClasses[] = {
@@ -3177,8 +3557,10 @@ const StandInInfo kListClasses[] = {
     { L"DeviceSelectorList", L"XuiList", 0, { 0 } },
     { L"CAchievementsGridTitleList", L"XuiList", 0, { 0 } },
     { L"CAchievementsGridList", L"XuiList", 0, { 0 } },
+    { L"GridList", L"XuiList", 0, { 0 } },
 };
-const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitleListProc, AchGridListProc };
+const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitleListProc, AchGridListProc,
+                                    PictureGridProc };
 // The Marketplace hub (tools/marketplace5.py): the focused tile's highlight.
 // 6717's banner buttons show focus by brightening their picture, and the
 // tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
@@ -3347,11 +3729,14 @@ const StandInInfo kSceneClasses[] = {
     { L"NetworkDeviceSelectScene", L"DashScene", 0, { 0 } },
     { L"dashPControlSelect", L"DashScene", 0, { 0 } },
     { L"dashPControlSettingsMenu", L"DashScene", 0, { 0 } },
+    { L"PhotoAreaMainScene", L"DashScene", 0, { 0 } },
+    { L"DeviceMainScene", L"XuiScene", 0, { 0 } },
+    { L"FullScreenPhotoScene", L"XuiScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
                                      MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
                                      MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
-                                     FamilyProc, FamilyProc };
+                                     FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc };
 
 }  // namespace launch
 
