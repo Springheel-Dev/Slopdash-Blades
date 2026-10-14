@@ -13,6 +13,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 - **Favourites:** Y on a game pins it; a Favourites entry at the top of the Games blade.
 - **Resume last game:** one press from the Games blade (SlopDash already keeps the last-played title).
 - **Sort and filter** the library: name, last played, recently added, type (360, Original Xbox, Arcade, homebrew).
+- **Remove Played Games from the Games blade** (user, 2026-10-14).
 
 ## Console management
 
@@ -25,7 +26,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 ## Content
 
 - **Updates for installed homebrew:** compare installed versions with the repos; flag them on the Marketplace.
-- **Rescan when storage is plugged in**, with a toast ("3 new games found").
+- **Rescan when storage is plugged in** *(done 2026-10-14)*: when the USB drive comes or goes, the library is scanned again in the background (an open Game Library follows) and a toast says "3 New Games Found". Still to check with a real stick: the notification and the toast on screen.
 - **Title updates and DLC per game** in the game's menu, with enable / disable.
 - **Screenshot browser** (Media > Pictures).
 - **Game saves and trainers in the Game Library** work: the game menu's Saves and Trainers entries (Trainers today only says where to put them).

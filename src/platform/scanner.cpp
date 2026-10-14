@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <set>
 
+#include "platform/fetcher.h"
 #include "platform/log.h"
 
 namespace {
@@ -13,8 +14,25 @@ std::vector<library::Game> g_all;      // everything the scan found
 std::vector<library::Game> g_games;    // what the library shows now (its scope)
 std::vector<size_t> g_allIndex;        // each of those, in g_all
 LibraryScope g_scope = kScopeAll;
+
+// The walk's own state, one walk at a time (start-up and X Refresh on the UI
+// thread, a plugged-in drive's on a thread of its own): what it has found so
+// far, where it is, and the title IDs it has listed.
+CRITICAL_SECTION g_walkLock;
+struct WalkLockInit
+{
+    WalkLockInit() { InitializeCriticalSection(&g_walkLock); }
+} g_walkLockInit;
+std::vector<library::Game>* g_found = NULL;
 int g_place = kPlaceGames;          // where the walk is (Add marks each entry with it)
 std::set<unsigned> g_seen;          // title IDs already listed (multi-disc GOD, copies)
+
+// A drive plugged in or out: the scan made again on a thread of its own, and
+// taken on by the UI thread (TakeBackgroundScan).
+volatile LONG g_bgScan = 0;         // 0 idle, 1 scanning, 2 done (waiting to be taken)
+std::vector<library::Game> g_bgFound;
+volatile LONG g_libraryReplaced = 0;
+size_t g_replacedFrom = 0;          // how many the library showed before
 
 bool ReadHead(const std::string& path, size_t want, std::vector<unsigned char>& out)
 {
@@ -68,7 +86,7 @@ void Add(library::Game& g, const std::string& path)
         _snwprintf_s(buf, 16, _TRUNCATE, L"%08X", g.titleId);
         g.name = buf;
     }
-    g_all.push_back(g);
+    g_found->push_back(g);
 }
 
 bool IsStfsFolder(const char* name)
@@ -212,9 +230,9 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
     FindClose(h);
     if (!xexes.empty() && !isGame)
     {
-        size_t before = g_all.size();
+        size_t before = g_found->size();
         AddApp(dir, xexes, sizes);
-        isGame = g_all.size() != before;
+        isGame = g_found->size() != before;
     }
     if (isGame || depth <= 0)
         return;
@@ -250,12 +268,12 @@ void ApplyScope()
         }
 }
 
-}  // namespace
-
-void ScanLibrary()
+// The drives walked, everything found put in `found`, by name.
+void WalkAll(std::vector<library::Game>& found)
 {
+    EnterCriticalSection(&g_walkLock);
     DWORD t0 = GetTickCount();
-    g_all.clear();
+    g_found = &found;
     g_seen.clear();
     // Games Library > Y > Scan Paths (default: the content and Games folders, HDD and USB).
     std::vector<std::string> roots = ScanPaths();
@@ -277,12 +295,89 @@ void ScanLibrary()
         Walk(kMore[i].root, 2, false);
     }
     g_place = kPlaceGames;
-    std::sort(g_all.begin(), g_all.end(), ByName);
-    Log("library: %u games in %u ms", (unsigned)g_all.size(), (unsigned)(GetTickCount() - t0));
-    for (size_t i = 0; i < g_all.size(); i++)
-        Log("  %08X %-16s %S (%u-byte icon) %s", g_all[i].titleId, library::KindName(g_all[i].kind),
-            g_all[i].name.c_str(), (unsigned)g_all[i].icon.size(), g_all[i].path.c_str());
+    g_found = NULL;
+    std::sort(found.begin(), found.end(), ByName);
+    Log("library: %u games in %u ms", (unsigned)found.size(), (unsigned)(GetTickCount() - t0));
+    for (size_t i = 0; i < found.size(); i++)
+        Log("  %08X %-16s %S (%u-byte icon) %s", found[i].titleId, library::KindName(found[i].kind),
+            found[i].name.c_str(), (unsigned)found[i].icon.size(), found[i].path.c_str());
+    LeaveCriticalSection(&g_walkLock);
+}
+
+DWORD WINAPI BackgroundScan(LPVOID)
+{
+    std::vector<library::Game> found;
+    WalkAll(found);
+    g_bgFound.swap(found);
+    // The fetcher follows g_all from its own thread: stopped here (it can
+    // take a while, a request in flight), started again once the list is
+    // taken on.
+    for (int tries = 0; !StopFetcher(); tries++)
+        if (tries == 0)
+            Log("library: the fetcher didn't stop; the new scan waits");
+    InterlockedExchange(&g_bgScan, 2);
+    return 0;
+}
+
+}  // namespace
+
+void ScanLibrary()
+{
+    std::vector<library::Game> found;
+    WalkAll(found);
+    g_all.swap(found);
     ApplyScope();
+}
+
+bool StartBackgroundScan()
+{
+    if (InterlockedCompareExchange(&g_bgScan, 1, 0) != 0)
+        return false;
+    HANDLE t = CreateThread(NULL, 0, BackgroundScan, NULL, 0, NULL);
+    if (!t)
+    {
+        InterlockedExchange(&g_bgScan, 0);
+        return false;
+    }
+    CloseHandle(t);
+    Log("library: drives changed; scanning in the background");
+    return true;
+}
+
+bool BackgroundScanBusy()
+{
+    return g_bgScan != 0;
+}
+
+bool TakeBackgroundScan(int& added, int& removed)
+{
+    if (g_bgScan != 2)
+        return false;
+    std::set<std::string> before, after;
+    for (size_t i = 0; i < g_all.size(); i++)
+        before.insert(g_all[i].path);
+    for (size_t i = 0; i < g_bgFound.size(); i++)
+        after.insert(g_bgFound[i].path);
+    added = removed = 0;
+    for (std::set<std::string>::const_iterator i = after.begin(); i != after.end(); ++i)
+        added += before.count(*i) ? 0 : 1;
+    for (std::set<std::string>::const_iterator i = before.begin(); i != before.end(); ++i)
+        removed += after.count(*i) ? 0 : 1;
+    g_replacedFrom = g_games.size();
+    g_all.swap(g_bgFound);
+    g_bgFound.clear();
+    ApplyScope();
+    StartFetcher();
+    InterlockedExchange(&g_libraryReplaced, 1);
+    InterlockedExchange(&g_bgScan, 0);
+    Log("library: background scan taken: %d new, %d gone", added, removed);
+    return true;
+}
+
+bool TakeLibraryReplaced(size_t& shownBefore)
+{
+    shownBefore = g_replacedFrom;
+    return InterlockedExchange(&g_libraryReplaced, 0) != 0;
 }
 
 void SetLibraryScope(LibraryScope scope)

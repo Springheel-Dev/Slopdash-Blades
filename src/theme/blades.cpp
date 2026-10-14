@@ -390,7 +390,11 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
 {
     const std::vector<library::Game>& games = Games();
     if (msg->dwMessage == XM_INIT)
+    {
         g_iconPaths.clear();                    // the list may be another scope's now
+        size_t shown = 0;
+        TakeLibraryReplaced(shown);             // (a new list counts afresh)
+    }
     if (msg->dwMessage == XM_KEYDOWN && ViewKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
     {
         msg->bHandled = TRUE;
@@ -735,19 +739,23 @@ bool Within(HXUIOBJ obj, HXUIOBJ ancestor)
 // X: Refresh. Scans the drives again (games added, moved or deleted since
 // start-up), then the list, its icons and the info panel follow. The fetcher is
 // stopped first (its entries follow the game list) and started again after, so
-// new games get their details and covers too.
-void RefreshLibrary(HXUIOBJ scene)
+// new games get their details and covers too. rescan false: the list was
+// already replaced (a drive plugged in or out, scanned in the background),
+// and showed `shown` entries before.
+void RefreshLibrary(HXUIOBJ scene, bool rescan = true, int shown = 0)
 {
     HXUIOBJ list = Descendant(scene, L"listTitles");
-    int before = (int)Games().size();
-    if (!StopFetcher())
+    int before = rescan ? (int)Games().size() : shown;
+    if (rescan && (BackgroundScanBusy() || !StopFetcher()))
     {
         if (HXUIOBJ t = Descendant(scene, L"lblTotals")) XuiControlSetText(t, L"Busy: try again");
         return;
     }
-    ScanLibrary();
+    if (rescan)
+        ScanLibrary();
     g_iconPaths.clear();
-    StartFetcher();
+    if (rescan)
+        StartFetcher();
     int after = (int)Games().size();
     if (list)
     {
@@ -810,7 +818,10 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
     }
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kLibraryPollTimer)
     {
-        if (TakeLibraryChanged())
+        size_t shown = 0;
+        if (TakeLibraryReplaced(shown))
+            RefreshLibrary(obj, false, (int)shown);     // a drive plugged in or out
+        else if (TakeLibraryChanged())
         {
             Log("library: scan paths changed; searching again");
             RefreshLibrary(obj);
