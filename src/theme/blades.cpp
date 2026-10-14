@@ -1954,6 +1954,62 @@ HRESULT OpenThemesScreen(HXUIOBJ from)
     return OpenListScreen(from, new ThemesScreen());
 }
 
+// The File Manager over whole drives: the drives first (the Marketplace's File
+// Manager link), or one drive's root (System > Memory, A on a device). Looking
+// only, as a game's File Manager is; copying and deleting come with the File
+// Manager itself (docs/ROADMAP.md).
+class DrivesScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"File Manager"; }
+    const wchar_t* CurrentHeading() { return L"Drives"; }
+    std::wstring Current()
+    {
+        wchar_t b[32];
+        _snwprintf_s(b, 32, _TRUNCATE, m_roots.size() == 1 ? L"%u drive" : L"%u drives", (unsigned)m_roots.size());
+        return b;
+    }
+    void Rebuild()
+    {
+        static const struct { const char* root; const wchar_t* name; } kDrives[] = {
+            { "hdd:", L"Hard Drive" }, { "usb:", L"USB Storage Device" }, { "dvd:", L"Disc" } };
+        m_roots.clear();
+        items.clear();
+        m_about.clear();
+        for (size_t i = 0; i < ARRAYSIZE(kDrives); i++)
+        {
+            ULARGE_INTEGER freeBytes, total, totalFree;
+            if (!GetDiskFreeSpaceExA((std::string(kDrives[i].root) + "\\").c_str(), &freeBytes, &total, &totalFree))
+                continue;
+            m_roots.push_back(kDrives[i].root);
+            items.push_back(kDrives[i].name);
+            wchar_t b[96];
+            _snwprintf_s(b, 96, _TRUNCATE, L"%s\r\n%.1f GB free of %.1f GB", kDrives[i].name,
+                         freeBytes.QuadPart / 1073741824.0, total.QuadPart / 1073741824.0);
+            m_about.push_back(b);
+        }
+        if (items.empty())
+            items.push_back(L"No drives found");
+    }
+    std::wstring About(int i) { return i >= 0 && i < (int)m_about.size() ? m_about[i] : L""; }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (i >= 0 && i < (int)m_roots.size())
+            OpenListScreen(scene, new FilesScreen(m_roots[i]));
+    }
+
+private:
+    std::vector<std::string> m_roots;
+    std::vector<std::wstring> m_about;
+};
+
+HRESULT OpenFileManager(HXUIOBJ from, const char* root)
+{
+    if (root)
+        return OpenListScreen(from, new FilesScreen(root));
+    return OpenListScreen(from, new DrivesScreen());
+}
+
 void SetScreenOpener(ScreenOpener opener)
 {
     g_screenOpener = opener;
