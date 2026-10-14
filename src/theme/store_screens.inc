@@ -38,7 +38,7 @@ void ShowWarning(HXUIOBJ scene, const std::wstring& text)
     if (!warn && !text.empty() && SUCCEEDED(XuiCreateObject(L"XuiText", &warn)) && warn)
     {
         SetStringProperty(warn, L"Id", L"rdStoreWarning");
-        XuiElementSetBounds(warn, 400, 130);
+        XuiElementSetBounds(warn, 400, 34);
         D3DXVECTOR3 pos(589, 234, 0);
         XuiElementSetPosition(warn, &pos);
         SetColorProperty(warn, L"TextColor", 0xFFFF3B30);
@@ -53,9 +53,9 @@ void ShowWarning(HXUIOBJ scene, const std::wstring& text)
     }
     if (HXUIOBJ body = Child(scene, L"labMetaBody"))
     {
-        D3DXVECTOR3 pos(579, text.empty() ? 231.0f : 368.0f, 0);
+        D3DXVECTOR3 pos(579, text.empty() ? 231.0f : 268.0f, 0);
         XuiElementSetPosition(body, &pos);
-        XuiElementSetBounds(body, 415, text.empty() ? 367.0f : 230.0f);
+        XuiElementSetBounds(body, 415, text.empty() ? 367.0f : 330.0f);
     }
 }
 
@@ -118,7 +118,7 @@ public:
         s += L"From: " + it.repo + L"\r\n\r\n";
         // (the panel holds so much: a long description is cut at a word, the
         // red warning taking the panel's top when there is one)
-        size_t room = it.blocked.empty() ? 300 : 80;
+        size_t room = it.blocked.empty() ? 300 : 220;
         std::wstring d = it.description;
         if (d.size() > room)
         {

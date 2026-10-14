@@ -36,8 +36,9 @@ struct Game
     std::wstring description;
     std::vector<unsigned char> icon;    // PNG, or empty
     std::string path;               // what launches it (package / default.xex / default.xbe)
+    int place;                      // where it was found (the scanner's Place: games, apps, emulators)
 
-    Game() : kind(kUnknown), titleId(0), contentType(0) {}
+    Game() : kind(kUnknown), titleId(0), contentType(0), place(0) {}
 };
 
 // STFS content types that are games (others are saves, profiles, caches...).

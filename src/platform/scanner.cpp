@@ -13,6 +13,7 @@ std::vector<library::Game> g_all;      // everything the scan found
 std::vector<library::Game> g_games;    // what the library shows now (its scope)
 std::vector<size_t> g_allIndex;        // each of those, in g_all
 LibraryScope g_scope = kScopeAll;
+int g_place = kPlaceGames;          // where the walk is (Add marks each entry with it)
 std::set<unsigned> g_seen;          // title IDs already listed (multi-disc GOD, copies)
 
 bool ReadHead(const std::string& path, size_t want, std::vector<unsigned char>& out)
@@ -32,9 +33,23 @@ bool ReadHead(const std::string& path, size_t want, std::vector<unsigned char>& 
 
 void Add(library::Game& g, const std::string& path)
 {
-    if (!g.titleId || g_seen.count(g.titleId))
-        return;
-    g_seen.insert(g.titleId);
+    g.place = g_place;
+    if (g_place == kPlaceGames)
+    {
+        if (!g.titleId || g_seen.count(g.titleId))
+            return;
+        g_seen.insert(g.titleId);
+    }
+    else if (g.name.empty() || g.name.size() == 8)
+    {
+        // Apps and emulators: homebrew often shares title IDs and has no name
+        // of its own, so each is listed by its folder (unless it names itself).
+        std::string dir = path.substr(0, path.find_last_of('\\'));
+        std::string folder = dir.substr(dir.find_last_of('\\') + 1);
+        bool hexName = g.name.size() == 8 && wcsspn(g.name.c_str(), L"0123456789ABCDEFabcdef") == 8;
+        if (g.name.empty() || hexName)
+            g.name = std::wstring(folder.begin(), folder.end());
+    }
     g.path = path;
     std::wstring custom = CustomGameName(g.titleId);    // Game Settings > Rename
     if (!custom.empty())
@@ -54,7 +69,83 @@ bool IsStfsFolder(const char* name)
            !_stricmp(name, "00080000");
 }
 
+// An executable's header (the first 4 KB is plenty): its title ID (execution
+// info, key 0x40006), and whether it's a DLL (module flags bit 0x8: a
+// DashLaunch plugin, not something to launch).
+bool XexHeader(const std::vector<unsigned char>& data, unsigned& titleId, bool& dll)
+{
+    if (data.size() < 24 || memcmp(&data[0], "XEX2", 4))
+        return false;
+    unsigned flags = (data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7];
+    dll = (flags & 0x8) != 0;
+    unsigned count = (data[20] << 24) | (data[21] << 16) | (data[22] << 8) | data[23];
+    for (unsigned k = 0; k < count && 24 + k * 8 + 8 <= data.size(); k++)
+    {
+        const unsigned char* e = &data[24 + k * 8];
+        unsigned key = (e[0] << 24) | (e[1] << 16) | (e[2] << 8) | e[3];
+        unsigned at = (e[4] << 24) | (e[5] << 16) | (e[6] << 8) | e[7];
+        if (key == 0x40006 && at + 0x10 <= data.size())
+            titleId = (data[at + 0xC] << 24) | (data[at + 0xD] << 16) | (data[at + 0xE] << 8) | data[at + 0xF];
+    }
+    return true;
+}
+
+std::string Plain(const std::string& s)       // lower case, letters and digits only
+{
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++)
+        if (isalnum((unsigned char)s[i]))
+            out += (char)tolower((unsigned char)s[i]);
+    return out;
+}
+
+// An app's or emulator's folder: the executable it starts with. Homebrew
+// seldom calls it default.xex (Aurora.xex, XM360.xex...): default.xex, else
+// the one named like the folder, else the only one, else none (a folder of
+// many, e.g. emulator cores, without a clear main one). Plugins (DLLs) never.
+void AddApp(const std::string& dir, const std::vector<std::string>& xexes, const std::vector<unsigned>& sizes)
+{
+    std::string folder = Plain(dir.substr(dir.find_last_of('\\') + 1));
+    int pick = -1;
+    for (size_t i = 0; i < xexes.size() && pick < 0; i++)
+        if (!_stricmp(xexes[i].c_str(), "default.xex"))
+            pick = (int)i;
+    for (size_t i = 0; i < xexes.size() && pick < 0; i++)
+        if (Plain(xexes[i].substr(0, xexes[i].size() - 4)) == folder)
+            pick = (int)i;
+    if (pick < 0 && xexes.size() == 1)
+        pick = 0;
+    // Never SlopDash itself (Apps\RetroDash on the console), nor a retail
+    // dashboard (dash.xex: the 6717 Blades SlopDash reads its art from, which
+    // froze the console when launched from here, 2026-10-07).
+    if (pick < 0 || !_stricmp(xexes[pick].c_str(), "RetroDash.xex") || !_stricmp(xexes[pick].c_str(), "SlopDash.xex") ||
+        !_stricmp(xexes[pick].c_str(), "dash.xex"))
+        return;
+    std::string full = dir + "\\" + xexes[pick];
+    std::vector<unsigned char> data;
+    library::Game g;
+    unsigned tid = 0;
+    bool dll = false;
+    // The whole header (its size is the image's offset, bytes 8-11).
+    if (!ReadHead(full, 0x1000, data) || data.size() < 12)
+        return;
+    unsigned headerSize = (data[8] << 24) | (data[9] << 16) | (data[10] << 8) | data[11];
+    if (headerSize > data.size() && headerSize <= 0x40000)
+        ReadHead(full, headerSize, data);
+    if (!XexHeader(data, tid, dll) || dll)
+        return;
+    // Its own name and icon when the file is small enough to read whole at
+    // start-up (Aurora's 12 MB alone took 2 s from USB); its folder names it
+    // otherwise.
+    if (sizes[pick] <= 1536 * 1024 && ReadHead(full, 0, data) && !data.empty())
+        library::ReadXex(&data[0], data.size(), g);
+    g.titleId = tid;
+    g.kind = library::kXbox360;
+    Add(g, full);
+}
+
 // Depth-limited walk; a folder holding a default.xex / default.xbe is a game
+// (in the apps and emulators folders, one with its main executable is an app)
 // and isn't searched further.
 void Walk(const std::string& dir, int depth, bool stfsFolder)
 {
@@ -62,7 +153,8 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
     HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE)
         return;
-    std::vector<std::string> subdirs;
+    std::vector<std::string> subdirs, xexes;
+    std::vector<unsigned> sizes;
     bool isGame = false;
     do
     {
@@ -83,6 +175,14 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
                 library::ReadStfs(&data[0], data.size(), g))
                 Add(g, full);
         }
+        else if (g_place != kPlaceGames)
+        {
+            if (name.size() > 4 && !_stricmp(name.c_str() + name.size() - 4, ".xex"))
+            {
+                xexes.push_back(name);
+                sizes.push_back(fd.nFileSizeHigh ? 0xFFFFFFFF : fd.nFileSizeLow);
+            }
+        }
         else if (!_stricmp(name.c_str(), "default.xex"))
         {
             isGame = true;
@@ -97,6 +197,12 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         }
     } while (FindNextFileA(h, &fd));
     FindClose(h);
+    if (!xexes.empty())
+    {
+        size_t before = g_all.size();
+        AddApp(dir, xexes, sizes);
+        isGame = g_all.size() != before;
+    }
     if (isGame || depth <= 0)
         return;
     for (size_t i = 0; i < subdirs.size(); i++)
@@ -110,6 +216,12 @@ bool ByName(const library::Game& a, const library::Game& b)
 
 bool InScope(const library::Game& g)
 {
+    if (g_scope == kScopeApps)
+        return g.place == kPlaceApps;
+    if (g_scope == kScopeEmulators)
+        return g.place == kPlaceEmulators;
+    if (g.place != kPlaceGames)
+        return false;
     return g_scope == kScopeAll || (g_scope == kScopeArcade) == (g.kind == library::kArcade);
 }
 
@@ -141,6 +253,17 @@ void ScanLibrary()
         std::string last = slash == std::string::npos ? roots[i] : roots[i].substr(slash + 1);
         Walk(roots[i], 4, IsStfsFolder(last.c_str()));
     }
+    // Applications and Emulators (Media > Applications, Games > Emulators):
+    // the Apps and Emulators folders, where the store installs them.
+    static const struct { const char* root; int place; } kMore[] = {
+        { "hdd:\\Apps", kPlaceApps }, { "usb:\\Apps", kPlaceApps },
+        { "hdd:\\Emulators", kPlaceEmulators }, { "usb:\\Emulators", kPlaceEmulators } };
+    for (size_t i = 0; i < sizeof(kMore) / sizeof(kMore[0]); i++)
+    {
+        g_place = kMore[i].place;
+        Walk(kMore[i].root, 2, false);
+    }
+    g_place = kPlaceGames;
     std::sort(g_all.begin(), g_all.end(), ByName);
     Log("library: %u games in %u ms", (unsigned)g_all.size(), (unsigned)(GetTickCount() - t0));
     for (size_t i = 0; i < g_all.size(); i++)

@@ -1243,6 +1243,11 @@ const wchar_t* OwnDescription(const std::wstring& id)
         return L"Select your dashboard";
     if (id == L"navDemos")          // the Games blade's Game Library (GamesBladeSetup): 1888's Demos text was left
         return L"Play the games on your hard drive and storage devices.";
+    if (id == L"navTrailers")       // ... its Emulators
+        return L"Play the emulators on your hard drive and storage devices. Get more from the Marketplace.";
+    if (id == L"navApps")           // the Media blade's Applications (MediaBladeSetup)
+        return L"Run the applications and dashboards on your hard drive and storage devices. Get more from the "
+               L"Marketplace.";
     return NULL;
 }
 
@@ -1635,16 +1640,20 @@ void GamesBladeSetup(HXUIOBJ content)
         return;
     XuiControlSetText(demos, L"Game Library");
     SetStringProperty(demos, L"PressPath", kLibraryScene);
+    // Trailers is Emulators: the library's emulators (the Emulators folders,
+    // where the Marketplace's store installs them), with xam's controller icon.
     if (trailers)
     {
-        XuiElementSetShow(trailers, FALSE);
-        XuiControlSetEnable(trailers, FALSE);
+        XuiControlSetText(trailers, L"Emulators");
+        SetStringProperty(trailers, L"PressPath", kLibraryScene);
+        SetStringProperty(trailers, L"ImagePath", L"ico_32x_controller.png");
     }
-    // The user's order: Game Library, Xbox Live Arcade, Achievements, Played
-    // Games (signed out: Create Gamer Profile first, no Achievements or Played
-    // Games). The rows keep the file's places, top down; up / down follow.
-    static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navDemos", L"navArcade", L"navAchievements",
-                                             L"navGames" };
+    // The user's order: Game Library, Xbox Live Arcade, Emulators,
+    // Achievements, Played Games (signed out: Create Gamer Profile first, no
+    // Achievements or Played Games). The rows keep the file's places, top
+    // down; up / down follow.
+    static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navDemos", L"navArcade", L"navTrailers",
+                                             L"navAchievements", L"navGames" };
     std::vector<HXUIOBJ> rows;
     std::vector<float> ys;
     for (size_t i = 0; i < sizeof(kOrder) / sizeof(kOrder[0]); i++)
@@ -1674,7 +1683,42 @@ void GamesBladeSetup(HXUIOBJ content)
         SetStringProperty(card, L"NavDown", ElementId(rows[0]).c_str());
     if (tray && !rows.empty())
         SetStringProperty(tray, L"NavUp", ElementId(rows.back()).c_str());
-    Log("1888 games blade: Game Library in place of Demos, Trailers gone, %u rows in order", (unsigned)rows.size());
+    Log("1888 games blade: Game Library in place of Demos, Emulators in place of Trailers, %u rows in order",
+        (unsigned)rows.size());
+}
+
+// The Media blade: Applications under Media Center (the library's apps and
+// homebrew dashboards: the Apps folders, where the store installs them), a
+// row of its own like the others (btn_1line_icon, 45 below).
+void MediaBladeSetup(HXUIOBJ content)
+{
+    HXUIOBJ mcx = Child(content, L"navMCX"), tray = Child(content, L"btn_tray");
+    if (!mcx || Child(content, L"navApps"))
+        return;
+    HXUIOBJ apps = NULL;
+    if (FAILED(XuiCreateObject(L"XuiNavButton", &apps)) || !apps)
+        return;
+    SetStringProperty(apps, L"Id", L"navApps");
+    SetStringProperty(apps, L"Visual", L"btn_1line_icon");
+    D3DXVECTOR3 at(0, 0, 0);
+    XuiElementGetPosition(mcx, &at);
+    float w = 0, h = 0;
+    XuiElementGetBounds(mcx, &w, &h);
+    at.y += 45.0f;
+    XuiElementSetBounds(apps, w, h);
+    XuiElementSetPosition(apps, &at);
+    XuiElementAddChild(content, apps);
+    XuiControlSetText(apps, L"Applications");
+    SetStringProperty(apps, L"ImagePath", L"ico_32x_Folder.png");
+    SetStringProperty(apps, L"PressPath", kLibraryScene);
+    SetStringProperty(mcx, L"NavDown", L"navApps");
+    SetStringProperty(apps, L"NavUp", L"navMCX");
+    if (tray)
+    {
+        SetStringProperty(apps, L"NavDown", L"btn_tray");
+        SetStringProperty(tray, L"NavUp", L"navApps");
+    }
+    Log("1888 media blade: Applications added");
 }
 
 // The System blade (DashSystemScene): SlopDash is a theme loader, and its
@@ -1716,6 +1760,10 @@ void ScopeFor(const std::wstring& id)
         SetLibraryScope(kScopeArcade);
     else if (id == L"navDemos")
         SetLibraryScope(kScopeNoArcade);
+    else if (id == L"navTrailers")
+        SetLibraryScope(kScopeEmulators);
+    else if (id == L"navApps")
+        SetLibraryScope(kScopeApps);
 }
 
 // The disc tray, through the console's system controller (SMC) as 1888's xam
@@ -1916,6 +1964,8 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         XuiKillTimer(obj, kGamesSetupTimer);
         if (Child(obj, L"navArcade"))
             GamesBladeSetup(obj);
+        if (Child(obj, L"navMCX"))
+            MediaBladeSetup(obj);
         if (Child(obj, L"navSystemSetUp"))
             SystemBladeSetup(obj);
         if (Child(obj, L"btn_tray"))
