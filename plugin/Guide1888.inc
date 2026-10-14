@@ -41,7 +41,8 @@ PVOID p_SetMessageFilter, p_SendMessage, p_GetChildById, p_GetId, p_GetParent, p
       p_FigureSetTexture, p_FigureSetFill, p_NavigateForward, p_SliderGetValue, p_SliderSetValue,
       p_ResourceLoadAll, p_Free, p_ReadTile, p_WriteTile, p_ProfileOpen, p_ProfileClose, p_NotifyBroadcast, p_ShowSignin, p_GetOuter, p_GetPropId, p_SetProp, p_FindFrame, p_PlayTimeline, p_SetImagePath, p_FirstChild, p_CreateProfile, p_ProcessInput,
       p_XenonButton, p_NotifyCreateListener, p_NotifyGetNext, p_SetTimer, p_LaunchTitleEx, p_SetLaunchData,
-      p_Unlink, p_AddChild, p_SetBounds, p_GetUserFocus, p_SetUserFocus, p_KillTimer, p_CurrentTitleId;
+      p_Unlink, p_AddChild, p_SetBounds, p_GetUserFocus, p_SetUserFocus, p_KillTimer, p_CurrentTitleId,
+      p_ShowGuide, p_DashLaunch;
 const Export kExports[] = {
     { 934, &p_SetMessageFilter }, { 863, &p_SendMessage },     { 810, &p_GetChildById },
     { 814, &p_GetId },            { 817, &p_GetParent },       { 917, &p_ControlGetVisual },
@@ -67,6 +68,10 @@ const Export kExports[] = {
     { 900, &p_Unlink },           { 808, &p_AddChild },        { 822, &p_SetBounds },
     { 818, &p_GetUserFocus },     { 824, &p_SetUserFocus },    { 881, &p_KillTimer },
     { 463, &p_CurrentTitleId },
+    // Test automation: XamShowGuideUI (772: the Guide, as its button opens
+    // it), and the Guide's Xbox Dashboard launch (2105: 17559 hud 913E6228
+    // hands it the 1020-byte launch data, xam 816A1330).
+    { 772, &p_ShowGuide },        { 2105, &p_DashLaunch },
 };
 
 extern "C" LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
@@ -1000,7 +1005,7 @@ DWORD WINAPI WatchDashboard(LPVOID)
     DWORD title = ((TitleIdFn)p_CurrentTitleId)();
     Log("1888 Guide: Yes to the dashboard in title %08X", (unsigned)title);
     FlushLog();
-    static const DWORD kAt[] = { 1000, 3000, 6000, 12000 };
+    static const DWORD kAt[] = { 1000, 3000, 6000, 12000, 20000, 30000, 45000, 60000 };
     DWORD waited = 0;
     for (int i = 0; i < ARRAYSIZE(kAt); i++)
     {
@@ -1015,17 +1020,9 @@ DWORD WINAPI WatchDashboard(LPVOID)
             return 0;
         }
     }
-    if (title != kDashTitle)
-    {
-        DWORD data[255] = { 0 };
-        data[2] = g_dashUser;
-        DWORD r1 = ((SetLaunchDataFn)p_SetLaunchData)(data, sizeof(data));
-        Log("1888 Guide: still in the title: launching the dashboard (launch data %u)", (unsigned)r1);
-        FlushLog();
-        DWORD r2 = ((LaunchTitleExFn)p_LaunchTitleEx)(NULL, NULL, NULL, 0);
-        Log("1888 Guide: dashboard launch returned %u", (unsigned)r2);
-        FlushLog();
-    }
+    // (No second launch: 0.51's hung behind the first, in SetLaunchData.)
+    Log("1888 Guide: still in title %08X after 60 s", (unsigned)title);
+    FlushLog();
     g_dashWatch = 0;
     return 0;
 }
@@ -1325,6 +1322,34 @@ DWORD WINAPI AutoThread(LPVOID)
         {
             g_guideKey = 0;
             OpenCreateProfile();
+        }
+        else if (v == 0xF003)
+        {
+            // The Guide opened, as its button does (in a game too, where
+            // SlopDash's own automation isn't running).
+            g_guideKey = 0;
+            typedef DWORD (*ShowGuideFn)(DWORD);
+            DWORD r = ((ShowGuideFn)p_ShowGuide)(0);
+            Log("auto: the Guide: %u", (unsigned)r);
+        }
+        else if (v == 0xF004)
+        {
+            // What the Guide's Xbox Dashboard > Yes does (hud 913E9378 then
+            // xam 2105), without the Guide: the exit alone, timed and watched.
+            g_guideKey = 0;
+            typedef void (*DashLaunchFn)(PVOID);
+            static DWORD data[255];
+            ZeroMemory(data, sizeof(data));
+            DWORD t0 = GetTickCount();
+            Log("auto: dashboard launch (2105) at %u ms", (unsigned)t0);
+            FlushLog();
+            ((DashLaunchFn)p_DashLaunch)(data);
+            Log("auto: 2105 returned after %u ms", (unsigned)(GetTickCount() - t0));
+            HANDLE t = NULL;
+            if (InterlockedCompareExchange(&g_dashWatch, 1, 0) == 0 &&
+                NT_OK(ExCreateThread(&t, 0, NULL, NULL, WatchDashboard, NULL, 2)) && t)
+                CloseHandle(t);
+            FlushLog();
         }
         else
         {
