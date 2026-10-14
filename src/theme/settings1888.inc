@@ -325,7 +325,23 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
             SetSel(Child(obj, L"listChannels"), xconfig::RemoteIndex());
         }
         else if (cls == L"dashVideoSettings")
-            SetCurrent(obj, DisplayShort());
+        {
+            // 1888's own layout: the screen's shape drawn in scnCurrentFormat
+            // (consoles#metaPane_DisplayWidescreen / _DisplayNormal.xur: a TV
+            // outline, "Widescreen" or "Normal" beside it) and the mode above
+            // that label (labCurrentSetting).
+            XVIDEO_MODE m;
+            ZeroMemory(&m, sizeof(m));
+            XGetVideoMode(&m);
+            wchar_t b[16];
+            _snwprintf_s(b, 16, _TRUNCATE, L"%u%s", m.dwDisplayHeight, m.fIsInterlaced ? L"i" : L"p");
+            HXUIOBJ slot = Child(obj, L"scnCurrentFormat"), pane = NULL;
+            if (slot && SUCCEEDED(AddScene(slot, L"consoles", m.fIsWideScreen ? L"metaPane_DisplayWidescreen.xur"
+                                                                              : L"metaPane_DisplayNormal.xur", &pane)))
+                SetCurrent(obj, b);
+            else
+                SetCurrent(obj, DisplayShort());
+        }
         else if (cls == L"dashVideoSettings_Format")
         {
             SetCurrent(obj, xconfig::IsWidescreen() ? L"Widescreen" : L"Normal");

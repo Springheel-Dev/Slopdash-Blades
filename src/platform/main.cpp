@@ -27,6 +27,7 @@
 #include "platform/profiles.h"
 #include "platform/https.h"
 #include "platform/themes.h"
+#include "platform/xconfig.h"
 #include "theme/blades.h"
 #include "theme/blades1888.h"
 #include "platform/stand_ins.h"
@@ -756,7 +757,29 @@ public:
             }
             g_showFrame = 0;
         }
-        if (g_autoKey == 0xF004)
+        if (g_autoKey)
+        {
+            // Test automation counts as someone using the console: without
+            // this the screen dimmed after a few minutes of automated presses
+            // (XamResetInactivity, xam export 417: 17559's 81695EA0 stamps the
+            // last-activity time).
+            typedef void (*ResetInactivityFn)();
+            static ResetInactivityFn reset = (ResetInactivityFn)guideauto::XamExport(417);
+            if (reset)
+                reset();
+        }
+        if (g_autoKey == 0xF00A)
+        {
+            // Test automation: analog audio back to the console's factory
+            // "Stereo" (0 in the low word), which 1888's list has no entry for
+            // (a test run picked Dolby Pro Logic II by mistake, 2026-10-14).
+            DWORD f = xconfig::ReadU32(xconfig::kUser, xconfig::kAudioFlags);
+            DWORD to = f & ~xconfig::kAudioAnalogMask;
+            bool ok = xconfig::Write(xconfig::kUser, xconfig::kAudioFlags, &to, sizeof(to));
+            Log("auto: analog audio %08X -> %08X: %s", (unsigned)f, (unsigned)to, ok ? "written" : "FAILED");
+            g_autoKey = 0;
+        }
+        else if (g_autoKey == 0xF004)
         {
             // Test automation: the Xbox (Guide) button itself, as xam's input
             // code takes it: XamInputSendXenonButtonPress (export 1286; 17559's
