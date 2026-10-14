@@ -125,13 +125,12 @@ std::string DriveFor(const std::string& path, std::wstring& blocked, bool& auror
     if (!low.compare(0, 5, "game:"))
     {
         aurora = true;
-        blocked = L"Aurora only: this installs into Aurora's own folder (" + Widen(path) +
-                  L"), and works only inside Aurora. SlopDash has no such folder, so it can't be installed here.";
+        blocked = L"Cannot Download. Aurora Only";     // (Aurora's own folder: the user's wording)
         return "";
     }
     if (!low.compare(0, 5, "hddx:"))
     {
-        blocked = L"This installs into the console's system partition (Hddx:), which SlopDash doesn't write to.";
+        blocked = L"Cannot Download. System Partition";
         return "";
     }
     static const char* const kDrives[][2] = { { "hdd1:", "hdd:" }, { "hdd:", "hdd:" }, { "usb0:", "usb:" },
@@ -142,7 +141,7 @@ std::string DriveFor(const std::string& path, std::wstring& blocked, bool& auror
         if (!low.compare(0, n, kDrives[i][0]))
             return kDrives[i][1] + path.substr(n);
     }
-    blocked = L"This installs to " + Widen(path) + L", a place SlopDash doesn't know.";
+    blocked = L"Cannot Download. Unknown Location";
     return "";
 }
 
@@ -171,7 +170,7 @@ std::string Destination(const std::string& type, const std::string& path, std::w
                 return b + path;
             }
         }
-        blocked = L"This goes in a profile's own folder: sign in first.";
+        blocked = L"Cannot Download. Sign In First";
         return "";
     }
     return DriveFor(path, blocked, aurora);
@@ -362,7 +361,7 @@ void ReadCategory(const Category& c, const std::wstring& repoName)
                     }
                 }
             if (it.urls.empty() && it.blocked.empty())
-                it.blocked = L"The listing gives no file to download.";
+                it.blocked = L"Cannot Download. No File Listed";
             if (!it.blocked.empty())
                 it.destination.clear();
             items.push_back(it);

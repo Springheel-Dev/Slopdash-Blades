@@ -154,7 +154,7 @@ DWORD WINAPI Worker(LPVOID)
         EnterCriticalSection(&g_lock);
         Entry cached = g_entries[i];
         LeaveCriticalSection(&g_lock);
-        if (cached.Complete())
+        if (cached.Complete() || games[i].place != kPlaceGames)     // (apps and emulators aren't in the catalog)
             continue;
         if (fetched == 0 && !NetStartup())
         {
