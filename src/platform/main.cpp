@@ -21,6 +21,7 @@
 #include "core/png.h"
 #include "platform/achievements.h"
 #include "platform/console.h"
+#include "platform/pictures.h"
 #include "platform/log.h"
 #include "platform/resources.h"
 #include "platform/fetcher.h"
@@ -1158,6 +1159,8 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
     static const wchar_t kGamerpic[] = L"slopdash://gamerpic/", kIcon[] = L"slopdash://icon/";
     if (!wcsncmp(name, kGamerpic, ARRAYSIZE(kGamerpic) - 1))
         return GamerPictureTexture(device, name, info, tex);
+    if (pictures::IsLocator(name))
+        return pictures::Texture(device, name, info, tex);     // (no bigger than shown)
     std::wstring resolved;
     const wchar_t* path = ResolveLocator(name, resolved) ? resolved.c_str() : name;
     const unsigned char* data = NULL;
