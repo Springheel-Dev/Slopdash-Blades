@@ -3,8 +3,10 @@
 #include <xtl.h>
 #include <string.h>
 
+#include "platform/console.h"
 #include "platform/log.h"
 #include "platform/settings.h"
+#include "platform/trainers.h"
 
 namespace {
 
@@ -25,6 +27,12 @@ void LaunchGame(const library::Game& g)
     char tid[12];
     _snprintf_s(tid, sizeof(tid), _TRUNCATE, "%08X", g.titleId);
     SetSetting("recent.title", tid);
+    // The trainer chosen for it (game menu > Trainers), loaded first: it waits
+    // in the background for the game. If it can't be, the game starts anyway
+    // (as Aurora does).
+    std::wstring why;
+    if (g.titleId && !trainers::LoadFor(g.titleId, why))
+        console::Notify(why, true);
     if (EndsWith(g.path, ".xex") || EndsWith(g.path, ".xbe"))
     {
         // An extracted game: the loader starts the executable itself (an
