@@ -442,7 +442,7 @@ public:
         if (i < 0 || i >= (int)m_items.size())
             return L"";
         return m_items[i].name + L"\r\n" + SizeText(m_items[i].size) + L", for " + m_items[i].owner + L"\r\n\r\n" +
-               Widen(m_items[i].path) + L"\r\n\r\nX: delete it.";
+               Widen(m_items[i].path);
     }
     void Press(HXUIOBJ, int) {}
     const wchar_t* XLabel() { return m_items.empty() ? NULL : L"Delete"; }
