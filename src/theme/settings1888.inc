@@ -466,8 +466,12 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         xconfig::SetRemote(ListPick(Child(obj, L"listChannels")));
         SetCurrent(obj, xconfig::RemoteName(xconfig::RemoteIndex()));
     }
+    else if ((cls == L"dashVideoSettings_HD" || cls == L"dashVideoSettings_60") && FromWithin(source, list))
+        SayBox(L"Display Settings", L"Not Available");      // (shown only: see the top)
+    else if (cls == L"dashVideoSettings_Format" && (id == L"btnNormal" || id == L"btnWide"))
+        SayBox(L"Screen Format", L"Not Available");
     else
-        handled = false;                    // (Display: shown only)
+        handled = false;
     if (handled)
         msg->bHandled = TRUE;
     return S_OK;
