@@ -67,6 +67,23 @@ bool Exists(const std::string& path)
     return GetFileAttributesA(path.c_str()) != (DWORD)-1;
 }
 
+// The image Xbox's icon service sends for a title it doesn't know: a white X
+// on grey (1736 bytes, CRC32 734CB788; seen for homebrew, 2026-10-14). Not an
+// icon: the list shows nothing rather than it.
+bool IsPlaceholderIcon(const std::vector<unsigned char>& png)
+{
+    if (png.size() != 1736)
+        return false;
+    unsigned crc = 0xFFFFFFFF;
+    for (size_t i = 0; i < png.size(); i++)
+    {
+        crc ^= png[i];
+        for (int k = 0; k < 8; k++)
+            crc = (crc >> 1) ^ (0xEDB88320 & (0 - (crc & 1)));
+    }
+    return ~crc == 0x734CB788;
+}
+
 // Loads one game's cache entry into e. True if the title has been looked up before.
 bool LoadCached(unsigned titleId, Entry& e)
 {
@@ -77,7 +94,8 @@ bool LoadCached(unsigned titleId, Entry& e)
     e.hasDetails = catalog::Deserialize(std::string(text.begin(), text.end()), e.details);
     e.hasCover = Exists(dir + "\\cover.jpg");
     std::vector<unsigned char> icon;
-    if (ReadFileAll(dir + "\\icon.png", icon) && png::IsPng(icon.empty() ? NULL : &icon[0], icon.size()))
+    if (ReadFileAll(dir + "\\icon.png", icon) && png::IsPng(icon.empty() ? NULL : &icon[0], icon.size()) &&
+        !IsPlaceholderIcon(icon))
     {
         e.icon = icon;
         e.hasIcon = true;
@@ -105,7 +123,8 @@ void FetchOne(size_t index, const library::Game& g, const Entry& cached)
     std::string perr;
     if (!e.hasIcon && (g.icon.empty() || !png::Decode(&g.icon[0], g.icon.size(), local, perr)))
     {
-        if (HttpGet(catalog::IconUrl(g.titleId), body, err, 256 * 1024) && png::IsPng(&body[0], body.size()))
+        if (HttpGet(catalog::IconUrl(g.titleId), body, err, 256 * 1024) && png::IsPng(&body[0], body.size()) &&
+            !IsPlaceholderIcon(body))
         {
             WriteFileAll(dir + "\\icon.png", &body[0], body.size());
             e.icon = body;

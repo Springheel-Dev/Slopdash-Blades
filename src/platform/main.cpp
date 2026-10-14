@@ -1133,7 +1133,9 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
     {
         // The game's own icon is missing or damaged: the one fetched for it, if any.
         std::vector<unsigned char> fetched;
-        if (FetchedIcon((size_t)_wtoi(name + 17), fetched) && !fetched.empty())
+        // (the number right after the prefix: name + 17 skipped its first
+        // digit, so games without an icon of their own showed another's)
+        if (FetchedIcon((size_t)_wtoi(name + ARRAYSIZE(kIcon) - 1), fetched) && !fetched.empty())
             return PngTexture(device, &fetched[0], (unsigned)fetched.size(), info, tex);
         return E_FAIL;
     }
