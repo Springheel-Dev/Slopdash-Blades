@@ -584,6 +584,27 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
         if (part)
             XuiElementSetShow(part, FALSE);
     }
+    if (g.place != kPlaceGames)
+    {
+        // An application or emulator: its own icon (if it has one), what it is
+        // and where it lives (no cover or description: it isn't in the catalog).
+        Place(shot, 12, 46, 381, 214, false);
+        for (int i = 0; i < 4; i++)
+            if (HXUIOBJ part = Child(panel, kChrome[i]))
+                XuiElementSetShow(part, i < 3);
+        Place(icon, 12, 52, 64, 64, !g.icon.empty());
+        if (icon && !g.icon.empty())
+            XuiImageElementSetImagePath(icon, IconLocator(index).c_str());
+        float x = g.icon.empty() ? 12.0f : 88.0f;
+        Place(kind, x, 52, 393 - x, 64, true);
+        if (kind)
+            XuiControlSetText(kind, g.place == kPlaceApps ? L"Application" : L"Emulator");
+        Place(desc, 12, 128, 381, 300, true);
+        std::string folder = g.path.substr(0, g.path.find_last_of('\\'));
+        if (desc)
+            XuiControlSetText(desc, std::wstring(folder.begin(), folder.end()).c_str());
+        return;
+    }
     if (g_listCoverMode)
     {
         // List V2: the cover alone, filling the whole panel (the game's icon, as
@@ -640,12 +661,40 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
         XuiControlSetText(desc, IsBoilerplate(g.description) ? L"" : g.description.c_str());
 }
 
+// Nothing in this list (no emulators installed yet...): the list's count and
+// panel go, and a line says where they come from.
+void ShowEmptyLibrary(HXUIOBJ scene)
+{
+    static const wchar_t* const kWhy[] = {
+        L"No games found.", L"No Arcade games found.", L"No games found.",
+        L"No applications found. The Marketplace's Homebrew Apps and Dashboards install them here.",
+        L"No emulators found. The Marketplace's Emulators install them here." };
+    if (HXUIOBJ panel = Descendant(scene, L"scnTitle"))
+        XuiElementSetShow(panel, FALSE);
+    if (HXUIOBJ totals = Descendant(scene, L"lblTotals"))
+        XuiControlSetText(totals, L"");
+    HXUIOBJ line = Ensure(scene, L"rdEmpty", L"XuiLabel", L"XuiLabelCenterJustify", 132, 290, 855, 75);
+    if (line)
+        XuiControlSetText(line, kWhy[CurrentLibraryScope()]);
+}
+
 void ShowSelectedGame(HXUIOBJ scene, int item)
 {
     const std::vector<library::Game>& games = Games();
+    if (games.empty())
+    {
+        ShowEmptyLibrary(scene);
+        return;
+    }
     if (item < 0 || item >= (int)games.size())
         return;
     HXUIOBJ panel = Descendant(scene, L"scnTitle");
+    if (HXUIOBJ empty = Child(scene, L"rdEmpty"))      // (found some after a Refresh)
+    {
+        XuiElementSetShow(empty, FALSE);
+        if (panel)
+            XuiElementSetShow(panel, TRUE);
+    }
     HXUIOBJ title = Descendant(panel, L"lblTitle");
     if (title)
         XuiControlSetText(title, games[item].name.c_str());
@@ -727,8 +776,10 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         // Played Games list (the whole library) and the Game Library (all but
         // Arcade), opened from those buttons.
         HXUIOBJ title = Child(obj, L"labTitle");
-        if (title && CurrentLibraryScope() != kScopeArcade)
-            XuiControlSetText(title, CurrentLibraryScope() == kScopeAll ? L"Played Games" : L"Game Library");
+        static const wchar_t* const kHeaders[] = { L"Played Games", NULL, L"Game Library", L"Applications",
+                                                   L"Emulators" };     // (LibraryScope order)
+        if (title && kHeaders[CurrentLibraryScope()])
+            XuiControlSetText(title, kHeaders[CurrentLibraryScope()]);
         HXUIOBJ x = Child(obj, L"btnX");
         if (x)
         {

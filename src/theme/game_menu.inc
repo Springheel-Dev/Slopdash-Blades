@@ -717,6 +717,9 @@ private:
 class GameMenuScreen : public ListScreen
 {
 public:
+    // The menu's entries (an app or emulator has no achievements, saves...).
+    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings };
+
     GameMenuScreen(int game) : m_game(game)
     {
         const library::Game& g = Games()[game];
@@ -725,20 +728,40 @@ public:
         m_kind = KindText(g.kind);
         m_path = g.path;
         m_folder = GameFolder(g);
+        m_place = g.place;
         m_executable = m_path.size() > 4 && (!_stricmp(m_path.c_str() + m_path.size() - 4, ".xex") ||
                                              !_stricmp(m_path.c_str() + m_path.size() - 4, ".xbe"));
+        if (m_place == kPlaceGames)
+        {
+            static const Action kGame[] = { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers,
+                                            kFiles, kSettings };
+            m_actions.assign(kGame, kGame + 8);
+        }
+        else
+        {
+            // (renaming goes by title ID, which homebrew shares: only with one of its own)
+            m_actions.push_back(kLaunch);
+            m_actions.push_back(kFiles);
+            if (m_tid)
+                m_actions.push_back(kSettings);
+        }
     }
     const wchar_t* Header() { return m_name.c_str(); }
-    const wchar_t* CurrentHeading() { return L"Game"; }
-    std::wstring Current() { return m_kind; }
+    const wchar_t* CurrentHeading()
+    {
+        return m_place == kPlaceApps ? L"Application" : m_place == kPlaceEmulators ? L"Emulator" : L"Game";
+    }
+    std::wstring Current() { return m_place == kPlaceGames ? m_kind : Widen(m_folder); }
     void Rebuild()
     {
         items.clear();
         static const wchar_t* const kItems[] = { L"Launch Game", L"Achievements", L"Screenshots", L"Saved Games",
                                                  L"Downloadable Content", L"Trainers", L"File Manager",
                                                  L"Game Settings" };
-        for (int i = 0; i < 8; i++)
-            items.push_back(kItems[i]);
+        for (size_t i = 0; i < m_actions.size(); i++)
+            items.push_back(m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
+                            : m_place != kPlaceGames && m_actions[i] == kSettings ? L"Settings"
+                                                                                   : kItems[m_actions[i]]);
     }
     std::wstring About(int i)
     {
@@ -747,7 +770,18 @@ public:
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
             L"Add-ons downloaded for this game.", L"Trainers for this game, and which are switched on.",
             L"Browse the game's files.", L"Rename the game, or delete it." };
-        return i >= 0 && i < 8 ? kAbout[i] : L"";
+        if (i < 0 || i >= (int)m_actions.size())
+            return L"";
+        if (m_place != kPlaceGames)
+        {
+            const wchar_t* what = m_place == kPlaceApps ? L"application" : L"emulator";
+            if (m_actions[i] == kLaunch)
+                return std::wstring(L"Start the ") + what + L".";
+            if (m_actions[i] == kFiles)
+                return std::wstring(L"Browse the ") + what + L"'s files.";
+            return std::wstring(L"Rename the ") + what + L", or delete it.";
+        }
+        return kAbout[m_actions[i]];
     }
     void Preview(HXUIOBJ scene, int)
     {
@@ -763,30 +797,37 @@ public:
     }
     void Press(HXUIOBJ scene, int i)
     {
-        // The library may have been rescanned since: find the game by its title ID.
+        if (i < 0 || i >= (int)m_actions.size())
+            return;
+        // The library may have been rescanned since: find the entry again, by
+        // its path (homebrew shares title IDs), else its title ID.
         const std::vector<library::Game>& games = Games();
         int at = -1;
-        for (size_t k = 0; k < games.size(); k++)
+        for (size_t k = 0; k < games.size() && at < 0; k++)
+            if (!_stricmp(games[k].path.c_str(), m_path.c_str()))
+                at = (int)k;
+        for (size_t k = 0; k < games.size() && at < 0 && m_tid; k++)
             if (games[k].titleId == m_tid)
                 at = (int)k;
-        if (i == 0)
+        if (m_actions[i] == kLaunch)
         {
             if (at < 0)
-                SetStatus(scene, L"This game isn't in the library any more.");
+                SetStatus(scene, L"This isn't in the library any more.");
             else
                 LaunchGame(games[at]);
             return;
         }
         ListScreen* next = NULL;
-        switch (i)
+        switch (m_actions[i])
         {
-        case 1: next = new AchievementsScreen(m_tid); break;
-        case 2: next = new ScreenshotsScreen(m_tid); break;
-        case 3: next = new ContentScreen(m_tid, true); break;
-        case 4: next = new ContentScreen(m_tid, false); break;
-        case 5: next = new TrainersScreen(m_tid); break;
-        case 6: next = new FilesScreen(m_folder); break;
-        case 7: next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable); break;
+        case kAchievements: next = new AchievementsScreen(m_tid); break;
+        case kScreenshots: next = new ScreenshotsScreen(m_tid); break;
+        case kSaves: next = new ContentScreen(m_tid, true); break;
+        case kContent: next = new ContentScreen(m_tid, false); break;
+        case kTrainers: next = new TrainersScreen(m_tid); break;
+        case kFiles: next = new FilesScreen(m_folder); break;
+        case kSettings: next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable); break;
+        default: break;
         }
         if (next)
             OpenListScreen(scene, next);
@@ -795,9 +836,11 @@ public:
 private:
     int m_game;
     unsigned m_tid;
+    int m_place;
     std::wstring m_name, m_kind;
     std::string m_path, m_folder;
     bool m_executable;
+    std::vector<Action> m_actions;
     std::vector<HXUIOBJ> m_preview;
 };
 

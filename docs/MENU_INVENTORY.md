@@ -29,7 +29,7 @@ are marked *(fixed)*.
 |---|---|
 | Six tiles | *(new)* Each opens its shelf: the repos' items with author, size, install folder, repo, description. ConsoleMods: Homebrew Games 31, Apps 20, Emulators 42, Dashboards 12, Other 44. |
 | Install | *(new)* A twice; downloads and unpacks in the background. **Not yet tried on the console** (it writes to the hard drive). |
-| Aurora-only items | *(new)* Red warning saying why (Aurora's own `Game:` folder). |
+| Aurora-only items | *(new)* Red "Cannot Download. Aurora Only". |
 | SlopDash Themes | Empty: no SlopDash themes repo exists yet. |
 | Add Repo | *(new)* Keyboard entry; X removes added repos. |
 | Active Downloads | *(new)* Progress, cancel. |
@@ -43,6 +43,7 @@ are marked *(fixed)*.
 | Game Library | Works. *(fixed)* The cover now loads once you stop on a game (each move cost 50–60 ms). |
 | Some games have no icon | **Open:** e.g. Assassin's Creed Brotherhood, II, III show no icon in the list. |
 | Game menu: Launch, Achievements, Screenshots, Saved Games, DLC, Trainers, File Manager, Game Settings | All open. *(fixed)* Saved Games opened in 380 ms (it scanned twice). Trainers only lists files (loading them isn't built). |
+| Emulators | *(new)* The Emulators folders (HDD, USB): where the store's Emulators install. None on the console yet. |
 | Xbox Live Arcade: My Arcade Games, Download Games, Last Played Game | Work; Last Played says "none" without an Arcade game played. |
 | Achievements (signed in) | Works: all games grid, per-game grids. |
 | Played Games | Works. |
@@ -56,6 +57,7 @@ are marked *(fixed)*.
 | Music Player | *(fixed)* 1888's empty state instead of placeholder text. **Open:** no playback (the console's music player API is there to use). |
 | Pictures | *(fixed)* Same pane fix. **Open:** sources do nothing on A. |
 | Video | *(fixed)* "No videos found." instead of `<Message>` and a spinner. **Open:** no video listing. |
+| Applications | *(new)* The Apps folders (HDD, USB): Aurora, Simple 360 NAND Flasher, XM360, XPG Chameleon. Launch, File Manager. |
 | Media Center | **Open:** does nothing; first focus costs a 360 ms hitch (its pane's art loads). |
 
 ## System
