@@ -921,11 +921,14 @@ void HostBox(HXUIOBJ box)
 {
     HXUIOBJ root = FrameRoot();
     HXUIOBJ host = Child(Child(root, L"ErrorHUD"), L"ErrorHostElement");
-    if (!host)
+    // Only the box itself moves, and never into something inside it.
+    if (!host || Id(box).compare(0, 13, L"B8_MessageBox") || Inside(host, box) || Inside(root, box))
     {
-        Log("1888 Guide: no ErrorHostElement for the box");
+        Log("1888 Guide: box %S not moved (host %s)", Id(box).c_str(), host ? "inside it" : "missing");
         return;
     }
+    if (Parent(box) == host)
+        Log("1888 Guide: the box is already in ErrorHostElement");
     // Whoever had focus in the box keeps it after the move.
     HXUIOBJ focus[4] = { NULL, NULL, NULL, NULL };
     for (BYTE u = 0; u < 4; u++)
@@ -934,8 +937,19 @@ void HostBox(HXUIOBJ box)
         if (Inside(f, box))
             focus[u] = f;
     }
-    HRESULT a = ((UnlinkFn)p_Unlink)(box);
-    HRESULT b = ((AddChildFn)p_AddChild)(host, box);
+    HXUIOBJ was = Parent(box);
+    HRESULT a = S_OK, b = S_OK;
+    if (was != host)
+    {
+        a = ((UnlinkFn)p_Unlink)(box);
+        b = ((AddChildFn)p_AddChild)(host, box);
+        if (FAILED(b) && was)
+        {
+            HRESULT back = ((AddChildFn)p_AddChild)(was, box);      // (where it was)
+            Log("1888 Guide: box not moved (%08X): put back %08X", (unsigned)b, (unsigned)back);
+            return;
+        }
+    }
     SetPosition(box, 0.0f, 0.0f);
     ((SetBoundsFn)p_SetBounds)(box, 515.0f, 770.0f);
     for (BYTE u = 0; u < 4; u++)
@@ -1061,14 +1075,17 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
                 Log("1888 Guide: a message box not in 1888's style: %S (msg %u)", visual.c_str(), (unsigned)m);
             if (visual.compare(0, 13, L"B8_MessageBox") == 0)
             {
-                // What xam added: the element right under the top of the tree.
-                HXUIOBJ box = obj;
-                for (int i = 0; i < 24 && Parent(box) && Parent(Parent(box)); i++)
-                    box = Parent(box);
+                // The box is the scene's parent: the XuiMessageBox control
+                // itself, named after its visual. (0.50 walked up to the
+                // element under the top of the tree: inside the Guide, xam puts
+                // the box in the frame, so that was HUDRootScene, and the whole
+                // frame was moved - the Guide went blank until a restart.)
+                HXUIOBJ box = Parent(obj);
                 typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
                 g_box = box;
                 HRESULT hr = ((SetTimerFn)p_SetTimer)(box, kHostTimer, 10);
-                Log("1888 Guide: message box %S: %08X", Id(box).c_str(), (unsigned)hr);
+                Log("1888 Guide: message box %S in %S (in %S): %08X", Id(box).c_str(), Id(Parent(box)).c_str(),
+                    Id(Parent(Parent(box))).c_str(), (unsigned)hr);
             }
         }
     }
