@@ -1059,49 +1059,33 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
         Log("automation timer on %S (top of %S): %08X", Id(top).c_str(), Id(obj).c_str(), (unsigned)hr);
     }
     // A message box made (XM_INIT_RESOURCES, xam broadcasting it to the new
-    // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...). It's
-    // moved on a timer of its own, once xam's making it (and giving it focus)
-    // is over.
-    // (also on its first focus or key, should XM_INIT_RESOURCES not reach it)
-    if ((m == XM_INIT_RESOURCES || m == XM_INIT || m == XM_SET_FOCUS || m == XM_KEYDOWN) && obj && !g_box)
+    // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...).
+    // 17559's own frame code already puts it on 1888's error blade
+    // (ErrorHostElement, in a scene of its own) and plays the blade's
+    // transitions (the test of 2026-10-14: a box RetroGuide hadn't touched sat
+    // there, the Guide's blade closed). 0.49-0.51 moved the box there itself:
+    // out of xam's scene, so xam's clean-up missed it and it stayed on screen
+    // under the next one. Nothing is moved now; the box's X and Y legends,
+    // which 1888's own box code hid (empty here), are hidden.
+    if ((m == XM_INIT_RESOURCES || m == XM_INIT) && obj)
     {
         LPCWSTR raw = NULL;
         if (SUCCEEDED(((GetIdFn)p_GetId)(obj, &raw)) && raw && !wcscmp(raw, L"XuiScene1"))
         {
             std::wstring visual = Id(Parent(obj));
-            static int s_otherBoxes = 0;
-            if (visual.compare(0, 13, L"B8_MessageBox") && visual.find(L"MessageBox") != std::wstring::npos &&
-                s_otherBoxes++ < 3)
-                Log("1888 Guide: a message box not in 1888's style: %S (msg %u)", visual.c_str(), (unsigned)m);
             if (visual.compare(0, 13, L"B8_MessageBox") == 0)
             {
-                // The box is the scene's parent: the XuiMessageBox control
-                // itself, named after its visual. (0.50 walked up to the
-                // element under the top of the tree: inside the Guide, xam puts
-                // the box in the frame, so that was HUDRootScene, and the whole
-                // frame was moved - the Guide went blank until a restart.)
-                HXUIOBJ box = Parent(obj);
-                typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
-                g_box = box;
-                HRESULT hr = ((SetTimerFn)p_SetTimer)(box, kHostTimer, 10);
-                Log("1888 Guide: message box %S in %S (in %S): %08X", Id(box).c_str(), Id(Parent(box)).c_str(),
-                    Id(Parent(Parent(box))).c_str(), (unsigned)hr);
+                static const wchar_t* const kUnused[] = { L"btnX", L"btnY" };
+                for (int i = 0; i < 2; i++)
+                    if (HXUIOBJ b = Child(obj, kUnused[i]))
+                        XuiElementSetShow(b, FALSE);
+                if (m == XM_INIT_RESOURCES)
+                    Log("1888 Guide: message box %S in %S (in %S)", visual.c_str(), Id(Parent(Parent(obj))).c_str(),
+                        Id(Parent(Parent(Parent(obj)))).c_str());
             }
+            else if (visual.find(L"MessageBox") != std::wstring::npos)
+                Log("1888 Guide: a message box not in 1888's style: %S", visual.c_str());
         }
-    }
-    if (m == XM_TIMER && obj && obj == g_box && ((XUIMessageTimer*)msg->pvData)->nId == kHostTimer)
-    {
-        ((KillTimerFn)p_KillTimer)(obj, kHostTimer);
-        if (!g_boxHosted)
-            HostBox(obj);
-        msg->bHandled = TRUE;
-        return S_OK;
-    }
-    if (m == XM_DESTROY && obj && obj == g_box)
-    {
-        if (g_boxHosted)
-            BoxGone();
-        g_box = NULL;
     }
     // Keys and presses in the Guide, with where they land (the exit box's
     // Yes did nothing: the user's report, 2026-10-13; no A reached the box).
