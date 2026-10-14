@@ -109,32 +109,44 @@ std::wstring OwnerOf(const std::string& xuidHex)
 }
 
 // Content of one type for a title, on both drives: <drive>:\Content\<XUID>\<TID>\<type>\*.
+// Switched off (downloadable content, title updates), a package waits in
+// SlopDash's own folder on the same drive, under the same path:
+// <drive>:\RetroDash\Disabled\Content\<XUID>\<TID>\<type>\* (moving it there
+// and back is a rename, however big it is).
+const char* const kContentDrives[] = { "hdd:", "usb:" };
+const char kOffContent[] = "\\RetroDash\\Disabled\\Content";
+
 struct ContentItem
 {
     std::wstring name, owner;
     std::string path;
+    std::string drive, rel;     // "hdd:"; "<XUID>\<TID>\<type>\<file>"
     ULONGLONG size;
+    bool off;
 };
 
-std::vector<ContentItem> FindContent(unsigned tid, const char* type)
+void FindContentIn(unsigned tid, const char* type, bool off, std::vector<ContentItem>& out)
 {
-    std::vector<ContentItem> out;
-    static const char* const kDrives[] = { "hdd:\\Content", "usb:\\Content" };
     for (int d = 0; d < 2; d++)
     {
-        std::vector<FoundFile> owners = FindFiles(kDrives[d]);
+        std::string root = std::string(kContentDrives[d]) + (off ? kOffContent : "\\Content");
+        std::vector<FoundFile> owners = FindFiles(root);
         for (size_t o = 0; o < owners.size(); o++)
         {
             if (!owners[o].dir || owners[o].name.size() != 16)
                 continue;
-            std::vector<FoundFile> files = FindFiles(owners[o].path + "\\" + TitleHex(tid) + "\\" + type);
+            std::string sub = owners[o].name + "\\" + TitleHex(tid) + "\\" + type;
+            std::vector<FoundFile> files = FindFiles(root + "\\" + sub);
             for (size_t f = 0; f < files.size(); f++)
             {
                 if (files[f].dir)
                     continue;
                 ContentItem c;
                 c.path = files[f].path;
+                c.drive = kContentDrives[d];
+                c.rel = sub + "\\" + files[f].name;
                 c.size = files[f].size;
+                c.off = off;
                 c.name = PackageName(c.path);
                 if (c.name.empty())
                     c.name = Widen(files[f].name);
@@ -143,7 +155,34 @@ std::vector<ContentItem> FindContent(unsigned tid, const char* type)
             }
         }
     }
+}
+
+std::vector<ContentItem> FindContent(unsigned tid, const char* type, bool withOff = false)
+{
+    std::vector<ContentItem> out;
+    FindContentIn(tid, type, false, out);
+    if (withOff)
+        FindContentIn(tid, type, true, out);
     return out;
+}
+
+// A path's folders made, down to its last backslash.
+void MakeFoldersFor(const std::string& path)
+{
+    for (size_t i = path.find('\\'); i != std::string::npos; i = path.find('\\', i + 1))
+        CreateDirectoryA(path.substr(0, i).c_str(), NULL);
+}
+
+// A package switched on (back into Content) or off (into RetroDash\Disabled).
+bool SwitchContent(const ContentItem& c)
+{
+    std::string on = c.drive + "\\Content\\" + c.rel, off = c.drive + kOffContent + "\\" + c.rel;
+    const std::string& from = c.off ? off : on;
+    const std::string& to = c.off ? on : off;
+    MakeFoldersFor(to);
+    bool ok = MoveFileA(from.c_str(), to.c_str()) != FALSE;
+    Log("content %s: %s -> %s: %s", c.off ? "on" : "off", from.c_str(), to.c_str(), ok ? "ok" : "FAILED");
+    return ok;
 }
 
 bool DeleteTree(const std::string& path)
@@ -412,13 +451,22 @@ private:
     Confirm m_confirm;
 };
 
-// --- Saved games and downloadable content (Content\<XUID>\<TID>\00000001 / 00000002) ---
+// --- Saved games, downloadable content, title updates ---------------------------------
+// (Content\<XUID>\<TID>\00000001 / 00000002 / 000B0000.) Saves: X deletes, Y
+// copies to the other drive (a backup on the USB stick, or back). Content and
+// title updates: A switches one on or off (the system only finds the ones in
+// Content), X deletes.
+enum ContentKind { kSavesKind, kDlcKind, kUpdatesKind };
+
 class ContentScreen : public ListScreen
 {
 public:
-    ContentScreen(unsigned tid, bool saves) : m_tid(tid), m_saves(saves) {}
-    const wchar_t* Header() { return m_saves ? L"Saved Games" : L"Downloadable Content"; }
-    const wchar_t* CurrentHeading() { return m_saves ? L"Saves" : L"Add-ons"; }
+    ContentScreen(unsigned tid, ContentKind kind) : m_tid(tid), m_kind(kind) {}
+    const wchar_t* Header()
+    {
+        return m_kind == kSavesKind ? L"Saved Games" : m_kind == kDlcKind ? L"Downloadable Content" : L"Title Updates";
+    }
+    const wchar_t* CurrentHeading() { return m_kind == kSavesKind ? L"Saves" : m_kind == kDlcKind ? L"Add-ons" : L"Updates"; }
     std::wstring Current()
     {
         ULONGLONG total = 0;
@@ -430,21 +478,68 @@ public:
     }
     void Rebuild()
     {
-        m_items = FindContent(m_tid, m_saves ? "00000001" : "00000002");
+        static const char* const kTypes[] = { "00000001", "00000002", "000B0000" };
+        m_items = FindContent(m_tid, kTypes[m_kind], m_kind != kSavesKind);
         items.clear();
         for (size_t i = 0; i < m_items.size(); i++)
-            items.push_back(m_items[i].name);
+            items.push_back(m_kind == kSavesKind
+                                ? m_items[i].name + (m_items[i].drive == "usb:" ? L"  (USB)" : L"  (HDD)")
+                                : m_items[i].name + (m_items[i].off ? L"  (Off)" : L"  (On)"));
         if (items.empty())
-            items.push_back(m_saves ? L"No saved games for this game" : L"No downloadable content for this game");
+            items.push_back(m_kind == kSavesKind ? L"No saved games for this game"
+                            : m_kind == kDlcKind ? L"No downloadable content for this game"
+                                                 : L"No title updates for this game");
     }
     std::wstring About(int i)
     {
         if (i < 0 || i >= (int)m_items.size())
-            return L"";
-        return m_items[i].name + L"\r\n" + SizeText(m_items[i].size) + L", for " + m_items[i].owner + L"\r\n\r\n" +
-               Widen(m_items[i].path);
+            return m_kind == kUpdatesKind ? L"Title updates go in Content\\0000000000000000\\" + Widen(TitleHex(m_tid)) +
+                                                L"\\000B0000 on the hard drive or USB stick."
+                                          : L"";
+        const ContentItem& c = m_items[i];
+        std::wstring s = c.name + L"\r\n" + SizeText(c.size) + L", for " + c.owner + L"\r\n";
+        if (m_kind != kSavesKind)
+            s += c.off ? L"Off: the game doesn't see it. A: switch it on.\r\n" : L"On. A: switch it off.\r\n";
+        return s + L"\r\n" + Widen(c.path);
     }
-    void Press(HXUIOBJ, int) {}
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (m_kind == kSavesKind || i < 0 || i >= (int)m_items.size())
+            return;
+        bool ok = SwitchContent(m_items[i]);
+        g_generation++;
+        SetStatus(scene, !ok ? L"It couldn't be moved (in use?)."
+                         : m_items[i].off ? m_items[i].name + L" is on." : m_items[i].name + L" is off.");
+    }
+    const wchar_t* YLabel()
+    {
+        return m_kind != kSavesKind || m_items.empty() ? NULL : L"Copy to Other Drive";
+    }
+    void Y(HXUIOBJ scene, int i)
+    {
+        if (m_kind != kSavesKind || i < 0 || i >= (int)m_items.size())
+            return;
+        const ContentItem& c = m_items[i];
+        std::string other = c.drive == "hdd:" ? "usb:" : "hdd:";
+        if (GetFileAttributesA((other + "\\").c_str()) == (DWORD)-1)
+        {
+            SetStatus(scene, other == "usb:" ? L"No USB Storage" : L"No Hard Drive");
+            return;
+        }
+        std::string to = other + "\\Content\\" + c.rel;
+        if (GetFileAttributesA(to.c_str()) != (DWORD)-1 && !m_replace.Ask(i))
+        {
+            SetStatus(scene, std::wstring(L"The ") + (other == "usb:" ? L"USB stick" : L"hard drive") +
+                                 L" has this save already. Press Y again to replace it.");
+            return;
+        }
+        MakeFoldersFor(to);
+        bool ok = CopyFileA(c.path.c_str(), to.c_str(), FALSE) != FALSE;
+        Log("save copied %s -> %s: %s", c.path.c_str(), to.c_str(), ok ? "ok" : "FAILED");
+        g_generation++;
+        SetStatus(scene, !ok ? L"It couldn't be copied."
+                             : c.name + (other == "usb:" ? L" copied to the USB stick." : L" copied to the hard drive."));
+    }
     const wchar_t* XLabel() { return m_items.empty() ? NULL : L"Delete"; }
     void X(HXUIOBJ scene, int i)
     {
@@ -463,7 +558,8 @@ public:
 
 private:
     unsigned m_tid;
-    bool m_saves;
+    ContentKind m_kind;
+    Confirm m_replace;          // (Y over a save the other drive has)
     std::vector<ContentItem> m_items;
     Confirm m_confirm;
 };
@@ -718,7 +814,7 @@ class GameMenuScreen : public ListScreen
 {
 public:
     // The menu's entries (an app or emulator has no achievements, saves...).
-    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings };
+    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings, kUpdates };
 
     GameMenuScreen(int game) : m_game(game)
     {
@@ -733,9 +829,9 @@ public:
                                              !_stricmp(m_path.c_str() + m_path.size() - 4, ".xbe"));
         if (m_place == kPlaceGames)
         {
-            static const Action kGame[] = { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers,
+            static const Action kGame[] = { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kUpdates, kTrainers,
                                             kFiles, kSettings };
-            m_actions.assign(kGame, kGame + 8);
+            m_actions.assign(kGame, kGame + 9);
         }
         else
         {
@@ -757,7 +853,7 @@ public:
         items.clear();
         static const wchar_t* const kItems[] = { L"Launch Game", L"Achievements", L"Screenshots", L"Saved Games",
                                                  L"Downloadable Content", L"Trainers", L"File Manager",
-                                                 L"Game Settings" };
+                                                 L"Game Settings", L"Title Updates" };
         for (size_t i = 0; i < m_actions.size(); i++)
             items.push_back(m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
                             : m_place != kPlaceGames && m_actions[i] == kSettings ? L"Settings"
@@ -768,8 +864,9 @@ public:
         static const wchar_t* const kAbout[] = {
             L"Start the game.", L"The signed-in profile's achievements for this game.",
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
-            L"Add-ons downloaded for this game.", L"Trainers for this game, and which are switched on.",
-            L"Browse the game's files.", L"Rename the game, or delete it." };
+            L"Add-ons for this game: switch them on or off.", L"Trainers for this game, and which are switched on.",
+            L"Browse the game's files.", L"Rename the game, or delete it.",
+            L"This game's title updates: switch them on or off." };
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
         if (m_place != kPlaceGames)
@@ -822,8 +919,9 @@ public:
         {
         case kAchievements: next = new AchievementsScreen(m_tid); break;
         case kScreenshots: next = new ScreenshotsScreen(m_tid); break;
-        case kSaves: next = new ContentScreen(m_tid, true); break;
-        case kContent: next = new ContentScreen(m_tid, false); break;
+        case kSaves: next = new ContentScreen(m_tid, kSavesKind); break;
+        case kContent: next = new ContentScreen(m_tid, kDlcKind); break;
+        case kUpdates: next = new ContentScreen(m_tid, kUpdatesKind); break;
         case kTrainers: next = new TrainersScreen(m_tid); break;
         case kFiles: next = new FilesScreen(m_folder); break;
         case kSettings: next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable); break;
