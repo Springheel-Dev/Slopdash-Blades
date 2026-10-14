@@ -11,6 +11,8 @@
 #include <wctype.h>
 
 #include "core/library.h"
+#include "platform/https.h"
+#include "platform/net.h"
 #include "platform/achievements.h"
 #include "platform/launcher.h"
 #include "platform/log.h"
@@ -2607,6 +2609,243 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
     return S_OK;
 }
 
+
+// A message in the console's own box (the Guide's: 1888's style with
+// RetroGuide), one OK button: for the settings SlopDash can't act on. Short
+// (the user's choice, 2026-10-14).
+void SayBox(const wchar_t* title, const wchar_t* text)
+{
+    static XOVERLAPPED ov;
+    static MESSAGEBOX_RESULT result;
+    static LPCWSTR buttons[] = { L"OK" };
+    int user = SignedInUser();
+    ZeroMemory(&ov, sizeof(ov));
+    DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, title, text, 1, buttons, 0, XMB_ALERTICON, &result, &ov);
+    Log("1888 message %S: %u", title, (unsigned)r);
+}
+
+// A screen of a package, over the screen `from` is in (Network Settings'
+// own screens): as OpenScreen, one level deeper.
+bool OpenOver(HXUIOBJ from, const wchar_t* package, const wchar_t* scene)
+{
+    std::wstring base;
+    if (!PackageLocator(package, base))
+        return false;
+    HXUIOBJ top = NULL;
+    for (HXUIOBJ o = from; o; XuiElementGetParent(o, &o))
+    {
+        HXUIOBJ parent = NULL;
+        XuiElementGetParent(o, &parent);
+        if (parent == g_layer)
+        {
+            top = o;
+            break;
+        }
+    }
+    HXUIOBJ created = NULL;
+    HRESULT hr = top ? XuiSceneCreate(base.c_str(), scene, NULL, &created) : E_FAIL;
+    if (SUCCEEDED(hr))
+        hr = XuiSceneNavigateForward(top, FALSE, created, XUSER_INDEX_FOCUS);
+    Log("1888 open %S over %S: %08X", scene, ElementId(top).c_str(), (unsigned)hr);
+    if (SUCCEEDED(hr))
+        Blades1888ScreenOpened();
+    return SUCCEEDED(hr);
+}
+
+std::wstring Dotted(const IN_ADDR& a)
+{
+    wchar_t b[20];
+    _snwprintf_s(b, 20, _TRUNCATE, L"%u.%u.%u.%u", a.S_un.S_un_b.s_b1, a.S_un.S_un_b.s_b2, a.S_un.S_un_b.s_b3,
+                 a.S_un.S_un_b.s_b4);
+    return b;
+}
+
+// The connection as SlopDash sees it (Network Settings > Edit Settings, shown
+// only: the console's own network setup is kept as it is).
+std::wstring NetworkDetails()
+{
+    DWORD link = XNetGetEthernetLinkStatus();
+    bool up = (link & XNET_ETHERNET_LINK_ACTIVE) != 0;
+    XNADDR addr;
+    ZeroMemory(&addr, sizeof(addr));
+    DWORD got = XNetGetTitleXnAddr(&addr);
+    bool haveIp = got != XNET_GET_XNADDR_PENDING && addr.ina.s_addr;
+    wchar_t b[512];
+    _snwprintf_s(b, 512, _TRUNCATE,
+                 L"Network: %s\r\nIP Settings: %s\r\nIP Address: %s\r\n"
+                 L"MAC Address: %02X-%02X-%02X-%02X-%02X-%02X\r\nSpeed: %s",
+                 !up ? L"Disconnected" : (link & XNET_ETHERNET_LINK_WIRELESS) ? L"Wireless" : L"Wired",
+                 (got & XNET_GET_XNADDR_DHCP) ? L"Automatic" : (got & XNET_GET_XNADDR_STATIC) ? L"Manual" : L"Unknown",
+                 haveIp ? Dotted(addr.ina).c_str() : L"none", addr.abEnet[0], addr.abEnet[1], addr.abEnet[2],
+                 addr.abEnet[3], addr.abEnet[4], addr.abEnet[5],
+                 !up ? L"-"
+                            : (link & XNET_ETHERNET_LINK_100MBPS) ? L"100 Mbps" : L"10 Mbps");
+    return b;
+}
+
+// --- Test Connection (network#2010_TestingNetwork.xur, C2010_TestingNetwork) ----------
+// 1888's own test screen and rows, with SlopDash's own tests: the adapter, the
+// wireless network, the IP address, DNS (consolemods.org), and in Xbox Live's
+// row the internet (an HTTPS request to ConsoleMods, as the store makes). MTU,
+// ICMP and NAT were Xbox Live's own checks: "Not Run" (1888's words).
+volatile LONG g_netTest = 0;            // 0 idle, 1 running, 2 done
+volatile LONG g_dnsOk = 0, g_webOk = 0;
+
+DWORD WINAPI NetTestThread(LPVOID)
+{
+    unsigned sock = 0;
+    std::string err;
+    g_dnsOk = NetStartup() && NetConnect("consolemods.org", 443, sock, err) ? 1 : 0;
+    if (g_dnsOk)
+        NetClose(sock);
+    std::vector<unsigned char> body;
+    int status = 0;
+    g_webOk = g_dnsOk && HttpsGet("https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini", body, status, err,
+                                  64 * 1024) ? 1 : 0;
+    Log("network test: dns %d, internet %d (%d)%s%s", (int)g_dnsOk, (int)g_webOk, status, err.empty() ? "" : " ",
+        err.c_str());
+    g_netTest = 2;
+    return 0;
+}
+
+void TestRow(HXUIOBJ scene, int row, int result, const wchar_t* text = NULL)
+{
+    // result: 1 passed, 0 failed, -1 not run, -2 running
+    wchar_t id[16];
+    _snwprintf_s(id, 16, _TRUNCATE, L"scnTestItem%d", row);
+    HXUIOBJ item = Child(scene, id);
+    if (!item)
+        return;
+    HXUIOBJ pass = Child(item, L"txtPassPass"), fail = Child(item, L"txtPassFail"), spin = Child(item, L"loadingSpin");
+    if (spin)
+        XuiElementSetShow(spin, result == -2);
+    if (pass)
+    {
+        if (result == 1 && text)
+            XuiControlSetText(pass, text);
+        XuiElementSetShow(pass, result == 1);
+    }
+    if (fail)
+    {
+        if (result != 1 && result != -2)
+            XuiControlSetText(fail, text ? text : result == -1 ? L"Not Run" : L"Failed");
+        XuiElementSetShow(fail, result == 0 || result == -1 || (result == 1 && !pass));
+        if (result == 1 && !pass && text)
+            XuiControlSetText(fail, text);
+    }
+    if (HXUIOBJ d = Child(item, L"txtItemDescription"))
+        XuiElementSetOpacity(d, result == -2 ? 0.5f : 1.0f);
+}
+
+void FillNetTest(HXUIOBJ obj)
+{
+    DWORD link = XNetGetEthernetLinkStatus();
+    bool up = (link & XNET_ETHERNET_LINK_ACTIVE) != 0, wireless = (link & XNET_ETHERNET_LINK_WIRELESS) != 0;
+    XNADDR addr;
+    ZeroMemory(&addr, sizeof(addr));
+    DWORD got = XNetGetTitleXnAddr(&addr);
+    bool ip = got != XNET_GET_XNADDR_PENDING && addr.ina.s_addr;
+    // (the adapter's row: its kind where it passed, else Failed; 1888 put the
+    // kind in labDeviceType over the same spot)
+    SetText(obj, L"labDeviceType", L"");
+    TestRow(obj, 0, up ? 1 : 0, up ? (wireless ? L"Wireless" : L"Wired") : L"Failed");
+    TestRow(obj, 1, wireless ? (up ? 1 : 0) : 1, wireless ? NULL : L"Not Used");
+    TestRow(obj, 2, ip ? 1 : 0, ip ? Dotted(addr.ina).c_str() : NULL);
+    bool done = g_netTest == 2;
+    TestRow(obj, 3, done ? (g_dnsOk ? 1 : 0) : -2, done && g_dnsOk ? L"Confirmed" : NULL);
+    TestRow(obj, 4, -1);
+    TestRow(obj, 5, -1);
+    TestRow(obj, 6, done ? (g_webOk ? 1 : 0) : -2, done && g_webOk ? L"Connected" : NULL);
+    TestRow(obj, 7, -1);
+    SetText(obj, L"labNatType", L"");
+}
+
+const DWORD kNetTestTimer = 0x4E544531;     // "NTE1"
+
+HRESULT NetTestProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+    {
+        XuiSetTimer(obj, kNetTestTimer, 30);
+        if (g_netTest != 1)
+        {
+            g_netTest = 1;
+            HANDLE t = CreateThread(NULL, 256 * 1024, NetTestThread, NULL, 0, NULL);
+            if (t)
+                CloseHandle(t);
+            else
+                g_netTest = 2;
+        }
+    }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kNetTestTimer)
+    {
+        XuiKillTimer(obj, kNetTestTimer);
+        // Xbox Live's row is the internet's here; the per-row "More Info" and
+        // the Xbox Dashboard / Start legends aren't used.
+        if (HXUIOBJ live = Child(obj, L"scnTestItem6"))
+        {
+            Show(live, L"LiveLogo", false);
+            Show(live, L"txtItemDescription", true);
+            SetText(live, L"txtItemDescription", L"Internet");
+        }
+        SetText(obj, L"txt_Header", L"Test Connection");
+        for (int i = 0; i < 8; i++)
+        {
+            wchar_t id[16];
+            _snwprintf_s(id, 16, _TRUNCATE, L"btn_Test%d", i);
+            Show(obj, id, false);
+        }
+        SetText(obj, L"legend_y", L"");
+        SetText(obj, L"legend_x", L"");
+        SetText(obj, L"legend_a", L"");
+        FillNetTest(obj);
+        XuiElementSetFocus(obj);
+        if (g_netTest != 2)
+            XuiSetTimer(obj, kNetTestTimer + 1, 250);
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kNetTestTimer + 1)
+    {
+        FillNetTest(obj);
+        if (g_netTest == 2)
+            XuiKillTimer(obj, kNetTestTimer + 1);
+        msg->bHandled = TRUE;
+    }
+    return S_OK;
+}
+
+// Edit Settings (network#2012_TestInformation.xur's text page): the details.
+HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kNetTestTimer + 2, 30);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kNetTestTimer + 2)
+    {
+        XuiKillTimer(obj, kNetTestTimer + 2);
+        SetText(obj, L"txt_Header", L"Network Details");
+        if (HXUIOBJ edit = Child(obj, L"edit_TF"))
+            XuiControlSetText(edit, NetworkDetails().c_str());
+        Show(obj, L"cntlLoader", false);
+        msg->bHandled = TRUE;
+    }
+    return S_OK;
+}
+
+// Network Settings' list (network#ConnStatus.xur: Test Xbox Live Connection,
+// Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
+// Defaults).
+void NetworkAction(HXUIOBJ obj, int item)
+{
+    switch (item)
+    {
+    case 0: OpenOver(obj, L"network", L"2010_TestingNetwork.xur"); break;
+    case 1: SayBox(L"Test Media Connection", L"Cannot Test. Media Streaming Not Supported"); break;
+    case 2: OpenOver(obj, L"network", L"2012_TestInformation.xur"); break;
+    case 3: SayBox(L"Windows Connect Now", L"Not Supported"); break;
+    default: SayBox(L"Restore to Factory Defaults", L"Not Available"); break;
+    }
+}
+
 // --- Network Settings: the connection's status -----------------------------------------
 // network#ConnStatus.xur (CConnStatus): link and activity lights, the network,
 // and the console's address in the panel.
@@ -2644,6 +2883,18 @@ HRESULT ConnStatusProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
         SetText(main, L"txt_MetaBody", body);
         Show(obj, L"ctlLoading", false);
         msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+    {
+        HXUIOBJ list = Find(obj, L"list_items");
+        bool fromList = false;
+        for (HXUIOBJ o = ((XUINotify*)msg->pvData)->hObjSource; o && !fromList; XuiElementGetParent(o, &o))
+            fromList = o == list;
+        if (fromList && !HudOpen())
+        {
+            NetworkAction(obj, XuiListGetCurSel(list, NULL));
+            msg->bHandled = TRUE;
+        }
     }
     return S_OK;
 }
@@ -2979,6 +3230,64 @@ void FillNowPlaying(HXUIOBJ obj)
         XuiControlSetText(c, L"");
 }
 
+// System > Computers (dashcomm#742_SelectNetworkDevice.xur): SlopDash streams
+// from no PC.
+HRESULT ComputersProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    // (its buttons' panel, 742_metaByDevice, is DashScene's: XUI passes the
+    // message on to the base class's proc)
+    if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        if (id == L"btnWindowsMedia" || id == L"btnMediaCenter")
+        {
+            SayBox(id == L"btnMediaCenter" ? L"Windows Media Center" : L"Windows-based PC",
+                   L"Cannot Connect. Not Supported");
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
+// System > Family Settings (consoles#dashSysCslSetPControlSelect.xur) and its
+// Console Controls (dashSysCslSetPControl.xur): 1888's code filled their
+// rating lists and kept the pass code; none of it is here, and a wrong change
+// could lock games away, so their entries say so instead of opening empty
+// screens. Done goes back.
+const DWORD kFamilyTimer = 0x46414D31;          // "FAM1"
+
+HRESULT FamilyProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    static const wchar_t* const kOff[] = { L"btnLive", L"btnGame", L"btnMovie", L"btnLiveA", L"btnLiveC", L"btnXbox",
+                                           L"btnPass", L"btnReset" };
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kFamilyTimer, 30);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kFamilyTimer)
+    {
+        XuiKillTimer(obj, kFamilyTimer);
+        for (int i = 0; i < 8; i++)
+            if (HXUIOBJ b = Child(obj, kOff[i]))
+                SetStringProperty(b, L"PressPath", L"");      // (no empty screen behind them)
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        for (int i = 0; i < 8; i++)
+            if (id == kOff[i])
+            {
+                SayBox(L"Family Settings", L"Not Available");
+                msg->bHandled = TRUE;
+            }
+        if (id == L"btnDone")
+        {
+            Blades1888Back();
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
 HRESULT MediaScreenProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     if (msg->dwMessage == XM_INIT)
@@ -3005,10 +3314,16 @@ const StandInInfo kSceneClasses[] = {
     { L"SlopMarketplaceHub", L"XuiScene", 0, { 0 } },
     { L"VideosMainScene", L"DashScene", 0, { 0 } },
     { L"NowPlayingScene", L"XuiScene", 0, { 0 } },
+    { L"C2010_TestingNetwork", L"XuiScene", 0, { 0 } },
+    { L"C2012_TestInformation", L"XuiScene", 0, { 0 } },
+    { L"NetworkDeviceSelectScene", L"DashScene", 0, { 0 } },
+    { L"dashPControlSelect", L"DashScene", 0, { 0 } },
+    { L"dashPControlSettingsMenu", L"DashScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
                                      MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
-                                     MediaScreenProc };
+                                     MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
+                                     FamilyProc, FamilyProc };
 
 }  // namespace launch
 

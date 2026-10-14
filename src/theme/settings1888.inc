@@ -3,9 +3,8 @@
 // screen's "Current Setting" (labCurrentSettings; Display's labCurrentSetting),
 // the lists its code supplied (time zones, locales, remote controls, HDTV
 // modes, the clock's spinners), and the changes it made (platform/xconfig.h,
-// as 1888's dash.xex writes them). Display and Locale are shown, not changed:
-// a display change needs 1888's can-you-see-it check, and a locale's country
-// code isn't known for every locale. System Info shows the console's details;
+// as 1888's dash.xex writes them). Display is shown, not changed: a display
+// change needs 1888's can-you-see-it check (a mode switch with a revert). System Info shows the console's details;
 // its file's text and A (a factory reset) aren't used.
 // Included in blades1888.cpp (namespace launch).
 
@@ -398,9 +397,22 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         msg->bHandled = TRUE;
         return S_OK;
     }
-    if (msg->dwMessage != XM_NOTIFY || ((XUINotify*)msg->pvData)->dwNotify != XN_PRESS)
+    // A on a list item: its press, or the key itself where the list sends no
+    // press (the Locale list didn't: the test of 2026-10-14).
+    HXUIOBJ source = NULL;
+    if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+        source = ((XUINotify*)msg->pvData)->hObjSource;
+    else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A)
+    {
+        static const wchar_t* const kLists[] = { L"lstCountries", L"lstTimezone", L"listChannels", L"listOptions" };
+        HXUIOBJ focus = XuiElementGetFocus();
+        for (int i = 0; i < 4 && !source; i++)
+            if (HXUIOBJ l = Child(obj, kLists[i]))
+                if (FromWithin(focus, l))
+                    source = focus;
+    }
+    if (!source)
         return S_OK;
-    HXUIOBJ source = ((XUINotify*)msg->pvData)->hObjSource;
     std::wstring id = ElementId(source);
     HXUIOBJ list = Child(obj, L"listOptions");
     bool handled = true;
@@ -440,13 +452,22 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         xconfig::SetZone(ListPick(Child(obj, L"lstTimezone")));
         SetCurrent(obj, xconfig::TimeZoneText());
     }
+    else if (cls == L"dashCountrySettings" && FromWithin(source, Child(obj, L"lstCountries")))
+    {
+        // (the list leaves out "Unknown": item i is locale i + 1)
+        int locale = ListPick(Child(obj, L"lstCountries")) + 1;
+        bool ok = xconfig::SetLocale(locale);
+        Log("console settings: locale %d: %s", locale, ok ? "written" : "not written");
+        if (ok)
+            SetCurrent(obj, xconfig::LocaleName(locale));
+    }
     else if (cls == L"dashRemoteC" && FromWithin(source, Child(obj, L"listChannels")))
     {
         xconfig::SetRemote(ListPick(Child(obj, L"listChannels")));
         SetCurrent(obj, xconfig::RemoteName(xconfig::RemoteIndex()));
     }
     else
-        handled = false;                    // (Display, Locale: shown only)
+        handled = false;                    // (Display: shown only)
     if (handled)
         msg->bHandled = TRUE;
     return S_OK;

@@ -289,6 +289,23 @@ const wchar_t* LocaleName(int index)
     return index >= 0 && index < kLocaleCount ? kLocaleNames[index] : L"";
 }
 
+bool SetLocale(int index)
+{
+    // XC_LOCALE_* (1 Australia .. 43 United Arab Emirates) -> XONLINE_COUNTRY_*
+    // of the same name (the XDK's xconfig.h and xonline.h); 38 Worldwide: none.
+    static const BYTE kCountryOf[] = { 0,  6,  5,  8,  13, 16, 19, 20, 21, 23, 25, 32, 34, 24, 37, 39, 42, 46, 44, 50, 53, 56,
+                                     71, 74, 76, 75, 82, 84, 91, 93, 109, 31, 90, 18, 101, 35, 103, 88, 0, 99, 4, 89, 45, 1 };
+    if (index <= 0 || index >= (int)sizeof(kCountryOf) || !kCountryOf[index])
+        return false;
+    BYTE c = kCountryOf[index];
+    return Write(kUser, kCountry, &c, 1);
+}
+
+bool SetLanguage(DWORD language)
+{
+    return language >= 1 && language <= 0x11 && Write(kUser, kLanguage, &language, sizeof(language));
+}
+
 int CurrentLocale()
 {
     DWORD l = XGetLocale();

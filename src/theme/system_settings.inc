@@ -944,7 +944,22 @@ HRESULT LanguageSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
     }
     if (it != g_screens.end())
         return ListScreenMessage(obj, it->second, msg);
-    // The console's Language setting (read only for now): the current one highlighted.
+    // The console's Language setting: A on a language makes it the console's.
+    if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
+        IsFrom(((XUINotify*)msg->pvData)->hObjSource, Child(obj, L"lstLanguages")))
+    {
+        int i = XuiListGetCurSel(Child(obj, L"lstLanguages"), NULL);
+        if (i >= 0 && i < kLanguageCount)
+        {
+            bool ok = xconfig::SetLanguage(kLanguageIds[i]);
+            Log("console settings: language %u: %s", (unsigned)kLanguageIds[i], ok ? "written" : "FAILED");
+            if (ok)
+                SetLabel(obj, L"labCurrentSettings", kLanguageNames[i]);
+        }
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    // The current one highlighted.
     if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kSettingsTimer)
     {
         XuiKillTimer(obj, kSettingsTimer);
