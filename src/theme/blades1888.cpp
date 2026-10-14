@@ -8,6 +8,7 @@
 #include <map>
 #include <algorithm>
 #include <stdio.h>
+#include <wctype.h>
 
 #include "core/library.h"
 #include "platform/achievements.h"
@@ -1028,6 +1029,85 @@ void HideBlade(HXUIOBJ content, HXUIOBJ focus)
     }
 }
 
+// --- legends -----------------------------------------------------------------------
+// The A/B/X/Y legends at the foot of the blades and of every screen opened
+// from them. 1888's scenes carry all four, the unused ones without text
+// (legend_y, navX, btnY...), and its code hid those; a blade's X, Sign Out,
+// was there only for someone signed in. Here, every 300 ms (the level timer):
+// a legend without text, or Sign Out with nobody signed in, is hidden; one
+// hidden here shows again once it has something to say. Legends other code
+// hides (a blade's, under a screen opened from it) are left alone.
+bool IsLegendId(const std::wstring& raw)
+{
+    // (legend_a, Legend_A, "Legend X", navA, btnA...)
+    std::wstring id = raw;
+    for (size_t i = 0; i < id.size(); i++)
+        id[i] = (wchar_t)towlower(id[i]);
+    static const wchar_t* const kPrefixes[] = { L"legend_", L"legend ", L"nav", L"btn" };
+    for (int i = 0; i < 4; i++)
+    {
+        size_t n = wcslen(kPrefixes[i]);
+        if (id.size() == n + 1 && !id.compare(0, n, kPrefixes[i]) && wcschr(L"abxy", id[n]))
+            return true;
+    }
+    return false;
+}
+
+void CollectLegends(HXUIOBJ obj, int depth, std::vector<HXUIOBJ>& out)
+{
+    for (HXUIOBJ c = NULL; SUCCEEDED(c ? XuiElementGetNext(c, &c) : XuiElementGetFirstChild(obj, &c)) && c;)
+    {
+        D3DXVECTOR3 at(0, 0, 0);
+        if (IsLegendId(ElementId(c)))
+        {
+            // (the legend row: 1888's legends sit at y 611 and 639)
+            if (SUCCEEDED(XuiElementGetPosition(c, &at)) && at.y >= 560.0f)
+                out.push_back(c);
+        }
+        else if (depth > 0)
+            CollectLegends(c, depth - 1, out);
+    }
+}
+
+HXUIOBJ g_legendTop = NULL;
+std::vector<HXUIOBJ> g_legends;
+std::vector<HXUIOBJ> g_legendsHidden;       // the ones hidden here
+
+void TidyLegends(HXUIOBJ top)
+{
+    if (top != g_legendTop)
+    {
+        g_legendTop = top;
+        g_legends.clear();
+        // (the ones hidden here stay on record: the blades' Sign Out, hidden
+        // while nobody was signed in, comes back after a screen in between)
+        if (top)
+            CollectLegends(top, 2, g_legends);
+    }
+    bool someone = SignedInUser() >= 0;
+    for (size_t i = 0; i < g_legends.size(); i++)
+    {
+        HXUIOBJ l = g_legends[i];
+        LPCWSTR text = XuiControlGetText(l);
+        bool says = false;
+        for (LPCWSTR t = text; t && *t && !says; t++)
+            says = !iswspace(*t);
+        bool wanted = says && (someone || !text || wcscmp(text, L"Sign Out"));
+        std::vector<HXUIOBJ>::iterator mine = std::find(g_legendsHidden.begin(), g_legendsHidden.end(), l);
+        if (!wanted && XuiElementIsShown(l))
+        {
+            XuiElementSetShow(l, FALSE);
+            if (mine == g_legendsHidden.end())
+                g_legendsHidden.push_back(l);
+        }
+        else if (wanted && mine != g_legendsHidden.end())
+        {
+            XuiElementSetShow(l, TRUE);
+            g_legendsHidden.erase(mine);
+        }
+    }
+}
+
 // The blade content a button is in: up to the blade's slot (scContainer) or
 // its tab (the System blade's content sits in its tab directly).
 HXUIOBJ ContentOf(HXUIOBJ from)
@@ -1060,6 +1140,8 @@ HRESULT OpenFromBlades(HXUIOBJ from, HXUIOBJ scene)
 {
     if (!g_root || !OnBlades(from))
         return E_NOTIMPL;
+    if (!scene)
+        return S_OK;                // (only asked whether it would)
     HXUIOBJ focus = XuiElementGetFocus();
     HRESULT hr = XuiSceneNavigateForward(g_root, TRUE, scene, XUSER_INDEX_FOCUS);
     HXUIOBJ content = ContentOf(from);
@@ -1168,6 +1250,54 @@ const wchar_t* OwnDescription(const std::wstring& id)
 // from 1888's Arcade code (CMyArcadeMetaScene, CDownloadMetaScene,
 // CRecentGameMetaScene), in its own words (arcade#Strings.xus); the files
 // hold "<text>" and "<live prompt text>".
+// Music and Pictures (music#1000_metaByDevice.xur, pictures#900_metaByDevice.xur,
+// classes MediaSourceMetadataScene / PicturesMetadataScene): the focused
+// source's name, icon and 1888's own words for it (the packages' Strings.xus:
+// music 13, 32, 34, 41, 69; pictures 3, 5, 7, 16, 18) instead of the files'
+// "<Source Name>" / "<Text>" placeholders and the "connecting" animation.
+struct SourceWords { const wchar_t* button; const wchar_t* name; const wchar_t* icon; const wchar_t* words; };
+const SourceWords kMusicSources[] = {
+    { L"navMusicPlayer", L"Music Player", L"ico_96x_Music.png", L"To play music, select a music source." },
+    { L"navOption1", L"Hard Drive", L"ico_96x_HD.png", L"Listen to music stored on your Xbox 360 Hard Drive." },
+    { L"navOption2", L"Computer", NULL, L"Stream music from a Windows-based PC." },
+    { L"navOption3", L"Current Disc", NULL, L"To listen to or rip music from a CD, insert a disc." },
+    { L"navOption4", L"Portable Device", NULL, L"Listen to music stored on the connected portable device." },
+};
+const SourceWords kPictureSources[] = {
+    { L"btnOption1", L"Computer", NULL, L"View pictures from a Windows-based PC." },
+    { L"btnOption2", L"Digital Camera", L"ico_96x_Camera.png",
+      L"To view pictures stored on a digital camera, connect the camera to your console's USB port." },
+    { L"btnOption3", L"Current Disc", L"ico_96x_OpticalMedia.png", L"To view pictures on a data disc, insert the data disc." },
+    { L"btnOption4", L"Portable Device", L"ico_96x_folder.png", L"View pictures stored on the connected portable device." },
+};
+
+void MediaMeta(HXUIOBJ shown, const std::wstring& scene, const std::wstring& button)
+{
+    const SourceWords* table = NULL;
+    size_t n = 0;
+    if (scene == L"1000_metaByDevice.xur")
+        table = kMusicSources, n = ARRAYSIZE(kMusicSources);
+    else if (scene == L"900_metaByDevice.xur")
+        table = kPictureSources, n = ARRAYSIZE(kPictureSources);
+    if (!shown || !table)
+        return;
+    const SourceWords* w = NULL;
+    for (size_t i = 0; i < n && !w; i++)
+        if (button == table[i].button)
+            w = &table[i];
+    SetText(shown, L"labelHeader", w ? w->name : L"");
+    SetText(shown, L"labelText", w ? w->words : L"");
+    SetText(shown, L"labelSecondaryText", L"");
+    if (HXUIOBJ spinner = Find(shown, L"labelConnectingAnimation"))
+        XuiElementSetShow(spinner, FALSE);
+    if (HXUIOBJ icon = Find(shown, L"imageMediaSourceIcon"))
+    {
+        if (w && w->icon)
+            XuiImageElementSetImagePath(icon, w->icon);
+        XuiElementSetShow(icon, w && w->icon);
+    }
+}
+
 void ArcadeMeta(HXUIOBJ shown, const std::wstring& scene)
 {
     HXUIOBJ text = Find(shown, L"lblText");
@@ -1214,17 +1344,49 @@ void ArcadeMeta(HXUIOBJ shown, const std::wstring& scene)
 }
 
 // A focused button's panel scene in a DashScene's metaPanelScene.
-void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
+// Each panel shows one scene, recorded with the button it's for
+// (g_panelScene), so a second asker for the same panel finds it there: each
+// focus change built its scene twice, about 30 ms each (the crawl of
+// 2026-10-14).
+std::map<HXUIOBJ, std::pair<std::wstring, HXUIOBJ> > g_panelScene;     // panel: (scene|button, shown)
+
+// The panel's scene goes (only the panel's own: a handle another asker kept
+// may be stale).
+void DropMeta(HXUIOBJ panel, HXUIOBJ& shown)
 {
-    HXUIOBJ& shown = g_metaScenes[obj];
-    if (shown)
+    std::pair<std::wstring, HXUIOBJ>& onPanel = g_panelScene[panel];
+    if (shown && shown == onPanel.second && XuiHandleIsValid(shown))
     {
         XuiElementUnlink(shown);
         XuiDestroyObject(shown);
-        shown = NULL;
+        onPanel = std::make_pair(std::wstring(), (HXUIOBJ)NULL);
     }
+    shown = NULL;
+}
+
+void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
+{
+    HXUIOBJ& shown = g_metaScenes[obj];
+    std::pair<std::wstring, HXUIOBJ>& onPanel = g_panelScene[panel];
+    std::wstring key = scene + L"|" + g_metaFor[obj];
+    if (onPanel.second && onPanel.first == key && XuiHandleIsValid(onPanel.second))
+    {
+        if (shown != onPanel.second)
+            Log("1888 meta: %S already on the panel (asked by %S)", scene.c_str(), ElementId(obj).c_str());
+        shown = onPanel.second;
+        return;
+    }
+    if (onPanel.second && XuiHandleIsValid(onPanel.second))
+    {
+        XuiElementUnlink(onPanel.second);
+        XuiDestroyObject(onPanel.second);
+    }
+    onPanel = std::make_pair(key, (HXUIOBJ)NULL);
+    shown = NULL;
     AddScene(panel, L"dashmain", scene.c_str(), &shown);     // the resolver finds its package
+    onPanel.second = shown;
     ArcadeMeta(shown, scene);
+    MediaMeta(shown, scene, g_metaFor[obj]);
     // Computers (dashcomm#742_metaByDevice.xur): which computer is connected;
     // SlopDash connects to none, so 1888's own "not connected" words.
     if (scene == L"742_metaByDevice.xur")
@@ -1272,6 +1434,8 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
 {
     if (msg->dwMessage == XM_DESTROY)
     {
+        if (HXUIOBJ panel = Child(obj, L"metaPanelScene"))
+            g_panelScene.erase(panel);
         g_metaScenes.erase(obj);
         g_metaFor.erase(obj);
         g_metaPending.erase(obj);
@@ -1302,8 +1466,12 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
         std::wstring scene = g_metaPending[obj];
         g_metaPending.erase(obj);
         HXUIOBJ panel = Child(obj, L"metaPanelScene");
-        // (moved on past this blade meanwhile: nothing to build)
-        if (panel && !scene.empty() && XuiElementTreeHasFocus(obj))
+        // (moved on past this blade meanwhile, or to another of its buttons:
+        // nothing to build)
+        bool onIt = false;
+        for (HXUIOBJ f = XuiElementGetFocus(); f && f != obj && !onIt; XuiElementGetParent(f, &f))
+            onIt = ElementId(f) == g_metaFor[obj];
+        if (panel && !scene.empty() && XuiElementTreeHasFocus(obj) && onIt)
             BuildMetaScene(obj, panel, scene);
         msg->bHandled = TRUE;
         return;
@@ -1331,12 +1499,7 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
     if (shown && g_metaFor[obj] == id)
         return;
     g_metaFor[obj] = id;
-    if (shown)
-    {
-        XuiElementUnlink(shown);
-        XuiDestroyObject(shown);
-        shown = NULL;
-    }
+    DropMeta(panel, shown);
     if (i < scenes.size() && !scenes[i].empty() && !OwnDescription(id))
     {
         XuiControlSetText(panel, L"");
@@ -1350,7 +1513,15 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
             XuiSetTimer(obj, kMetaTimer, 350);
         }
         else
+        {
+            // (a message-of-the-day panel still waiting is for a button the
+            // focus has left: back from a screen, the focus passes the gamer
+            // card on its way to the button it had, and the card's panel came
+            // up over that button's: the crawl of 2026-10-14)
+            g_metaPending.erase(obj);
+            XuiKillTimer(obj, kMetaTimer);
             BuildMetaScene(obj, panel, scenes[i]);
+        }
         return;
     }
     g_metaPending.erase(obj);
@@ -1705,6 +1876,36 @@ void PressTray()
     ToggleTray();
 }
 
+// The Xbox Live blade's buttons that went to Xbox Live itself (Join, Connect,
+// Recover Gamertag): SlopDash runs offline, so the console's message box says
+// so (XShowMessageBoxUI: drawn by the Guide, in 1888's style with RetroGuide).
+void SayOffline(const wchar_t* title)
+{
+    static XOVERLAPPED ov;
+    static MESSAGEBOX_RESULT result;
+    static LPCWSTR buttons[] = { L"OK" };
+    int user = SignedInUser();
+    ZeroMemory(&ov, sizeof(ov));
+    DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, title,
+                                L"SlopDash runs offline, so Xbox Live sign-up and sign-in aren't available here. "
+                                L"Online play through community services is planned for Network Settings.",
+                                1, buttons, 0, XMB_ALERTICON, &result, &ov);
+    Log("1888 xbox live: %S: message box %u", title, (unsigned)r);
+}
+
+// The Xbox Live blade's banner: the Marketplace blade (SlopDash's homebrew
+// store), one blade left, as LB takes you there.
+void ToMarketplaceBlade()
+{
+    XINPUT_KEYSTROKE k;
+    ZeroMemory(&k, sizeof(k));
+    k.VirtualKey = VK_PAD_LSHOULDER;
+    k.Flags = XINPUT_KEYSTROKE_KEYDOWN;
+    XuiProcessInput(&k);
+    k.Flags = XINPUT_KEYSTROKE_KEYUP;
+    XuiProcessInput(&k);
+}
+
 HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     DashMeta(obj, msg, NULL);
@@ -1765,6 +1966,19 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             OpenSignIn();
             msg->bHandled = TRUE;
         }
+        else if ((ElementId(source) == L"btnJoinXbox" || ElementId(source) == L"btnConnect" ||
+                  ElementId(source) == L"btnUseExistingTag") && !HudOpen())
+        {
+            SayOffline(ElementId(source) == L"btnUseExistingTag" ? L"Recover Gamertag"
+                       : ElementId(source) == L"btnConnect"      ? L"Connect to Xbox Live"
+                                                                 : L"Join Xbox Live");
+            msg->bHandled = TRUE;
+        }
+        else if (ElementId(source) == L"btn_AdBanner" && Child(obj, L"btn_AdBanner") && !HudOpen())
+        {
+            ToMarketplaceBlade();
+            msg->bHandled = TRUE;
+        }
         else if (OpenScreen(source, obj))
             msg->bHandled = TRUE;
     }
@@ -1804,7 +2018,7 @@ public:
         XUI_ON_XM_TIMER(OnTimer)
     XUI_END_MSG_MAP()
 
-    CDashMain() : m_level(0), m_blade(0) {}
+    CDashMain() : m_level(0), m_blade(0), m_legendTicks(0) {}
 
     HRESULT OnInit(XUIMessageInit*, BOOL& bHandled)
     {
@@ -1916,12 +2130,40 @@ public:
         }
         if (HudOpen() || in->dwKeyCode != VK_PAD_A)
             return S_OK;
-        if (ElementId(XuiElementGetFocus()) == L"fakeGamerCard")
+        std::wstring focused = ElementId(XuiElementGetFocus());
+        if (focused == L"fakeGamerCard")
         {
             OpenSignIn();
             bHandled = TRUE;
         }
+        else if (focused == L"ctlGamerCard")
+        {
+            // Your own gamer card, as the console shows it (the Guide's, in
+            // 1888's GamerCard.xur with RetroGuide).
+            int user = SignedInUser();
+            XUID xuid = 0;
+            if (user >= 0 && XUserGetXUID(user, &xuid) == ERROR_SUCCESS)
+            {
+                DWORD r = XShowGamerCardUI(user, xuid);
+                Log("1888 gamer card: %u", (unsigned)r);
+                bHandled = TRUE;
+            }
+        }
         return S_OK;
+    }
+
+    // The screen in front: the blades (this scene) or one opened over them;
+    // NULL while the Guide's host has the focus.
+    HXUIOBJ FrontScene()
+    {
+        for (HXUIOBJ o = XuiElementGetFocus(); o; XuiElementGetParent(o, &o))
+        {
+            HXUIOBJ parent = NULL;
+            XuiElementGetParent(o, &parent);
+            if (parent == g_layer)
+                return o == g_hud ? NULL : o;
+        }
+        return m_hObj;
     }
 
     // How deep the focus is: 0 on the blades, 1 in a screen opened from them,
@@ -1983,6 +2225,8 @@ public:
         if (t->nId != kLevelTimer)
             return S_OK;
         bHandled = TRUE;
+        if (++m_legendTicks % 3 == 0)
+            TidyLegends(FrontScene());
         if (GetTickCount() < g_levelHoldUntil)
             return S_OK;
         LevelTo(Depth());
@@ -2032,6 +2276,7 @@ public:
 
 private:
     int m_level, m_blade;
+    unsigned m_legendTicks;
 };
 
 
@@ -2610,6 +2855,54 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
     return S_OK;
 }
 
+// Video (videos#VideosMain.xur, VideosMainScene) and the Music Player
+// (music#1028_NowPlaying.xur, NowPlayingScene): 1888's code filled them; with
+// nothing to list yet, 1888's own empty states (videos Strings.xus 0 "No
+// videos found."; music 34 "To play music, select a music source.") in place
+// of the files' placeholders ("<Message>", "<video title>", "<CURRENT ggg song
+// name>"...), and no endless "loading" animation.
+const DWORD kMediaFillTimer = 0x4D464C31;       // "MFL1"
+
+void FillEmptyVideos(HXUIOBJ obj)
+{
+    SetText(obj, L"labMessage", L"No videos found.");
+    SetText(obj, L"txtNumOfNum", L"");
+    if (HXUIOBJ c = Find(obj, L"ctlLoading"))
+        XuiElementSetShow(c, FALSE);
+    if (HXUIOBJ c = Find(obj, L"scnMetaData"))
+        XuiElementSetShow(c, FALSE);
+}
+
+void FillNowPlaying(HXUIOBJ obj)
+{
+    SetText(obj, L"labelSongTitle", L"");
+    SetText(obj, L"labelArtistName", L"");
+    SetText(obj, L"labelSongCount", L"");
+    SetText(obj, L"labelAsyncWorkText", L"To play music, select a music source.");
+    if (HXUIOBJ c = Find(obj, L"labelAsyncWorkAnimation"))
+        XuiElementSetShow(c, FALSE);
+    if (HXUIOBJ c = Find(obj, L"btnRipOrEdit"))
+        XuiElementSetShow(c, FALSE);
+    if (HXUIOBJ c = Find(obj, L"navY"))
+        XuiControlSetText(c, L"");
+}
+
+HRESULT MediaScreenProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kMediaFillTimer, 30);      // once its parts exist
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMediaFillTimer)
+    {
+        XuiKillTimer(obj, kMediaFillTimer);
+        if (Find(obj, L"listVideos"))
+            FillEmptyVideos(obj);
+        else if (Find(obj, L"labelSongTitle"))
+            FillNowPlaying(obj);
+        msg->bHandled = TRUE;
+    }
+    return S_OK;
+}
+
 const StandInInfo kSceneClasses[] = {
     { L"CGameShowcaseScene", L"XuiScene", 0, { 0 } },
     { L"DeviceSelectorScene", L"XuiScene", 0, { 0 } },
@@ -2618,9 +2911,12 @@ const StandInInfo kSceneClasses[] = {
     { L"MetaPanelScene", L"XuiScene", 0, { 0 } },
     { L"CAchievementsGridScene", L"DashScene", 0, { 0 } },
     { L"SlopMarketplaceHub", L"XuiScene", 0, { 0 } },
+    { L"VideosMainScene", L"DashScene", 0, { 0 } },
+    { L"NowPlayingScene", L"XuiScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
-                                     MetaPanelProc, AchievementsSceneProc, HubProc };
+                                     MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
+                                     MediaScreenProc };
 
 }  // namespace launch
 

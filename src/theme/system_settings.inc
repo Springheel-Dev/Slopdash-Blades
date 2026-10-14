@@ -57,7 +57,10 @@ ScreenOpener g_screenOpener = NULL;
 // Opens a settings screen over the one `from` is in, placed the same way.
 HRESULT OpenSettingsScreen(HXUIOBJ from, const wchar_t* xur)
 {
-    if (g_screenOpener)
+    // (asked first, with no scene: a screen made only to be thrown away, when
+    // it isn't from the blades, built its list twice - a game's Saved Games
+    // scanned every profile's content twice, 380 ms: the crawl of 2026-10-14)
+    if (g_screenOpener && g_screenOpener(from, NULL) != E_NOTIMPL)
     {
         std::wstring base;
         PackageLocator(L"consoles", base);
