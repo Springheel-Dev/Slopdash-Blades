@@ -14,6 +14,7 @@
 #include "platform/https.h"
 #include "platform/net.h"
 #include "platform/achievements.h"
+#include "platform/console.h"
 #include "platform/launcher.h"
 #include "platform/log.h"
 #include "platform/profiles.h"
@@ -3385,6 +3386,11 @@ void Blades1888Back()
 // the Game Library): its full-screen frames now. Waiting for the focus to
 // reach it (the depth check, every 100 ms) started them half a second after
 // the screen showed (the user's report: severely delayed).
+void Blades1888CancelPowerBox()
+{
+    launch::CancelPower();
+}
+
 void Blades1888ScreenOpened()
 {
     if (!launch::g_dashMain || launch::g_dashMain->Level() != 1)

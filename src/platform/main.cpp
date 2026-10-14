@@ -20,6 +20,7 @@
 
 #include "core/png.h"
 #include "platform/achievements.h"
+#include "platform/console.h"
 #include "platform/log.h"
 #include "platform/resources.h"
 #include "platform/fetcher.h"
@@ -779,6 +780,13 @@ public:
             Log("auto: analog audio %08X -> %08X: %s", (unsigned)f, (unsigned)to, ok ? "written" : "FAILED");
             g_autoKey = 0;
         }
+        else if (g_autoKey == 0xF00B)
+        {
+            // Test automation: System Info's power box closed unanswered (the
+            // Guide's key automation can't reach a title's box).
+            g_autoKey = 0;
+            Blades1888CancelPowerBox();
+        }
         else if (g_autoKey == 0xF004)
         {
             // Test automation: the Xbox (Guide) button itself, as xam's input
@@ -927,6 +935,11 @@ public:
             else if (id == XN_SYS_STORAGEDEVICESCHANGED && !g_launch)
                 RequestDiscCheck();
         }
+
+        // The hard drive's space: 10 s in, then every 10 minutes (a toast once
+        // it is almost full).
+        if (m_frame % 36000 == 600)
+            console::CheckSpace();
 
         // Focus changes: log them, and place any full-screen scene the focus is in.
         HXUIOBJ focus = XuiElementGetFocus();

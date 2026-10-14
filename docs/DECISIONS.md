@@ -83,3 +83,10 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **Red store warnings are short** (user, 2026-10-14): "Cannot Download. Aurora Only" (and the same form for the system partition, an unknown drive, sign in first).
 - **HTTPS:** the console's own TLS (xhttp.lib) fails with today's servers, so SlopDash uses BearSSL 0.6 (`third_party/bearssl`, MIT) with Mozilla's root store (`tools/trust_anchors.py`).
 - **User agent `SlopDash (Aurora compatible)`** (user's decision): ConsoleMods' Cloudflare lets through clients naming Aurora and challenges the rest.
+
+## Console management (2026-10-14)
+
+- **System Info** starts as 1888's did (dash 92121000: "Console Serial Number" from key 0x14, "Console ID" from XeKeysGetConsoleID's own text), then adds what SlopDash can see: IP address, the debug connection (xbdm.xex loaded), temperatures (SMC command 0x07, as libxenon reads them; 1888 never showed them), drives, video, language, the dashboard's build date and the system version. 1888's legal text is left out.
+- **Power menu** on System Info's Y (its scene has an unused Y legend): one box, Restart Dashboard / Restart Console / Turn Off Console. The values are 1888 xam's: HalReturnToFirmware(1) to restart (818DFC84), (5) to turn off (818EA440, after its own Turn Off box). A restart drops a softmod; the box says nothing about it.
+- **Low space** means under 2 GB free on the hard drive: one toast (xam's sad-face notification) when it goes low, again only after it has recovered.
+- **SlopDash's xex has the no-force-reboot privilege** (`<privilege id="0"/>`): without it xam exits the running title when the tray opens (1888 xam 818C2C54, the flag from XexCheckExecutablePrivilege(0) at launch), and DashLaunch then started SlopDash again.

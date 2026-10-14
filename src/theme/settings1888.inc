@@ -4,12 +4,13 @@
 // the lists its code supplied (time zones, locales, remote controls, HDTV
 // modes, the clock's spinners), and the changes it made (platform/xconfig.h,
 // as 1888's dash.xex writes them). Display is shown, not changed: a display
-// change needs 1888's can-you-see-it check (a mode switch with a revert). System Info shows the console's details;
-// its file's text and A (a factory reset) aren't used.
+// change needs 1888's can-you-see-it check (a mode switch with a revert). System Info shows the console's details
+// (temperatures live) and Y the power box; its file's A (a factory reset) isn't used.
 // Included in blades1888.cpp (namespace launch).
 
 const DWORD kCslTimer = 0x43534C31;             // "CSL1": once the screen's parts exist
 const DWORD kCslSelTimer = 0x43534C32;          // "CSL2": the lists' current item, once they're filled
+const DWORD kInfoTimer = 0x43534C33;            // "CSL3": System Info refreshed; the power box's answer
 
 std::wstring ClassOf(HXUIOBJ obj)
 {
@@ -185,25 +186,96 @@ std::wstring PalText()
     return L"PAL-60";
 }
 
+std::wstring Widen(const std::string& a)
+{
+    return std::wstring(a.begin(), a.end());
+}
+
+// System Info's text: 1888's first lines (consoles strings 311: "Console
+// Serial Number: %hs", "Console ID: %hs"; its legal text and dash version
+// left out), then the console as SlopDash sees it. Refreshed every 2 s while
+// shown (the temperatures).
 std::wstring SystemInfo()
 {
+    std::wstring s = L"Console Serial Number: " + Widen(console::SerialNumber());
+    s += L"\r\nConsole ID: " + Widen(console::ConsoleId());
+    std::wstring ip = console::IpAddress();
+    s += L"\r\nIP Address: " + (ip.empty() ? std::wstring(L"Not Connected") : ip);
+    if (console::DebugMonitorOn())
+        s += L"\r\nDebug Connection: On (Port 730)";
+    console::Temps t;
+    wchar_t b[128];
+    if (console::Temperatures(t))
+    {
+        _snwprintf_s(b, 128, _TRUNCATE, L"\r\nTemperature: CPU %.0f\x00B0" L"C, GPU %.0f\x00B0" L"C, Memory %.0f\x00B0" L"C",
+                     t.cpu, t.gpu, t.memory);
+        s += b;
+    }
     // (sizes as Memory shows them: GB of 2^30 bytes)
-    std::wstring s = L"Dashboard: SlopDash (Blades Homebrew)";
+    s += L"\r\n";
     static const struct { const char* root; const wchar_t* name; } kDrives[] = {
-        { "hdd:\\", L"Hard drive" }, { "usb:\\", L"USB storage" } };
+        { "hdd:\\", L"Hard Drive" }, { "usb:\\", L"USB Storage" } };
     for (int i = 0; i < 2; i++)
     {
-        ULARGE_INTEGER freeBytes, total;
-        if (!GetDiskFreeSpaceExA(kDrives[i].root, &freeBytes, &total, NULL))
+        ULONGLONG f = 0, total = 0;
+        if (!console::Space(kDrives[i].root, f, total))
             continue;
-        wchar_t b[96];
-        _snwprintf_s(b, 96, _TRUNCATE, L"\r\n%s: %.1f GB free of %.1f GB", kDrives[i].name,
-                     freeBytes.QuadPart / 1073741824.0, total.QuadPart / 1073741824.0);
+        _snwprintf_s(b, 128, _TRUNCATE, L"\r\n%s: %.1f GB free of %.1f GB%s", kDrives[i].name, f / 1073741824.0,
+                     total / 1073741824.0, i == 0 && f < console::kLowSpace ? L" (Almost Full)" : L"");
         s += b;
     }
     s += L"\r\nVideo: " + xconfig::DisplayText();
     s += L"\r\nLanguage: " + xconfig::LanguageText() + L", " + xconfig::LocaleText();
+    // (1888 ended with its dash's version, "D:2.0.1888.0")
+    s += L"\r\n\r\nDashboard: SlopDash (Blades Homebrew), built " + Widen(__DATE__);
+    std::wstring kernel = console::KernelVersion();
+    if (!kernel.empty())
+        s += L"\r\nSystem: " + kernel;
     return s;
+}
+
+// System Info's Y: the console's power, in the console's own box (the
+// Guide's, 1888's style with RetroGuide); the answer is looked for on the
+// screen's timer.
+XOVERLAPPED g_powerOv;
+MESSAGEBOX_RESULT g_powerResult;
+bool g_powerAsked = false;
+
+void AskPower()
+{
+    if (g_powerAsked)
+        return;
+    static LPCWSTR buttons[] = { L"Restart Dashboard", L"Restart Console", L"Turn Off Console" };
+    int user = SignedInUser();
+    ZeroMemory(&g_powerOv, sizeof(g_powerOv));
+    ZeroMemory(&g_powerResult, sizeof(g_powerResult));
+    DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, L"Power", L"Choose what to do.", 3, buttons, 0,
+                                XMB_NOICON, &g_powerResult, &g_powerOv);
+    g_powerAsked = r == ERROR_IO_PENDING;
+    Log("system info: power box %u", (unsigned)r);
+}
+
+void CancelPower()
+{
+    if (g_powerAsked)
+        Log("system info: power box closed: %u", (unsigned)XCancelOverlapped(&g_powerOv));
+}
+
+void PowerAnswered()
+{
+    if (!g_powerAsked || !XHasOverlappedIoCompleted(&g_powerOv))
+        return;
+    g_powerAsked = false;
+    DWORD r = XGetOverlappedResult(&g_powerOv, NULL, FALSE);
+    Log("system info: power answer %u, button %u", (unsigned)r, (unsigned)g_powerResult.dwButtonPressed);
+    if (r != ERROR_SUCCESS)
+        return;                         // (B: nothing)
+    if (g_powerResult.dwButtonPressed == 0)
+        console::RestartDashboard();
+    else if (g_powerResult.dwButtonPressed == 1)
+        console::Restart();
+    else if (g_powerResult.dwButtonPressed == 2)
+        console::TurnOff();
 }
 
 // The date and time screen: its spinners set to now; A sets the clock.
@@ -362,6 +434,12 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
             if (HXUIOBJ info = Child(obj, L"edInfo"))
                 XuiControlSetText(info, SystemInfo().c_str());
             Show(obj, L"btnA", false);          // no reset from here (the user's choice)
+            if (HXUIOBJ y = Child(obj, L"btnY"))
+            {
+                XuiControlSetText(y, L"Power");
+                XuiControlSetEnable(y, TRUE);
+            }
+            XuiSetTimer(obj, kInfoTimer, 2000);
         }
         XuiSetTimer(obj, kCslSelTimer, 300);
         msg->bHandled = TRUE;
@@ -379,14 +457,32 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         msg->bHandled = TRUE;
         return S_OK;
     }
-    // System Info: A does nothing (its file's A was a factory reset).
+    // System Info: A does nothing (its file's A was a factory reset); Y is
+    // the power box. Its text is refreshed every 2 s, the edit's scroll kept.
     if (cls == L"dashSystemReset")
     {
-        if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A)
+        if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kInfoTimer)
+        {
+            PowerAnswered();
+            if (HXUIOBJ info = Child(obj, L"edInfo"))
+            {
+                std::wstring now = SystemInfo();
+                LPCWSTR was = XuiControlGetText(info);
+                if (!was || now != was)
+                    XuiControlSetText(info, now.c_str());
+            }
             msg->bHandled = TRUE;
-        else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
-                 ElementId(((XUINotify*)msg->pvData)->hObjSource) == L"btnA")
+        }
+        else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A)
             msg->bHandled = TRUE;
+        else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+        {
+            std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+            if (id == L"btnY")
+                AskPower();
+            if (id == L"btnA" || id == L"btnY")
+                msg->bHandled = TRUE;
+        }
         return S_OK;
     }
     // The date and time: A sets the clock to what the spinners show.
