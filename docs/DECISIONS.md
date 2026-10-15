@@ -92,6 +92,13 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **Low space** means under 2 GB free on the hard drive: one toast (xam's sad-face notification) when it goes low, again only after it has recovered.
 - **SlopDash's xex has the no-force-reboot privilege** (`<privilege id="0"/>`): without it xam exits the running title when the tray opens (1888 xam 818C2C54, the flag from XexCheckExecutablePrivilege(0) at launch), and DashLaunch then started SlopDash again.
 
+## Trainers (2026-10-15)
+
+- **Aurora's form, so existing trainer packs work**: worked out from Aurora 0.7b's own code (its trainer discovery 82265DC0, parser 824641F8, launch 822957A0). A trainer is a system DLL .xex (module flags 0x8|0x2) with an XEX resource "aurora" (JSON: header, execinfo, metadata, cheats) and optionally "icon". Before the game starts it's loaded from memory (`XexLoadImageFromMemory`, name "dll.aurora.trainer", flags 8) and its export 2 called with 'AUOA' and the cheats' mask (bit n = cheat n); zero back means export 3, then unload. One stays loaded until the console restarts.
+- **The load runs on a system thread**, made suspended (ExCreateThread flag 2) and started on hardware thread 3 at priority 15, as Aurora's 82361AA8 does. From SlopDash's own thread the load was refused (C0000022); a thread made with flag 2 and not resumed never ran.
+- **SlopDash's own folder**: `game:\Trainers\<TitleID>\` (it relies on no other dashboard's), a trainer pack's `Trainers` folder copied in as it is. The chosen trainer is setting `trainer.<TitleID>`, its cheats `trainer.<TitleID>.<file>.cheats` (hex mask; the trainer's own defaults until changed).
+- **Not run on anyone's behalf**: trainers are third-party code; SlopDash's tests use its own test trainer (tests/trainer), which only records what it's given.
+
 ## Game content (2026-10-14)
 
 - **Switched-off DLC and title updates** wait in `<drive>:\RetroDash\Disabled\Content\<XUID>\<TID>\<type>\`, on the drive they were on: moving there and back is a rename, however big the package. It is SlopDash's own folder (it relies on no other dashboard's); the system only looks in `Content`.
