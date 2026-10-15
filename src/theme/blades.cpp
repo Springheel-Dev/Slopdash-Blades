@@ -592,20 +592,26 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
     }
     if (g.place != kPlaceGames)
     {
-        // An application or emulator: its own icon (if it has one), what it is
-        // and where it lives (no cover or description: it isn't in the catalog).
-        Place(shot, 12, 46, 381, 214, false);
+        // An application or emulator: its cover (XboxUnity has some homebrew's)
+        // or its own icon (if it has one), what it is and where it lives (no
+        // description: it isn't in the catalog).
+        bool hasShot = !cover.empty();
+        Place(shot, 12, 46, 110, 150, hasShot);
+        if (shot && hasShot)
+            XuiImageElementSetImagePath(shot, cover.c_str());
         for (int i = 0; i < 4; i++)
             if (HXUIOBJ part = Child(panel, kChrome[i]))
                 XuiElementSetShow(part, i < 3);
-        Place(icon, 12, 52, 64, 64, !g.icon.empty());
-        if (icon && !g.icon.empty())
+        std::vector<unsigned char> fetched;
+        bool hasIcon = !g.icon.empty() || !FetchedIconFile(index).empty() || FetchedIcon(index, fetched);
+        Place(icon, 12, 52, 64, 64, !hasShot && hasIcon);
+        if (icon && !hasShot && hasIcon)
             XuiImageElementSetImagePath(icon, IconLocator(index).c_str());
-        float x = g.icon.empty() ? 12.0f : 88.0f;
-        Place(kind, x, 52, 393 - x, 64, true);
+        float x = hasShot ? 134.0f : hasIcon ? 88.0f : 12.0f;
+        Place(kind, x, hasShot ? 46.0f : 52.0f, 393 - x, hasShot ? 150.0f : 64.0f, true);
         if (kind)
             XuiControlSetText(kind, g.place == kPlaceApps ? L"Application" : L"Emulator");
-        Place(desc, 12, 128, 381, 300, true);
+        Place(desc, 12, hasShot ? 206.0f : 128.0f, 381, hasShot ? 231.0f : 300.0f, true);
         std::string folder = g.path.substr(0, g.path.find_last_of('\\'));
         if (desc)
             XuiControlSetText(desc, std::wstring(folder.begin(), folder.end()).c_str());
@@ -651,30 +657,34 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
             XuiControlSetText(desc, d.description.c_str());
         return;
     }
-    Place(shot, 12, 46, 381, 214, false);
-    Place(icon, 12, 52, 64, 64, true);
-    if (icon)
+    // Not in the catalog: the cover the second look found (Original Xbox,
+    // homebrew), as the catalog's is placed, else the game's icon.
+    bool hasShot = !cover.empty();
+    Place(shot, 12, 46, 110, 150, hasShot);
+    if (shot && hasShot)
+        XuiImageElementSetImagePath(shot, cover.c_str());
+    Place(icon, 12, 52, 64, 64, !hasShot);
+    if (icon && !hasShot)
         XuiImageElementSetImagePath(icon, IconLocator(index).c_str());
-    Place(kind, 88, 52, 305, 64, true);
+    Place(kind, hasShot ? 134.0f : 88.0f, hasShot ? 46.0f : 52.0f, hasShot ? 259.0f : 305.0f, hasShot ? 150.0f : 64.0f, true);
     if (kind)
     {
         wchar_t buf[96];
         _snwprintf_s(buf, 96, _TRUNCATE, L"%s\r\nTitle ID %08X", KindText(g.kind), g.titleId);
         XuiControlSetText(kind, buf);
     }
-    Place(desc, 12, 128, 381, 300, true);
+    Place(desc, 12, hasShot ? 206.0f : 128.0f, 381, hasShot ? 231.0f : 300.0f, true);
     if (desc)
         XuiControlSetText(desc, IsBoilerplate(g.description) ? L"" : g.description.c_str());
 }
 
 // Nothing in this list (no emulators installed yet...): the list's count and
-// panel go, and a line says where they come from.
+// panel go, and a line says so (the user's words, 2026-10-15: "No emulators
+// found.", nothing about the Marketplace).
 void ShowEmptyLibrary(HXUIOBJ scene)
 {
-    static const wchar_t* const kWhy[] = {
-        L"No games found.", L"No Arcade games found.", L"No games found.",
-        L"No applications found. The Marketplace's Homebrew Apps and Dashboards install them here.",
-        L"No emulators found. The Marketplace's Emulators install them here." };
+    static const wchar_t* const kWhy[] = { L"No games found.", L"No Arcade games found.", L"No games found.",
+                                           L"No applications found.", L"No emulators found." };
     if (HXUIOBJ panel = Descendant(scene, L"scnTitle"))
         XuiElementSetShow(panel, FALSE);
     if (HXUIOBJ totals = Descendant(scene, L"lblTotals"))
@@ -1904,22 +1914,6 @@ public:
 #include "theme/system_settings.inc"
 
 }  // namespace
-
-// Xbox Live Arcade > Last Played Game: the menu of the Arcade game started
-// last (settings: recent.title), from the Arcade games. False if none.
-bool OpenRecentArcadeGame(HXUIOBJ from)
-{
-    std::string v = GetSetting("recent.title");
-    unsigned tid = v.empty() ? 0 : (unsigned)strtoul(v.c_str(), NULL, 16);
-    if (!tid)
-        return false;
-    SetLibraryScope(kScopeArcade);
-    const std::vector<library::Game>& games = Games();
-    for (size_t i = 0; i < games.size(); i++)
-        if (games[i].titleId == tid)
-            return SUCCEEDED(OpenGameMenu(from, (int)i));
-    return false;
-}
 
 // Blades' options (System > Themes > Y): the Homebrew blade takes the
 // Marketplace blade's place, left of Xbox LIVE. For now only its name changes:
