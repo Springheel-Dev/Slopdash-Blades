@@ -12,6 +12,8 @@
 namespace store {
 
 // The Marketplace hub's tiles, in order.
+// (kDashboards has no tile on the Marketplace any more, its items are on kApps;
+// the numbers stay: they name the hub's tiles, btnTile<shelf>)
 enum Shelf { kGames, kApps, kEmulators, kDashboards, kThemes, kOther, kShelfCount };
 const wchar_t* ShelfName(Shelf s);
 
