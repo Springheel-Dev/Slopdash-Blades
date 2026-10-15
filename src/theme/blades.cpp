@@ -515,7 +515,7 @@ bool SetFloatProperty(HXUIOBJ obj, const wchar_t* name, float value)
 // Text sizes in the info panel (the skin's label styles are much larger).
 const float kInfoPointSize = 14.0f, kDescriptionPointSize = 12.0f;
 
-// List V2 (Library View "listcover"): the panel shows the cover alone.
+// List & Description with Cover Art (Library View "list", its X): the panel shows the cover alone.
 bool g_listCoverMode = false;
 
 // A child of `parent` with this id, created (class, visual, place, size) if absent.
@@ -838,8 +838,8 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
             Log("library: scan paths changed; searching again");
             RefreshLibrary(obj);
         }
-        else if (CurrentLibraryView() != g_lv.id)
-            ApplyView(obj);                     // chosen in Library Settings
+        else if (LibraryViewStamp() != g_lv.stamp)
+            ApplyView(obj);                     // a view or its options chosen in Library Settings
     }
     else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_Y)
     {

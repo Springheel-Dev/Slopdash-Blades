@@ -14,9 +14,10 @@ bool SetScanPaths(const std::vector<std::string>& paths);
 // Set when the paths change: the library rescans when it next shows.
 bool TakeLibraryChanged();
 
-// Library views: ways to show the games. "default" is the list with each
-// game's icon and its cover and details beside it. Each view is a plug-in in
-// the library code; ones not built yet are listed as "coming soon".
+// Library views: ways to show the games, chosen for each library on its own
+// (the Game Library, Xbox Live Arcade, Emulators, Applications: the scope it
+// opens in, scanner.h). "list" is List & Description: the list, and the
+// highlighted game's description (or its cover art) beside it.
 struct LibraryView
 {
     const char* id;
@@ -26,8 +27,19 @@ struct LibraryView
 };
 
 const std::vector<LibraryView>& LibraryViews();
-std::string CurrentLibraryView();
+std::string CurrentLibraryView();           // the open library's (older names read as their new ones)
 bool SetLibraryView(const std::string& id);
+
+// Each view's own options, for the open library too.
+bool ListShowsCover();                      // List & Description: cover art instead of the description
+bool SetListShowsCover(bool cover);
+const int kGridMaxRows = 4, kGridMaxCols = 8;
+void LibraryGridSize(int& rows, int& cols);  // Grid: 1..4 rows of 1..8 covers
+bool SetLibraryGridSize(int rows, int cols);
+bool IndexIcons();                          // Index: small icons beside the names
+bool SetIndexIcons(bool on);
+// The view and its options in one string: the library redraws when it changes.
+std::string LibraryViewStamp();
 
 // A name the user gave a game (Game Settings > Rename), by title ID; "" if none.
 std::wstring CustomGameName(unsigned titleId);
