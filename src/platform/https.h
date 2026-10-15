@@ -11,6 +11,11 @@
 bool HttpsGet(const std::string& url, std::vector<unsigned char>& body, int& status, std::string& error,
               size_t maxBytes = 4 * 1024 * 1024);
 
+// POST a form (application/x-www-form-urlencoded) with the given user agent;
+// true with the body of a 2xx response. No redirects are followed.
+bool HttpsPost(const std::string& url, const std::string& form, const std::string& userAgent,
+               std::vector<unsigned char>& body, int& status, std::string& error, size_t maxBytes = 256 * 1024);
+
 // Called as a download arrives (total 0: not known); false cancels.
 typedef bool (*DownloadProgress)(void* context, unsigned long long done, unsigned long long total);
 

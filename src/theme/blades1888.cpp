@@ -1991,6 +1991,12 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             MediaBladeSetup(obj);
         if (Child(obj, L"navSystemSetUp"))
             SystemBladeSetup(obj);
+        // The Xbox Live blade's Connect to Xbox Live / Join Xbox Live (no Xbox
+        // Live here): RetroAchievements, the online service SlopDash signs in to.
+        static const wchar_t* const kRaButtons[] = { L"btnConnect", L"btnJoinXbox" };
+        for (int i = 0; i < 2; i++)
+            if (HXUIOBJ b = Find(obj, kRaButtons[i]))
+                XuiControlSetText(b, L"RetroAchievements");
         if (Child(obj, L"btn_tray"))
         {
             XuiControlSetText(Child(obj, L"btn_tray"), TrayText());
@@ -2039,12 +2045,15 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             OpenSignIn();
             msg->bHandled = TRUE;
         }
-        else if ((ElementId(source) == L"btnJoinXbox" || ElementId(source) == L"btnConnect" ||
-                  ElementId(source) == L"btnUseExistingTag") && !HudOpen())
+        else if ((ElementId(source) == L"btnJoinXbox" || ElementId(source) == L"btnConnect") && !HudOpen())
         {
-            SayOffline(ElementId(source) == L"btnUseExistingTag" ? L"Recover Gamertag"
-                       : ElementId(source) == L"btnConnect"      ? L"Connect to Xbox Live"
-                                                                 : L"Join Xbox Live");
+            // (now RetroAchievements: ContentProc renames them)
+            Log("1888 retroachievements: %08X", (unsigned)OpenRetroAchievements(source));
+            msg->bHandled = TRUE;
+        }
+        else if (ElementId(source) == L"btnUseExistingTag" && !HudOpen())
+        {
+            SayOffline(L"Recover Gamertag");
             msg->bHandled = TRUE;
         }
         else if (ElementId(source) == L"btn_AdBanner" && Child(obj, L"btn_AdBanner") && !HudOpen())
