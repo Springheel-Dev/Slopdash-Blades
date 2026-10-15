@@ -347,7 +347,7 @@ public:
         memset(&m_ov, 0, sizeof(m_ov));
         wcscpy_s(m_text, L"https://");
         int user = SignedInUser();
-        DWORD r = XShowKeyboardUI(user < 0 ? 0 : user, VKBD_DEFAULT, L"https://", L"Add Repo",
+        DWORD r = ShowKeyboard(user < 0 ? 0 : user, VKBD_DEFAULT, L"https://", L"Add Repo",
                                   L"The full address of the repo's .ini file.", m_text, ARRAYSIZE(m_text), &m_ov);
         m_typing = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
         if (!m_typing)

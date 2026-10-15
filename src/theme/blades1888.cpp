@@ -748,6 +748,15 @@ void PlaceGuide()
 // Opens `scene` of `package` in the Guide. Returns the app scene, or NULL.
 HXUIOBJ HudShow(const wchar_t* package, const wchar_t* scene)
 {
+    // (one still sliding away goes now: RetroAchievements' password keyboard
+    // follows Done on the username's at once, and was refused)
+    if (g_hudApp && !g_hudState && g_hud)
+    {
+        XuiKillTimer(g_hud, kHudCloseTimer);
+        XuiElementUnlink(g_hudApp);
+        XuiDestroyObject(g_hudApp);
+        g_hudApp = NULL;
+    }
     if (g_hudApp || !g_layer)
         return NULL;
     if (!g_hud)
@@ -786,10 +795,13 @@ HXUIOBJ HudShow(const wchar_t* package, const wchar_t* scene)
     return app;
 }
 
+DWORD g_hudClosedAt = 0;                        // when the Guide last closed (B's fallback leaves that B alone)
+
 void HudClose()
 {
     if (!g_hudApp)
         return;
+    g_hudClosedAt = GetTickCount();
     HRESULT hr = g_hudState == 2 ? PlayRange(g_hud, L"FullToClosed", L"EndFullToClosed", false)
                                  : PlayRange(g_hud, L"HalfToClosed", L"EndHalfToClosed", false);
     Log("1888 guide: closing: %08X", (unsigned)hr);
@@ -978,6 +990,255 @@ void OpenGamerProfile()
 {
     HXUIOBJ app = HudShow(L"gamerprofile", L"GamerCardScene.xur");
     Log("1888 gamer profile: %s", app ? "shown" : "FAILED");
+}
+
+// --- The keyboard (vk.xex) ----------------------------------------------------------
+// 1888's own keyboard (vk#Keyboard.xur, class CKeyboardScene) in its Guide, for
+// SlopDash's text entry (Rename, RetroAchievements, Add Repo). Not the
+// console's XShowKeyboardUI: that's 17559's, dropped into the 1888 Guide blade,
+// its text tiny and its right column outside the blade (the user, 2026-10-15).
+// 1888's code for it isn't here; its key table is (1888 vk.xex at 917D1A38:
+// each key's text on its three pages, Alphabet, Accents and Symbols; LT / RT
+// step through them, labelled with the page they go to), and the keys do what
+// their names say: Caps (the alphabet's capitals), Space (Y), Backspace (X),
+// the cursor (LB / RB), Done (START).
+struct VkKey
+{
+    const wchar_t* id;
+    const wchar_t* page[3];
+};
+const VkKey kVkKeys[] = {
+    { L"Key.A", { L"a", L"\x00e0", L"," } }, { L"Key.B", { L"b", L"\x00e1", L";" } },
+    { L"Key.C", { L"c", L"\x00e2", L":" } }, { L"Key.D", { L"d", L"\x00e3", L"'" } },
+    { L"Key.E", { L"e", L"\x00e4", L"\"" } }, { L"Key.F", { L"f", L"\x00e5", L"!" } },
+    { L"Key.G", { L"g", L"\x00f1", L"?" } }, { L"Key.H", { L"h", L"\x00e8", L"[" } },
+    { L"Key.I", { L"i", L"\x00e9", L"]" } }, { L"Key.J", { L"j", L"\x00ea", L"{" } },
+    { L"Key.K", { L"k", L"\x00eb", L"}" } }, { L"Key.L", { L"l", L"\x00fe", L"`" } },
+    { L"Key.M", { L"m", L"\x00e7", L"$" } }, { L"Key.N", { L"n", L"\x00fd", L"\x00a3" } },
+    { L"Key.O", { L"o", L"\x00ec", L"<" } }, { L"Key.P", { L"p", L"\x00ed", L">" } },
+    { L"Key.Q", { L"q", L"\x00ee", L"(" } }, { L"Key.R", { L"r", L"\x00ef", L")" } },
+    { L"Key.S", { L"s", L"\x00f9", L"\x20ac" } }, { L"Key.T", { L"t", L"\x00fa", L"\x00a5" } },
+    { L"Key.U", { L"u", L"\x00fb", L"\x00a4" } }, { L"Key.V", { L"v", L"\x00f2", L"|" } },
+    { L"Key.W", { L"w", L"\x00f3", L"=" } }, { L"Key.X", { L"x", L"\x00f4", L"*" } },
+    { L"Key.Y", { L"y", L"\x00f5", L"/" } }, { L"Key.Z", { L"z", L"\x00f0", L"+" } },
+    { L"Key.@", { L"@", L"\x00f8", L"@" } }, { L"Key.0", { L"0", L"\x00d7", L"&" } },
+    { L"Key.1", { L"1", L"\x0153", L"\x00a1" } }, { L"Key.2", { L"2", L"\x00e6", L"\x00bf" } },
+    { L"Key.3", { L"3", L"\x00df", L"%" } }, { L"Key.4", { L"4", L"\x00ff", L"\x00ab" } },
+    { L"Key.5", { L"5", L"\x00ba", L"\x00bb" } }, { L"Key.6", { L"6", L"\x00aa", L"#" } },
+    { L"Key.7", { L"7", L"\x00fc", L"~" } }, { L"Key.8", { L"8", L"\x00b5", L"^" } },
+    { L"Key.9", { L"9", L"\x0161", L"\\" } }, { L"Key._", { L"_", L"_", L"_" } },
+    { L"Key.-", { L"-", L"\x00f6", L"-" } }, { L"Key..", { L".", L".", L"." } },
+};
+const wchar_t* const kVkPages[] = { L"Alphabet", L"Accents", L"Symbols" };     // its strings: IDS_ALPHABET...
+
+struct Keyboard
+{
+    bool open;
+    std::wstring text;
+    size_t caret;
+    int page;
+    bool caps;
+    bool password;
+    LPWSTR result;
+    DWORD max;
+    PXOVERLAPPED ov;
+    std::wstring title, description;
+    HXUIOBJ scene;                          // its scene in the Guide
+};
+Keyboard g_vk = { false };
+const DWORD kVkTimer = 0x564B4231;              // "VKB1": once its parts exist
+
+void VkShowText(HXUIOBJ scene)
+{
+    HXUIOBJ edit = Child(scene, L"XuiEdit1");
+    if (!edit)
+        return;
+    std::wstring shown = g_vk.password ? std::wstring(g_vk.text.size(), L'*') : g_vk.text;
+    XuiControlSetText(edit, shown.c_str());
+    XuiEditSetCaretPosition(edit, (int)g_vk.caret);
+}
+
+void VkShowKeys(HXUIOBJ scene)
+{
+    for (size_t i = 0; i < ARRAYSIZE(kVkKeys); i++)
+        if (HXUIOBJ key = Child(scene, kVkKeys[i].id))
+        {
+            std::wstring label = kVkKeys[i].page[g_vk.page];
+            if (g_vk.caps && g_vk.page == 0)
+                label[0] = towupper(label[0]);
+            XuiControlSetText(key, label.c_str());
+        }
+    // (LT / RT say the page they go to, as 1888's table has them)
+    SetText(scene, L"Key.Prev", kVkPages[(g_vk.page + 2) % 3]);
+    SetText(scene, L"Key.Next", kVkPages[(g_vk.page + 1) % 3]);
+}
+
+void VkFinish(bool done, bool close)
+{
+    if (!g_vk.open)
+        return;
+    g_vk.open = false;
+    if (done && g_vk.result && g_vk.max)
+        wcsncpy_s(g_vk.result, g_vk.max, g_vk.text.c_str(), _TRUNCATE);
+    SecureZeroMemory(&g_vk.text[0], g_vk.text.size() * sizeof(wchar_t));
+    g_vk.text.clear();
+    DWORD r = done ? ERROR_SUCCESS : ERROR_CANCELLED;
+    g_vk.ov->dwExtendedError = r;
+    g_vk.ov->InternalHigh = 0;
+    g_vk.ov->InternalLow = r;               // (last: the asker polls it)
+    Log("1888 keyboard: %s", done ? "done" : "cancelled");
+    if (close)
+        HudClose();
+}
+
+void VkType(HXUIOBJ scene, const std::wstring& s)
+{
+    if (g_vk.text.size() + s.size() + 1 > g_vk.max)
+        return;
+    g_vk.text.insert(g_vk.caret, s);
+    g_vk.caret += s.size();
+    VkShowText(scene);
+}
+
+// What a key of the keyboard does: by its name.
+void VkKeyPressed(HXUIOBJ scene, const std::wstring& id)
+{
+    if (id == L"Key.OK")
+        VkFinish(true, true);
+    else if (id == L"Key.BS")
+    {
+        if (g_vk.caret)
+        {
+            g_vk.text.erase(--g_vk.caret, 1);
+            VkShowText(scene);
+        }
+    }
+    else if (id == L"Key.Spc")
+        VkType(scene, L" ");
+    else if (id == L"Key.Left" || id == L"Key.Right")
+    {
+        if (id == L"Key.Left" && g_vk.caret)
+            g_vk.caret--;
+        else if (id == L"Key.Right" && g_vk.caret < g_vk.text.size())
+            g_vk.caret++;
+        VkShowText(scene);
+    }
+    else if (id == L"Key.Prev" || id == L"Key.Next")
+    {
+        g_vk.page = (g_vk.page + (id == L"Key.Next" ? 1 : 2)) % 3;
+        VkShowKeys(scene);
+    }
+    else if (id == L"Key.Caps")
+    {
+        g_vk.caps = !g_vk.caps;
+        VkShowKeys(scene);
+    }
+    else
+        for (size_t i = 0; i < ARRAYSIZE(kVkKeys); i++)
+            if (id == kVkKeys[i].id)
+            {
+                std::wstring c = kVkKeys[i].page[g_vk.page];
+                if (g_vk.caps && g_vk.page == 0)
+                    c[0] = towupper(c[0]);
+                VkType(scene, c);
+            }
+}
+
+HRESULT KeyboardProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kVkTimer, 20);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kVkTimer)
+    {
+        XuiKillTimer(obj, kVkTimer);
+        SetText(obj, L"Text_Header", g_vk.title.c_str());
+        SetText(obj, L"XuiText1", g_vk.description.c_str());
+        SetText(obj, L"XuiText2", L"");
+        VkShowKeys(obj);
+        VkShowText(obj);
+        if (HXUIOBJ first = Child(obj, L"Key.A"))
+            XuiElementSetFocus(first);
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        if (id.compare(0, 4, L"Key.") == 0)
+        {
+            VkKeyPressed(obj, id);
+            msg->bHandled = TRUE;
+        }
+    }
+    else if (msg->dwMessage == XM_KEYDOWN)
+    {
+        // The pad's own keys for the keyboard's, as its buttons show them.
+        static const struct { DWORD vk; const wchar_t* key; } kPad[] = {
+            { VK_PAD_X, L"Key.BS" }, { VK_PAD_Y, L"Key.Spc" }, { VK_PAD_LSHOULDER, L"Key.Left" },
+            { VK_PAD_RSHOULDER, L"Key.Right" }, { VK_PAD_LTRIGGER, L"Key.Prev" }, { VK_PAD_RTRIGGER, L"Key.Next" },
+            { VK_PAD_START, L"Key.OK" }, { VK_PAD_LTHUMB_PRESS, L"Key.Caps" } };
+        DWORD vk = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        // A on a character key: its character (they have no press key of
+        // their own; 1888's keyboard code took A for them).
+        std::wstring focus = ElementId(XuiElementGetFocus());
+        if (vk == VK_PAD_A && focus.compare(0, 4, L"Key.") == 0)
+        {
+            VkKeyPressed(obj, focus);
+            msg->bHandled = TRUE;
+        }
+        if (vk == VK_PAD_B)
+        {
+            VkFinish(false, true);
+            msg->bHandled = TRUE;
+        }
+        for (size_t i = 0; i < ARRAYSIZE(kPad); i++)
+            if (vk == kPad[i].vk)
+            {
+                VkKeyPressed(obj, kPad[i].key);
+                msg->bHandled = TRUE;
+            }
+    }
+    else if (msg->dwMessage == XM_DESTROY && obj == g_vk.scene)
+    {
+        // (gone without Done or Back; an earlier keyboard's scene going as the
+        // next opens - the password after the username - isn't this one)
+        g_vk.scene = NULL;
+        VkFinish(false, false);
+    }
+    return S_OK;
+}
+
+DWORD ShowKeyboard1888(DWORD, DWORD flags, LPCWSTR defaultText, LPCWSTR title, LPCWSTR description, LPWSTR result,
+                       DWORD maxChars, PXOVERLAPPED overlapped)
+{
+    if (g_vk.open || !overlapped || !result || !maxChars)
+        return ERROR_INVALID_PARAMETER;
+    g_vk.text = defaultText ? defaultText : L"";
+    if (g_vk.text.size() >= maxChars)
+        g_vk.text.resize(maxChars - 1);
+    g_vk.caret = g_vk.text.size();
+    g_vk.page = 0;
+    g_vk.caps = false;
+    g_vk.password = (flags & VKBD_LATIN_PASSWORD) == VKBD_LATIN_PASSWORD;
+    g_vk.result = result;
+    g_vk.max = maxChars;
+    g_vk.ov = overlapped;
+    g_vk.title = title ? title : L"";
+    g_vk.description = description ? description : L"";
+    overlapped->InternalLow = ERROR_IO_PENDING;
+    g_vk.open = true;
+    g_vk.scene = NULL;
+    HXUIOBJ app = HudShow(L"vk", L"Keyboard.xur");
+    g_vk.scene = app;
+    Log("1888 keyboard: %s", app ? "shown" : "FAILED");
+    if (!app)
+    {
+        g_vk.open = false;
+        overlapped->InternalLow = ERROR_CANCELLED;
+        return ERROR_ACCESS_DENIED;
+    }
+    SetLegend(L"Legend_A", L"Select");
+    SetLegend(L"Legend_B", L"Back");
+    return ERROR_IO_PENDING;
 }
 
 // --- DashMainScene: the blades' own navigation -------------------------------------
@@ -1178,6 +1439,10 @@ HRESULT OpenFromBlades(HXUIOBJ from, HXUIOBJ scene)
 // screens' code handled B itself; Console Settings' Display list...): back.
 void BackFallback()
 {
+    // (a B that closed the Guide - the keyboard over Add Repo - put the focus
+    // back in the screen under it, which then went back too)
+    if (GetTickCount() - g_hudClosedAt < 500)
+        return;
     HXUIOBJ top = NULL;
     for (HXUIOBJ o = XuiElementGetFocus(); o; XuiElementGetParent(o, &o))
     {
@@ -4033,6 +4298,7 @@ HRESULT GamerProfileProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*,
 
 const StandInInfo kSceneClasses[] = {
     { L"GamerCardUIScene", L"HUDScene", 0, { 0 } },
+    { L"CKeyboardScene", L"HUDScene", 0, { 0 } },
     { L"CGameShowcaseScene", L"XuiScene", 0, { 0 } },
     { L"DeviceSelectorScene", L"XuiScene", 0, { 0 } },
     { L"CConnStatus", L"XuiScene", 0, { 0 } },
@@ -4051,7 +4317,7 @@ const StandInInfo kSceneClasses[] = {
     { L"DeviceMainScene", L"XuiScene", 0, { 0 } },
     { L"FullScreenPhotoScene", L"XuiScene", 0, { 0 } },
 };
-const StandInProc kSceneProcs[] = { GamerProfileProc, PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
+const StandInProc kSceneProcs[] = { GamerProfileProc, KeyboardProc, PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
                                      MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
                                      MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
                                      FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc };
@@ -4071,6 +4337,7 @@ HRESULT RegisterBlades1888Classes()
     // The Games Library and the list screens (Themes...): the 6717 theme's own, shared.
     RegisterSharedBladesClasses();
     SetScreenOpener(launch::OpenFromBlades);
+    SetKeyboardShower(launch::ShowKeyboard1888);
     for (size_t i = 0; i < sizeof(launch::kListClasses) / sizeof(launch::kListClasses[0]); i++)
         if (!RegisterStandInWithProc(launch::kListClasses[i], launch::kListProcs[i]))
             Log("1888 %S: FAILED", launch::kListClasses[i].name);
@@ -4103,6 +4370,7 @@ HRESULT RegisterBlades1888Classes()
 
 void UnregisterBlades1888Classes()
 {
+    SetKeyboardShower(NULL);
     launch::CGamesBlade::Unregister();
     launch::CMediaBlade::Unregister();
     launch::CLiveBlade::Unregister();
