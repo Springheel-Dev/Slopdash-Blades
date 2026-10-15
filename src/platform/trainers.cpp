@@ -12,6 +12,8 @@ LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
 LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
 LONG XexLoadImageFromMemory(PVOID image, DWORD size, PCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);
 VOID XexUnloadImage(HANDLE module);
+LONG ExCreateThread(PHANDLE thread, DWORD stack, LPDWORD id, PVOID startup, LPTHREAD_START_ROUTINE start, LPVOID param,
+                    DWORD flags);
 }
 
 namespace trainers {
@@ -51,12 +53,15 @@ bool ReadWhole(const std::string& path, std::vector<unsigned char>& out)
     return ok;
 }
 
-// The load, on a thread of its own (as Aurora does it).
+// The load and the unload, each on a system thread of its own, as Aurora's
+// (its 82361AA8: ExCreateThread with flag 2). From SlopDash's own thread the
+// load was refused (C0000022, access denied: the test of 2026-10-15).
 struct LoadJob
 {
     PVOID data;
     DWORD size;
     LONG status;
+    HANDLE module;
 };
 
 DWORD WINAPI LoadThread(LPVOID p)
@@ -64,6 +69,33 @@ DWORD WINAPI LoadThread(LPVOID p)
     LoadJob* job = (LoadJob*)p;
     job->status = XexLoadImageFromMemory(job->data, job->size, kModuleName, kDllFlags, 0, NULL);
     return 0;
+}
+
+DWORD WINAPI UnloadThread(LPVOID p)
+{
+    LoadJob* job = (LoadJob*)p;
+    *(WORD*)((BYTE*)job->module + 0x40) = 1;    // (Aurora's: the load count, so it really goes)
+    XexUnloadImage(job->module);
+    return 0;
+}
+
+bool OnSystemThread(LPTHREAD_START_ROUTINE fn, LoadJob* job)
+{
+    HANDLE t = NULL;
+    LONG r = ExCreateThread(&t, 0, NULL, NULL, fn, job, 2);
+    if (r < 0 || !t)
+    {
+        Log("trainers: no system thread: %08X", (unsigned)r);
+        return false;
+    }
+    // Made suspended: as Aurora (82361AD8-82361AF4), on hardware thread 3, its
+    // priority 15, then started. (Not started, it never ran: 2026-10-15.)
+    XSetThreadProcessor(t, 3);
+    SetThreadPriority(t, THREAD_PRIORITY_TIME_CRITICAL);
+    ResumeThread(t);
+    WaitForSingleObject(t, 20000);
+    CloseHandle(t);
+    return true;
 }
 
 }  // namespace
@@ -167,12 +199,8 @@ bool LoadFor(unsigned titleId, std::wstring& why)
         return false;
     }
     memcpy(job.data, &data[0], job.size);
-    HANDLE t = CreateThread(NULL, 0, LoadThread, &job, 0, NULL);
-    if (t)
-    {
-        WaitForSingleObject(t, 20000);
-        CloseHandle(t);
-    }
+    job.module = NULL;
+    OnSystemThread(LoadThread, &job);
     VirtualFree(job.data, 0, MEM_RELEASE);
     Log("trainers: load %s: %08X", path.c_str(), (unsigned)job.status);
     if (job.status < 0)
@@ -198,8 +226,8 @@ bool LoadFor(unsigned titleId, std::wstring& why)
             ((AbortFn)abort)(kTag);
         if (module)
         {
-            *(WORD*)((BYTE*)module + 0x40) = 1;     // (Aurora's: the load count, so it really goes)
-            XexUnloadImage(module);
+            job.module = module;
+            OnSystemThread(UnloadThread, &job);
         }
         why = L"Trainer Not Loaded";
         return false;

@@ -22,6 +22,7 @@
 #include "platform/achievements.h"
 #include "platform/console.h"
 #include "platform/pictures.h"
+#include "platform/trainers.h"
 #include "platform/log.h"
 #include "platform/resources.h"
 #include "platform/fetcher.h"
@@ -44,6 +45,8 @@ static bool g_launch = false;
 // XBDM (setmem; the address from build/SlopDash.map) is pressed and released
 // on the next frame, as if from controller 1, then cleared.
 volatile DWORD g_autoKey = 0;
+// Test automation: what a command in g_autoKey works on (0xF00D: a title ID).
+volatile DWORD g_autoArg = 0;
 // Test automation: frame f + 1 written here holds the blades' scene (dashmain's
 // RootScene) on its frame f, still (tools/xbauto.py frame:F), to look at an
 // animation frame by frame; cleared once done.
@@ -787,6 +790,15 @@ public:
             // Guide's key automation can't reach a title's box).
             g_autoKey = 0;
             Blades1888CancelBox();
+        }
+        else if (g_autoKey == 0xF00D)
+        {
+            // Test automation: the trainer chosen for title g_autoArg loaded and
+            // started, as LaunchGame does, without the game (tests/trainer).
+            g_autoKey = 0;
+            std::wstring why;
+            bool ok = trainers::LoadFor(g_autoArg, why);
+            Log("auto: trainer for %08X: %s %S", (unsigned)g_autoArg, ok ? "loaded" : "not loaded", why.c_str());
         }
         else if (g_autoKey == 0xF00C)
         {
