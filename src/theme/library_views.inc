@@ -51,23 +51,27 @@ const float kCenterX = 560.0f;              // the screen's middle (1120 wide)
 // picture). Its sides are nearly straight where the covers are (within 8 px).
 const float kFaceX = 134.0f, kFaceY = 92.0f, kFaceW = 874.0f, kFaceH = 545.0f;
 const int kFlowSide = 4;                    // covers each side in Cover Flow
+float g_maskY = kFaceY;                     // the mask's top now (the grids' is lower)
 
-// The grids: rows of covers sized to fill the views' area (x 140..980,
-// y 150..490), a cover's shape (0.73 wide per tall) kept.
+// The grids: rows of covers sized to fill the views' area (x 145..975,
+// y 152..578: the blade's face less the name at its foot), a cover's shape
+// (0.73 wide per tall) kept. (From y 152: the highlight frame on the top
+// row came up into the header band at 132.)
 struct GridShape
 {
     int cols, rows;
     float w, h, gx, gy, y0;
 };
-const float kGridTop = 150.0f, kGridHeight = 340.0f, kGridWidth = 840.0f;
+const float kGridTop = 152.0f, kGridHeight = 426.0f, kGridWidth = 830.0f;
+const float kGridTitleY = 590.0f, kGridTitlePoints = 10.0f;     // the name at the blade's foot
 
 GridShape MakeGrid(int rows, int cols)
 {
     GridShape g;
     g.rows = rows;
     g.cols = cols;
-    g.gy = rows >= 3 ? 12.0f : 22.0f;
-    g.gx = 18.0f;
+    g.gy = rows >= 4 ? 10.0f : rows == 3 ? 12.0f : 22.0f;
+    g.gx = cols >= 9 ? 12.0f : 18.0f;
     float h = (kGridHeight - (rows - 1) * g.gy) / rows;
     float byWidth = (kGridWidth - (cols - 1) * g.gx) / cols / 0.73f;
     g.h = h < byWidth ? h : byWidth;
@@ -125,7 +129,7 @@ void Put(HXUIOBJ obj, const Box& b)
     if (g_lv.mask)
     {
         in.x -= kFaceX;
-        in.y -= kFaceY;
+        in.y -= g_maskY;
     }
     Apply(obj, in);
 }
@@ -258,7 +262,7 @@ HXUIOBJ MakeLabel(HXUIOBJ, const wchar_t* visual, float x, float y, float w, flo
     if (g_lv.mask)
     {
         x -= kFaceX;
-        y -= kFaceY;
+        y -= g_maskY;
     }
     return MakeLabelIn(ViewParent(), visual, x, y, w, h, points, g_lv.made);
 }
@@ -288,16 +292,19 @@ void ClearView()
     g_lv.animating = false;
 }
 
-// The blade's face, its children clipped to it.
-void MakeMask(HXUIOBJ scene)
+// The blade's face, its children clipped to it. The grids' mask is the covers'
+// band (y 140..590, room for the highlight): Tiles' rows rolling in and out
+// went over the header and the name at the foot (the user, 2026-10-15).
+void MakeMask(HXUIOBJ scene, float y, float h)
 {
     HXUIOBJ m = NULL;
     if (FAILED(XuiCreateObject(L"XuiGroup", &m)) || !m)
         return;
     SetStringProperty(m, L"Id", L"rdViewMask");
-    D3DXVECTOR3 pos(kFaceX, kFaceY, 0);
+    D3DXVECTOR3 pos(kFaceX, y, 0);
     XuiElementSetPosition(m, &pos);
-    XuiElementSetBounds(m, kFaceW, kFaceH);
+    XuiElementSetBounds(m, kFaceW, h);
+    g_maskY = y;
     SetBoolProperty(m, L"ClipChildren", true);
     XuiElementAddChild(scene, m);
     g_lv.mask = m;
@@ -630,7 +637,10 @@ void ApplyView(HXUIOBJ scene)
         return;
     }
 
-    MakeMask(scene);
+    if (IsGrid(g_lv.id))
+        MakeMask(scene, kGridTop - 12, kGridHeight + 24);
+    else
+        MakeMask(scene, kFaceY, kFaceH);
     // The highlight frame first (behind the covers), then the covers.
     // (Cover Flow has none: the user found the frame out of keeping there.)
     g_lv.frame.obj = g_lv.id == "coverflow" ? NULL : MakeElement(scene, L"XuiLabel", L"Metapane");
@@ -677,6 +687,14 @@ void ApplyView(HXUIOBJ scene)
                 g_lv.names.push_back(l);
         }
         g_lv.count = MakeLabel(scene, L"XuiLabelCenterJustify", 110, 552, 900, 34, kInfoPointSize);
+    }
+    else if (IsGrid(g_lv.id))
+    {
+        // The grids: the covers take the room; only the game's name, small, at
+        // the foot of the blade (the user, 2026-10-15).
+        // (Outside the mask, under it.)
+        g_lv.title = MakeLabelIn(scene, L"XuiLabelCenterJustify", 110, kGridTitleY, 900, 28, kGridTitlePoints,
+                                 g_lv.made);
     }
     else
     {
