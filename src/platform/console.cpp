@@ -154,18 +154,21 @@ void CheckSpace()
 void Restart()
 {
     Log("console: restarting");
+    LogFlush();
     HalReturnToFirmware(1);
 }
 
 void TurnOff()
 {
     Log("console: turning off");
+    LogFlush();
     HalReturnToFirmware(5);
 }
 
 void RestartDashboard()
 {
     Log("console: restarting SlopDash");
+    LogFlush();
     XLaunchNewImage("game:\\RetroDash.xex", 0);
 }
 

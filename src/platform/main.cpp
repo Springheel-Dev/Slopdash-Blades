@@ -892,6 +892,7 @@ public:
         if ((buttons & XINPUT_GAMEPAD_LEFT_THUMB) && (buttons & XINPUT_GAMEPAD_RIGHT_THUMB))
         {
             Log("leaving to the dashboard");
+            LogFlush();
             XLaunchNewImage(XLAUNCH_KEYWORD_DASH, 0);
         }
         // B in an opened screen whose B handling was the dashboard's code (e.g.
@@ -1246,6 +1247,7 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* e)
         }
         Log("%s", chain);
     }
+    LogFlush();
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
