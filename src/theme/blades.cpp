@@ -2100,6 +2100,21 @@ void SetScreenOpener(ScreenOpener opener)
     g_screenOpener = opener;
 }
 
+KeyboardShower g_keyboardShower = NULL;
+
+void SetKeyboardShower(KeyboardShower shower)
+{
+    g_keyboardShower = shower;
+}
+
+DWORD ShowKeyboard(DWORD user, DWORD flags, LPCWSTR defaultText, LPCWSTR title, LPCWSTR description, LPWSTR result,
+                   DWORD maxChars, PXOVERLAPPED overlapped)
+{
+    if (g_keyboardShower)
+        return g_keyboardShower(user, flags, defaultText, title, description, result, maxChars, overlapped);
+    return XShowKeyboardUI(user, flags, defaultText, title, description, result, maxChars, overlapped);
+}
+
 HRESULT RegisterBladesClasses()
 {
     HRESULT hr = CGamesBladeScene::Register();
