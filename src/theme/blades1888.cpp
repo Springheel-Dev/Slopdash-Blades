@@ -2319,9 +2319,14 @@ void ToMarketplaceBlade()
     XuiProcessInput(&k);
 }
 
+void StartSlideshow(HXUIOBJ owner, HXUIOBJ box);       // (the Xbox Live blade's billboard: below)
+bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg);
+
 HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     DashMeta(obj, msg);
+    if (SlideshowMessage(obj, msg))
+        return S_OK;
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, kGamesSetupTimer, 20);         // once its parts exist
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kGamesSetupTimer)
@@ -2356,8 +2361,13 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             XuiControlSetEnable(recover, FALSE);
         }
         if (HXUIOBJ banner = Find(obj, L"btn_AdBanner"))
+        {
             if (Find(obj, L"btnJoinXbox"))
                 SetStringProperty(banner, L"NavUp", L"btnJoinXbox");
+            // The Xbox Live blade (its ad banner is its own): the slideshow in
+            // its billboard.
+            StartSlideshow(obj, Find(obj, L"botdBillboard"));
+        }
         if (Child(obj, L"btn_tray"))
         {
             XuiControlSetText(Child(obj, L"btn_tray"), TrayText());
@@ -4088,19 +4098,20 @@ void AddTileIcons(HXUIOBJ hub)
     }
 }
 
-// The hub's banner (scnBanner, 345 x 219: Xbox Live filled it in 2006-08): a
-// slideshow of xbox.com's own promotional tiles of those years, the ones the
-// user chose (2026-10-15; tools/pick_images.py, Assets/xboxcom), each whole in
-// the box (fitted, the band above and below a blurred copy of it) as
-// <theme folder>\slideshow\*.jpg, 339 x 213. Shuffled; each held a few
-// seconds, then crossfaded into the next. Inside the banner's outline.
+// The Xbox Live blade's billboard (botdBillboard, 345 x 240, under the Xbox Live
+// logo: 1888's promotions from Xbox Live were shown there): a slideshow of
+// xbox.com's own promotional tiles of 2006-08, the ones the user chose
+// (2026-10-15; tools/pick_images.py, tools/slideshow.py), each whole as
+// <theme folder>\slideshow\*.jpg, 339 x 213, centred in the box. Shuffled;
+// each held, then crossfaded into the next. (First in the Marketplace hub's
+// banner; the user moved it here, the same day.)
 const DWORD kBannerTimer = 0x424E5253;          // "BNRS"
 const DWORD kSlideHold = 10000, kSlideFade = 1200, kSlideTick = 40;     // (slower: the user, 2026-10-15)
 const float kSlideInset = 3.0f;
 
 struct Slideshow
 {
-    HXUIOBJ hub, img[2];
+    HXUIOBJ owner, img[2];          // owner: the scene whose timer steps it
     std::vector<std::wstring> files;
     int front;                      // img[front] is the one showing
     size_t next;                    // files[next]: the next to show
@@ -4109,21 +4120,22 @@ struct Slideshow
     // (Every field set here: the XDK's compiler doesn't zero the plain ones of
     // Slideshow() when the struct also holds a vector, and 0.0.111 crashed on
     // its first picture with img[front] read from garbage.)
-    Slideshow() : hub(NULL), front(0), next(0), since(0), fading(false) { img[0] = img[1] = NULL; }
+    Slideshow() : owner(NULL), front(0), next(0), since(0), fading(false) { img[0] = img[1] = NULL; }
 };
 Slideshow g_slides;
 
-void StartSlideshow(HXUIOBJ hub)
+void StartSlideshow(HXUIOBJ owner, HXUIOBJ box)
 {
+    if (g_slides.owner)
+        XuiKillTimer(g_slides.owner, kBannerTimer);
     g_slides = Slideshow();
-    HXUIOBJ banner = Child(hub, L"scnBanner");
-    if (!banner)
+    if (!box)
         return;
     WIN32_FIND_DATAA fd;
     HANDLE f = FindFirstFileA((ThemeFolder("blades1888") + "\\slideshow\\*.jpg").c_str(), &fd);
     if (f == INVALID_HANDLE_VALUE)
     {
-        Log("1888 marketplace: no slideshow pictures");
+        Log("1888 slideshow: no pictures");
         return;
     }
     do
@@ -4136,7 +4148,14 @@ void StartSlideshow(HXUIOBJ hub)
     for (size_t i = g_slides.files.size(); i > 1; i--)
         std::swap(g_slides.files[i - 1], g_slides.files[rand() % i]);
     float w = 0, h = 0;
-    XuiElementGetBounds(banner, &w, &h);
+    XuiElementGetBounds(box, &w, &h);
+    // The pictures' own shape, as big as the box takes, centred.
+    float sw = w - 2 * kSlideInset, sh = sw * 213.0f / 339.0f;
+    if (sh > h - 2 * kSlideInset)
+    {
+        sh = h - 2 * kSlideInset;
+        sw = sh * 339.0f / 213.0f;
+    }
     for (int i = 0; i < 2; i++)
     {
         HXUIOBJ img = NULL;
@@ -4144,20 +4163,20 @@ void StartSlideshow(HXUIOBJ hub)
             return;
         SetStringProperty(img, L"Id", i ? L"rdSlide1" : L"rdSlide0");
         SetUint(img, L"SizeMode", 0x10);                // fit, keeping its shape
-        D3DXVECTOR3 at(kSlideInset, kSlideInset, 0);
-        XuiElementSetBounds(img, w - 2 * kSlideInset, h - 2 * kSlideInset);
+        D3DXVECTOR3 at((w - sw) / 2, (h - sh) / 2, 0);
+        XuiElementSetBounds(img, sw, sh);
         XuiElementSetPosition(img, &at);
         XuiElementSetOpacity(img, i ? 0.0f : 1.0f);
-        XuiElementAddChild(banner, img);
+        XuiElementAddChild(box, img);
         g_slides.img[i] = img;
     }
     XuiImageElementSetImagePath(g_slides.img[0], g_slides.files[0].c_str());
-    g_slides.hub = hub;
+    g_slides.owner = owner;
     g_slides.next = 1 % g_slides.files.size();
     g_slides.since = GetTickCount();
     if (g_slides.files.size() > 1)
-        XuiSetTimer(hub, kBannerTimer, kSlideTick);
-    Log("1888 marketplace: slideshow of %u", (unsigned)g_slides.files.size());
+        XuiSetTimer(owner, kBannerTimer, kSlideTick);
+    Log("1888 slideshow: %u pictures", (unsigned)g_slides.files.size());
 }
 
 void StepSlideshow()
@@ -4187,26 +4206,34 @@ void StepSlideshow()
     s.since = GetTickCount();
 }
 
-HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+// Its owner's messages: true when the slideshow took it (its timer).
+bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg)
 {
-    if (msg->dwMessage == XM_INIT)
-        XuiSetTimer(obj, kHubTimer, 20);
-    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kBannerTimer)
+    if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kBannerTimer)
     {
-        if (obj == g_slides.hub)
+        if (obj == g_slides.owner)
             StepSlideshow();
+        else
+            XuiKillTimer(obj, kBannerTimer);
         msg->bHandled = TRUE;
+        return true;
     }
-    else if (msg->dwMessage == XM_DESTROY && obj == g_slides.hub)
+    if (msg->dwMessage == XM_DESTROY && obj == g_slides.owner)
     {
         XuiKillTimer(obj, kBannerTimer);
         g_slides = Slideshow();
     }
+    return false;
+}
+
+HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kHubTimer, 20);
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kHubTimer)
     {
         XuiKillTimer(obj, kHubTimer);
         AddTileIcons(obj);
-        StartSlideshow(obj);
         msg->bHandled = TRUE;
     }
     if (msg->dwMessage != XM_NOTIFY)
