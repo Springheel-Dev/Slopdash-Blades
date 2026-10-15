@@ -19,20 +19,18 @@ std::vector<LibraryView> MakeViews()
     // of any size up to 4 x 8, Tiles, Index; no Carousel (it lagged), no As It
     // Shipped (1888's own Played Games list: it didn't work yet).
     std::vector<LibraryView> v;
-    LibraryView list = { "list", L"List & Description",
-                         L"A list of your games, and beside it the highlighted game's description, or its cover art "
-                         L"(X).",
+    LibraryView list = { "list", L"List",
+                         L"A list of your games, and beside it the highlighted game's description or its cover art.",
                          true };
     LibraryView flow = { "coverflow", L"Cover Flow", L"Game covers side by side, sliding past as you move.", true };
     LibraryView grid = { "grid", L"Grid",
-                         L"Covers in rows, as many as you like: up to 4 rows of 8 (X: the rows and columns).", true };
+                         L"Covers in rows, as many as you like: up to 4 rows of 8.", true };
     LibraryView tiles = { "tiles", L"Tiles",
-                          L"Three rows of seven covers that roll up and down with you as you move through the "
-                          L"library.",
+                          L"Rows of covers that roll up and down with you as you move through the library.",
                           true };
     LibraryView marquee = { "marquee", L"Marquee", L"One game at a time, big, with its artwork.", true };
     LibraryView index = { "index", L"Index",
-                          L"Just the names, small, in columns: the whole library at a glance (X: small icons).",
+                          L"Just the names, small, in columns: the whole library at a glance.",
                           true };
     v.push_back(list);
     v.push_back(flow);
@@ -158,6 +156,24 @@ bool SetLibraryGridSize(int rows, int cols)
     return SetScoped("library.grid", b);
 }
 
+void LibraryTilesSize(int& rows, int& cols)
+{
+    rows = 3;
+    cols = 7;
+    std::string v = Scoped("library.tiles");
+    if (v.size() >= 3)
+        sscanf_s(v.c_str(), "%dx%d", &rows, &cols);
+    rows = rows < 1 ? 1 : rows > kGridMaxRows ? kGridMaxRows : rows;
+    cols = cols < 1 ? 1 : cols > kGridMaxCols ? kGridMaxCols : cols;
+}
+
+bool SetLibraryTilesSize(int rows, int cols)
+{
+    char b[16];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%dx%d", rows, cols);
+    return SetScoped("library.tiles", b);
+}
+
 bool IndexIcons()
 {
     return Scoped("library.indexicons") == "1";
@@ -170,11 +186,12 @@ bool SetIndexIcons(bool on)
 
 std::string LibraryViewStamp()
 {
-    int rows = 0, cols = 0;
+    int rows = 0, cols = 0, trows = 0, tcols = 0;
     LibraryGridSize(rows, cols);
+    LibraryTilesSize(trows, tcols);
     char b[96];
-    _snprintf_s(b, sizeof(b), _TRUNCATE, "%s|%d|%dx%d|%d", CurrentLibraryView().c_str(), ListShowsCover() ? 1 : 0, rows,
-                cols, IndexIcons() ? 1 : 0);
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%s|%d|%dx%d|%dx%d|%d", CurrentLibraryView().c_str(), ListShowsCover() ? 1 : 0,
+                rows, cols, trows, tcols, IndexIcons() ? 1 : 0);
     return b;
 }
 
