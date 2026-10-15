@@ -538,7 +538,11 @@ static bool Unpack(const u8* file, size_t size, u32 dataOff, u32 secOff, u32 fmt
         if (!Lzx(&stream[0], stream.size(), bits, &out.data[0], imageSize, error))
             return false;
     }
-    if (imageSize < 2 || out.data[0] != 'M' || out.data[1] != 'Z')
+    // A PE image; or a resource-only module's, which is its resources as they
+    // are (1888's huduiskin.xex: a XUI package, "XUIZ", from its first byte).
+    bool pe = imageSize >= 2 && out.data[0] == 'M' && out.data[1] == 'Z';
+    bool resources = imageSize >= 4 && !memcmp(&out.data[0], "XUIZ", 4);
+    if (!pe && !resources)
     {
         error = "XEX image isn't a PE image (the wrong key?)";
         return false;

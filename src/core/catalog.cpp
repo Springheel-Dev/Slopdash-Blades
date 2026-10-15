@@ -1,7 +1,11 @@
 #include "core/catalog.h"
 
+#include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include "core/json.h"
 
 namespace catalog {
 
@@ -141,6 +145,209 @@ bool ParseCatalog(const std::string& xml, Details& out)
     return true;
 }
 
+// --- the second look -----------------------------------------------------------
+
+namespace {
+
+const char kXdb[] = "https://raw.githubusercontent.com/xemu-project/xdb/master/titles/";
+
+// xdb's folder for a title ID, as xemu's site makes it (xemu-website
+// generate.py: the first two bytes as letters, the rest as a 3-digit number).
+std::string XdbFolder(unsigned titleId)
+{
+    char a = (char)(titleId >> 24), b = (char)(titleId >> 16);
+    if (!isupper((unsigned char)a) && !isdigit((unsigned char)a))
+        return "";
+    if (!isupper((unsigned char)b) && !isdigit((unsigned char)b))
+        return "";
+    char buf[96];
+    sprintf(buf, "%s%c%c/%03u/", kXdb, a, b, titleId & 0xFFFF);
+    return buf;
+}
+
+bool ParseJson(const std::string& text, json::Value& v)
+{
+    std::string error;
+    return !text.empty() && json::Parse(text.data(), text.size(), v, error);
+}
+
+std::string Narrow(const std::wstring& w)
+{
+    std::string s;
+    for (size_t i = 0; i < w.size(); i++)
+        s += w[i] < 128 ? (char)w[i] : '?';
+    return s;
+}
+
+}  // namespace
+
+std::string XdbInfoUrl(unsigned titleId)
+{
+    std::string f = XdbFolder(titleId);
+    return f.empty() ? "" : f + "info.json";
+}
+
+std::string XdbCoverUrl(unsigned titleId)
+{
+    std::string f = XdbFolder(titleId);
+    return f.empty() ? "" : f + "cover_front_thumbnail.jpg";
+}
+
+bool ParseXdbName(const std::string& text, std::wstring& name)
+{
+    json::Value v;
+    if (!ParseJson(text, v) || v.type != json::Value::kObject)
+        return false;
+    const json::Value* n = v.Get("name");
+    if (!n || n->type != json::Value::kString || n->s.empty())
+        return false;
+    name = n->s;
+    return true;
+}
+
+std::string UnitySearchUrl(const std::string& query)
+{
+    std::string q;
+    for (size_t i = 0; i < query.size(); i++)
+    {
+        unsigned char c = (unsigned char)query[i];
+        if (isalnum(c) || c == '-' || c == '_' || c == '.')
+            q += (char)c;
+        else
+        {
+            char b[4];
+            sprintf(b, "%%%02X", c);
+            q += b;
+        }
+    }
+    return "http://xboxunity.net/Resources/Lib/TitleList.php?page=0&count=10&search=" + q +
+           "&sort=3&direction=1&category=0&filter=0";
+}
+
+bool ParseUnityTitles(const std::string& text, std::vector<UnityTitle>& out)
+{
+    out.clear();
+    json::Value v;
+    if (!ParseJson(text, v))
+        return false;
+    const json::Value* items = v.Get("Items");
+    if (!items || items->type != json::Value::kArray)
+        return false;
+    for (size_t i = 0; i < items->items.size(); i++)
+    {
+        const json::Value& it = items->items[i];
+        const json::Value *id = it.Get("TitleID"), *name = it.Get("Name"), *type = it.Get("TitleType"),
+                          *covers = it.Get("Covers");
+        if (!id || !name)
+            continue;
+        UnityTitle t;
+        t.id = Narrow(id->Text());
+        t.name = name->Text();
+        t.type = type ? Narrow(type->Text()) : "";
+        t.covers = covers ? (unsigned)_wtoi(covers->Text().c_str()) : 0;
+        out.push_back(t);
+    }
+    return true;
+}
+
+std::string Plain(const std::wstring& s)
+{
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++)
+        if (s[i] < 128 && isalnum((int)s[i]))
+            out += (char)tolower((int)s[i]);
+    return out;
+}
+
+int PickUnityTitle(const std::vector<UnityTitle>& titles, unsigned titleId, const std::wstring& name)
+{
+    if (titleId)
+    {
+        char hex[9];
+        sprintf(hex, "%08X", titleId);
+        for (size_t i = 0; i < titles.size(); i++)
+            if (!_stricmp(titles[i].id.c_str(), hex))
+                return (int)i;
+    }
+    std::string want = Plain(name);
+    if (want.empty())
+        return -1;
+    for (size_t i = 0; i < titles.size(); i++)
+        if (Plain(titles[i].name) == want)
+            return (int)i;
+    return -1;
+}
+
+std::string UnityCoversUrl(const std::string& unityId)
+{
+    return "http://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=" + unityId;
+}
+
+std::string UnityIconUrl(const std::string& unityId)
+{
+    return "http://xboxunity.net/Resources/Lib/Icon.php?tid=" + unityId;
+}
+
+std::string UnityCoverUrl(const std::string& text)
+{
+    json::Value v;
+    if (!ParseJson(text, v))
+        return "";
+    const json::Value* covers = v.Get("Covers");
+    if (!covers || covers->type != json::Value::kArray)
+        return "";
+    int best = -1, bestScore = -1;
+    for (size_t i = 0; i < covers->items.size(); i++)
+    {
+        const json::Value& c = covers->items[i];
+        const json::Value *id = c.Get("CoverID"), *official = c.Get("Official"), *rating = c.Get("Rating");
+        if (!id)
+            continue;
+        int score = (official && official->Truth() ? 100 : 0) +
+                    (rating && rating->type != json::Value::kNull ? _wtoi(rating->Text().c_str()) : 0);
+        if (score > bestScore)
+        {
+            best = (int)i;
+            bestScore = score;
+        }
+    }
+    if (best < 0)
+        return "";
+    return "http://xboxunity.net/Resources/Lib/Cover.php?size=large&cid=" +
+           Narrow(covers->items[best].Get("CoverID")->Text());
+}
+
+std::wstring FolderTitle(const std::string& folder)
+{
+    std::string s = folder;
+    if (s.size() > 5 && !_stricmp(s.c_str() + s.size() - 5, ".xiso"))
+        s.resize(s.size() - 5);
+    // Brackets at the end: (USA), [!], (En,Fr,De)...
+    for (;;)
+    {
+        while (!s.empty() && s[s.size() - 1] == ' ')
+            s.resize(s.size() - 1);
+        if (s.empty() || (s[s.size() - 1] != ')' && s[s.size() - 1] != ']'))
+            break;
+        size_t open = s.find_last_of(s[s.size() - 1] == ')' ? '(' : '[');
+        if (open == std::string::npos || open == 0)
+            break;
+        s.resize(open);
+    }
+    std::wstring out;
+    for (size_t i = 0; i < s.size(); i++)
+    {
+        if (s.compare(i, 3, " - ") == 0)
+        {
+            out += L": ";
+            i += 2;
+            continue;
+        }
+        out += (wchar_t)(unsigned char)s[i];
+    }
+    return out;
+}
+
 std::string Serialize(const Details& d)
 {
     std::string desc = ToUtf8(d.description), escaped;
@@ -152,7 +359,9 @@ std::string Serialize(const Details& d)
     return std::string("found=") + (d.found ? "1" : "0") + "\ndeveloper=" + ToUtf8(d.developer) +
            "\npublisher=" + ToUtf8(d.publisher) + "\ngenre=" + ToUtf8(d.genre) + "\nreleased=" +
            ToUtf8(d.released) + "\nscreenshot=" + d.screenshotUrl +
-           "\ncover=" + d.coverUrl + "\ndescription=" + escaped + "\n";
+           "\ncover=" + d.coverUrl + "\ntitle=" + ToUtf8(d.title) + "\nsource=" + d.source +
+           "\nwrap=" + (d.wrap ? "1" : "0") + "\nsecond=" + (d.second ? "1" : "0") + "\ndescription=" + escaped +
+           "\n";
 }
 
 bool Deserialize(const std::string& text, Details& out)
@@ -177,6 +386,10 @@ bool Deserialize(const std::string& text, Details& out)
         else if (k == "released") out.released = FromUtf8(v);
         else if (k == "screenshot") out.screenshotUrl = v;
         else if (k == "cover") out.coverUrl = v;
+        else if (k == "title") out.title = FromUtf8(v);
+        else if (k == "source") out.source = v;
+        else if (k == "wrap") out.wrap = v == "1";
+        else if (k == "second") out.second = v == "1";
         else if (k == "description")
         {
             std::string un;
