@@ -15,7 +15,7 @@ namespace store {
 namespace {
 
 // ConsoleMods' repo, as Aurora's Homebrew Store ships it (its Repos folder):
-// offered on the Add Repo page, off until ticked there (the user, 2026-10-15:
+// offered on the Manage Repo page, off until ticked there (the user, 2026-10-15:
 // not plumbed in).
 const char kConsoleMods[] = "https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini";
 const char kConsoleModsKey[] = "store.consolemods"; // "1": ticked
@@ -191,7 +191,7 @@ Shelf ShelfFor(const std::string& key, const std::string& type)
 {
     std::string t = Lower(type);
     if (key == "dashboards")
-        return kDashboards;
+        return kApps;                       // (no Dashboards shelf: the user, 2026-10-15)
     if (t == "slopdashtheme")
         return kThemes;
     if (t == "app")
@@ -234,7 +234,7 @@ bool Listed(const std::vector<std::string>& list, const std::string& url)
     return false;
 }
 
-// Every repo on the Add Repo page, ticked or not: ConsoleMods' first, then the
+// Every repo on the Manage Repo page, ticked or not: ConsoleMods' first, then the
 // ones added.
 std::vector<std::string> AllRepoUrls()
 {
