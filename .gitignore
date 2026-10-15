@@ -8,3 +8,7 @@ __pycache__/
 # Assets/ are committed so a checkout works as it is. Before it goes public
 # they come out (history included): the extracted resources (*.xex, *.xzp,
 # *.xur, *.xma, *.xtt, res/) and Assets/.
+
+# Images fetched from the Wayback Machine for choosing (tools/wayback_images.py);
+# the chosen ones go into the theme.
+Assets/xboxcom/
