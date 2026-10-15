@@ -1292,7 +1292,10 @@ HRESULT TrayLoaderProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
         LeaveCriticalSection(&g_discLock);
         Log("disc tray: pressed (%s)", launch.empty() ? "open/close" : launch.c_str());
         if (!launch.empty())
+        {
+            LogFlush();
             XLaunchNewImage(launch.c_str(), 0);
+        }
         else
         {
             // Open, or close: the drive's tray (kernel HalOpenCloseODDTray). After

@@ -1924,6 +1924,7 @@ void PressTray()
     if (g_trayState == 0x62 && g_disc == kDiscGame)
     {
         Log("1888 tray: playing the game disc");
+        LogFlush();
         XLaunchNewImage("dvd:\\default.xex", 0);
         return;
     }

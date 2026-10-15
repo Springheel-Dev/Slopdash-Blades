@@ -6,8 +6,11 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 - **Nothing left of 17559** (the user's words: "completely vet the entire application for 17559 related code ... I don't want to find any dark corners where it still persists"). Audit everything the user can see, in SlopDash and RetroGuide, for 17559's own scenes, visuals, text or behaviour, and replace each with 1888's (its system files are in `Assets/2.0.1888.0FS/1888.FS`). Found so far:
   - **The keyboard** (XShowKeyboardUI: RetroAchievements' sign-in, Add Repo, Rename) is 17559's, dropped into the 1888 Guide blade: tiny, its right column spilling out of the blade. 1888's own is `vk.xex`; RetroGuide already swaps Create Profile and the device selector for 1888's scenes the same way.
-- **RetroAchievements screen: going in lags** (the user, 2026-10-15: "going INTO retroachievements, it lags and its slow"): to look at frame by frame (the blades' frame-hold automation) and with the slow-frame log. Suspects: the screen's set-up reading RetroDash.ini again and again (every GetSetting reads the whole file from USB), and the open itself.
+
+## Bugs
+
 - **RetroAchievements screen: the way back.** B from it put the focus on the gamer card first, the blade closed, then the focus jumped back to RetroAchievements (blades1888.cpp: g_openedFocus and kRefocusTimer); the store's and the game menu's list screens open the same way (OpenFromBlades) and likely do the same. 1888's own screens (Console Settings) come back to their button directly.
+- **Leaked system threads** (found 2026-10-15): guideauto::Start(), called every frame from main.cpp, keeps creating system threads that never run (16 after a few minutes, all on hardware thread 0).
 
 ## In progress
 
@@ -46,6 +49,13 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 - **Customise the blades:** colours, backgrounds (each blade already has a wallpaper slot, Picture_blade), and more.
 - **Marketplace icons** (user, 2026-10-14): thematic icons on the Marketplace blade's buttons and banners: the six shelf tiles (Homebrew Games, Homebrew Apps, Emulators, Dashboards, SlopDash Themes, Other) and the links (Add Repo, Active Downloads, File Manager).
+
+## Optimisation (last, after everything else)
+
+The user, 2026-10-15: optimisation comes at the very end, since later changes can bring new lag. Found so far, to pick up then:
+
+- **Opening a screen from the blades stutters** (the user's report: going into RetroAchievements "lags and its slow"). Its first frame takes about 50 ms, then a few more of 25-40 ms every third frame. Measured 2026-10-15 with D3D's block callback and GPU callbacks: the CPU, inside XUI's drawing, not the GPU. Most screens opened from the System blade do it, 1888's own as well (Console Settings, Network, Themes); System > Memory (the device selector) doesn't. Hiding everything on the opened screen changed nothing, so the cost is in the blades while their "<n>Open" animation starts: suspected, XUI rebuilding the blades' gradient-filled shapes (outline and gradient texture, on the CPU) as they change size. Ruled out: the list screens' own set-up (12 ms, in an earlier frame), the log (now written by its own thread).
+- **The blades' background redraws a gradient texture every frame** (BladeSkin's BG_animation animates its stops): XUI frees the old texture each frame, which waits for the GPU to finish the frame before. Harmless at 60 fps today; worth knowing.
 
 ## Dropped
 
