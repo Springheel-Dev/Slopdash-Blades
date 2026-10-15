@@ -4095,7 +4095,7 @@ void AddTileIcons(HXUIOBJ hub)
 // <theme folder>\slideshow\*.jpg, 339 x 213. Shuffled; each held a few
 // seconds, then crossfaded into the next. Inside the banner's outline.
 const DWORD kBannerTimer = 0x424E5253;          // "BNRS"
-const DWORD kSlideHold = 6000, kSlideFade = 700, kSlideTick = 40;
+const DWORD kSlideHold = 10000, kSlideFade = 1200, kSlideTick = 40;     // (slower: the user, 2026-10-15)
 const float kSlideInset = 3.0f;
 
 struct Slideshow
