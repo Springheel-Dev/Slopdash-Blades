@@ -46,17 +46,20 @@ struct ShelfState
 ShelfState GetShelf(Shelf s);
 void LoadShelf(Shelf s, bool again = false);   // starts reading (once, unless again)
 
-// Repos: ConsoleMods' (built in) and the ones added with Add Repo (settings
-// store.repo.N: the repo .ini's URL).
+// Repos: ConsoleMods' (offered, off until ticked) and the ones added with Add
+// Repo (settings store.repo.N: the repo .ini's URL). The shelves read the
+// ticked ones.
 struct Repo
 {
     std::string url;
-    std::wstring name;                      // its categories' prefix, once read ("" before)
-    bool builtIn;
+    std::wstring name;                      // its categories' prefix, once read (its host before)
+    bool offered;                           // ConsoleMods': listed always, never removed
+    bool on;                                // ticked
 };
-std::vector<Repo> Repos();
+std::vector<Repo> Repos();                  // every one, ticked or not
 bool AddRepo(const std::string& url);       // false: already there, or not http(s)
-bool RemoveRepo(const std::string& url);    // built-in ones stay
+bool RemoveRepo(const std::string& url);    // offered ones stay
+bool SetRepoOn(const std::string& url, bool on);
 
 // The download queue.
 enum JobState { kQueued, kDownloading, kUnpacking, kDone, kFailed, kCancelled };

@@ -1,5 +1,6 @@
 // PC test: HTTP parsing and catalog parsing against real responses.
-//   build/pc/test_catalog.exe <catalog-response.xml> <raw-chunked-http-response>
+//   build/pc/test_catalog.exe <catalog-response.xml> <raw-chunked-http-response> [<xdb info.json>
+//     <XboxUnity title list> <XboxUnity cover list>]   ("" skips one)
 #include "core/catalog.h"
 #include "core/http.h"
 
@@ -33,7 +34,7 @@ int main(int argc, char** argv)
     http::Url u;
     if (!http::ParseUrl(catalog::CatalogUrl(0x4D5307E6), u) || u.host != "catalog.xboxlive.com" || u.port != 80)
     { printf("FAIL: url\n"); bad++; }
-    if (argc > 1)
+    if (argc > 1 && argv[1][0])
     {
         std::vector<unsigned char> x = ReadAll(argv[1]);
         catalog::Details d;
@@ -51,13 +52,67 @@ int main(int argc, char** argv)
             { printf("FAIL: cache round trip\n"); bad++; }
         }
     }
-    if (argc > 2)
+    if (argc > 2 && argv[2][0])
     {
         std::vector<unsigned char> raw = ReadAll(argv[2]), body;
         int status = 0;
         std::string err;
         if (!http::ParseResponse(raw, status, body, err)) { printf("FAIL: http %s\n", err.c_str()); bad++; }
         else printf("http %d, %u-byte body, starts %.4s\n", status, (unsigned)body.size(), body.empty() ? "" : (const char*)&body[0] + 1);
+    }
+    // The second look: xdb and XboxUnity, against saved responses (argv[3..]:
+    // an xdb info.json, a Unity title list, a Unity cover list).
+    if (catalog::XdbInfoUrl(0x4D530064) !=
+            "https://raw.githubusercontent.com/xemu-project/xdb/master/titles/MS/100/info.json" ||
+        catalog::XdbCoverUrl(0x4C410017).find("titles/LA/023/cover_front_thumbnail.jpg") == std::string::npos ||
+        !catalog::XdbInfoUrl(0x00000166).empty())
+    { printf("FAIL: xdb urls\n"); bad++; }
+    if (catalog::UnitySearchUrl("Simple 360 NAND").find("search=Simple%20360%20NAND&") == std::string::npos)
+    { printf("FAIL: unity search url\n"); bad++; }
+    const char* folders[][2] = { { "Splinter Cell - Chaos Theory.xiso", "Splinter Cell: Chaos Theory" },
+                                 { "Need for Speed - Underground 2 (USA).xiso", "Need for Speed: Underground 2" },
+                                 { "Halo 2 (USA, Europe) [!]", "Halo 2" }, { "Futurama.xiso", "Futurama" } };
+    for (int i = 0; i < 4; i++)
+        if (Narrow(catalog::FolderTitle(folders[i][0])) != folders[i][1])
+        { printf("FAIL: folder title %s -> %s\n", folders[i][0], Narrow(catalog::FolderTitle(folders[i][0])).c_str()); bad++; }
+    if (argc > 3)
+    {
+        std::vector<unsigned char> x = ReadAll(argv[3]);
+        std::wstring name;
+        if (!catalog::ParseXdbName(std::string(x.begin(), x.end()), name) || name != L"Halo 2")
+        { printf("FAIL: xdb name\n"); bad++; }
+    }
+    if (argc > 4)
+    {
+        std::vector<unsigned char> x = ReadAll(argv[4]);
+        std::vector<catalog::UnityTitle> t;
+        if (!catalog::ParseUnityTitles(std::string(x.begin(), x.end()), t) || t.empty())
+        { printf("FAIL: unity titles\n"); bad++; }
+        else
+        {
+            printf("unity: %s %s %s %u covers\n", t[0].id.c_str(), Narrow(t[0].name).c_str(), t[0].type.c_str(), t[0].covers);
+            if (catalog::PickUnityTitle(t, 0x55530041, L"") != 0 ||
+                catalog::PickUnityTitle(t, 0, L"splinter cell: chaos theory") != 0 ||
+                catalog::PickUnityTitle(t, 0x12345678, L"Something Else") != -1)
+            { printf("FAIL: unity pick\n"); bad++; }
+        }
+    }
+    if (argc > 5)
+    {
+        std::vector<unsigned char> x = ReadAll(argv[5]);
+        std::string u = catalog::UnityCoverUrl(std::string(x.begin(), x.end()));
+        printf("unity cover: %s\n", u.c_str());
+        if (u != "http://xboxunity.net/Resources/Lib/Cover.php?size=large&cid=3329")
+        { printf("FAIL: unity cover pick\n"); bad++; }
+    }
+    {
+        catalog::Details d, back;
+        d.found = true;
+        d.title = L"Star Wars: Episode III: Revenge of the Sith";
+        d.source = "xdb";
+        d.wrap = true;
+        if (!catalog::Deserialize(catalog::Serialize(d), back) || back.title != d.title || back.source != "xdb" || !back.wrap)
+        { printf("FAIL: second look round trip\n"); bad++; }
     }
     printf(bad ? "FAILED\n" : "PASSED\n");
     return bad ? 1 : 0;
