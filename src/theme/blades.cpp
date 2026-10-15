@@ -24,6 +24,7 @@
 #include "platform/stand_ins.h"
 #include "platform/settings.h"
 #include "platform/themes.h"
+#include "platform/trainers.h"
 #include "platform/xconfig.h"
 
 // The kernel's drive tray control (xboxkrnl; not in the XDK's headers).

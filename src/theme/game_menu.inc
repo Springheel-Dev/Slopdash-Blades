@@ -564,58 +564,143 @@ private:
     Confirm m_confirm;
 };
 
-// --- Trainers (SlopDash's: game:\Trainers\<TID>\) -------------------------------------
-// SlopDash can't load trainers into a game yet (that takes a trainer loader of
-// its own); it lists the game's trainers and remembers which are switched on,
-// ready for when it can.
+// --- Trainers (Aurora's kind: platform/trainers.h; in game:\Trainers\<TID>\) ------------
+// The game's trainers: A shows one's cheats, Y has it start with the game (one
+// at a time; Y again, not). Each is made for one build of the game (its title
+// update shows). The cheats screen: A switches a cheat on or off, X all off;
+// "button" cheats are used in the game with the trainer's own buttons.
+class CheatsScreen : public ListScreen
+{
+public:
+    CheatsScreen(unsigned tid, const trainers::Found& t) : m_tid(tid), m_t(t) {}
+    const wchar_t* Header() { return m_t.info.name.c_str(); }
+    const wchar_t* CurrentHeading() { return L"Cheats"; }
+    std::wstring Current()
+    {
+        unsigned mask = trainers::Cheats(m_tid, m_t);
+        int on = 0;
+        for (size_t i = 0; i < m_t.info.cheats.size() && i < 32; i++)
+            on += !m_t.info.cheats[i].button && (mask >> i & 1);
+        wchar_t b[48];
+        _snwprintf_s(b, 48, _TRUNCATE, L"%d of %d On", on, m_t.info.Toggles());
+        return b;
+    }
+    void Rebuild()
+    {
+        unsigned mask = trainers::Cheats(m_tid, m_t);
+        items.clear();
+        for (size_t i = 0; i < m_t.info.cheats.size(); i++)
+        {
+            const trainer::Cheat& c = m_t.info.cheats[i];
+            items.push_back(c.text + (c.button ? L"  (In Game)" : (i < 32 && (mask >> i & 1)) ? L"  (On)" : L"  (Off)"));
+        }
+        if (items.empty())
+            items.push_back(L"No cheats listed");
+    }
+    std::wstring About(int i)
+    {
+        if (i < 0 || i >= (int)m_t.info.cheats.size())
+            return L"";
+        if (m_t.info.cheats[i].button)
+            return L"Used in the game, with the trainer's own buttons.";
+        return L"A: switch it on or off. It takes effect the next time the game starts with this trainer.";
+    }
+    void Press(HXUIOBJ, int i)
+    {
+        if (i < 0 || i >= (int)m_t.info.cheats.size() || i >= 32 || m_t.info.cheats[i].button)
+            return;
+        trainers::SetCheats(m_tid, m_t, trainers::Cheats(m_tid, m_t) ^ (1u << i));
+        g_generation++;
+    }
+    const wchar_t* XLabel() { return m_t.info.Toggles() ? L"Clear All" : NULL; }
+    void X(HXUIOBJ scene, int)
+    {
+        trainers::SetCheats(m_tid, m_t, 0);
+        g_generation++;
+        SetStatus(scene, L"All cheats off.");
+    }
+
+private:
+    unsigned m_tid;
+    trainers::Found m_t;
+};
+
 class TrainersScreen : public ListScreen
 {
 public:
     TrainersScreen(unsigned tid) : m_tid(tid) {}
     const wchar_t* Header() { return L"Trainers"; }
-    const wchar_t* CurrentHeading() { return L"Trainers"; }
+    const wchar_t* CurrentHeading() { return L"Starts With the Game"; }
     std::wstring Current()
     {
-        wchar_t b[48];
-        _snwprintf_s(b, 48, _TRUNCATE, L"%u found", (unsigned)m_files.size());
-        return b;
+        for (size_t i = 0; i < m_found.size(); i++)
+            if (m_found[i].file == m_chosen && m_found[i].valid)
+                return m_found[i].info.name;
+        return L"None";
     }
     void Rebuild()
     {
-        m_files.clear();
-        std::vector<FoundFile> all = FindFiles(GameDataDir("Trainers", m_tid));
-        for (size_t i = 0; i < all.size(); i++)
-            if (!all[i].dir)
-                m_files.push_back(all[i]);
+        m_found = trainers::Find(m_tid);
+        m_chosen = trainers::Chosen(m_tid);
         items.clear();
-        for (size_t i = 0; i < m_files.size(); i++)
-            items.push_back(Widen(m_files[i].name) + (IsOn(i) ? L"  (On)" : L"  (Off)"));
+        for (size_t i = 0; i < m_found.size(); i++)
+        {
+            const trainers::Found& t = m_found[i];
+            std::wstring row = t.valid ? t.info.name + L"  " + t.info.version : Widen(t.file);
+            if (!t.valid)
+                row += L"  (Not a Trainer)";
+            else if (t.file == m_chosen)
+                row += L"  (On)";
+            items.push_back(row);
+        }
         if (items.empty())
             items.push_back(L"No trainers for this game");
     }
     std::wstring About(int i)
     {
-        std::wstring note = L"Put this game's trainers in SlopDash's Trainers\\" + Widen(TitleHex(m_tid)) +
-                            L" folder. SlopDash can't load them into the game yet.";
-        if (i < 0 || i >= (int)m_files.size())
-            return note;
-        return Widen(m_files[i].path) + L"\r\n\r\nA: switch it on or off.\r\n\r\n" + note;
+        if (i < 0 || i >= (int)m_found.size())
+            return L"Put this game's trainers in SlopDash's Trainers\\" + Widen(TitleHex(m_tid)) +
+                   L" folder. Trainers made for Aurora work. Use them offline.";
+        const trainers::Found& t = m_found[i];
+        if (!t.valid)
+            return Widen(t.file) + L"\r\n\r\nNot a trainer SlopDash can load (" + Widen(t.error) + L").";
+        wchar_t b[96];
+        _snwprintf_s(b, 96, _TRUNCATE, L"For title update %u\r\n%u cheats, %d to switch\r\n", t.info.tuVersion,
+                     (unsigned)t.info.cheats.size(), t.info.Toggles());
+        std::wstring s = L"By " + t.info.author + L"\r\n" + b;
+        if (trainers::AnyLoaded())
+            s += L"A trainer is loaded until the console restarts.\r\n";
+        std::wstring d = t.info.description;
+        if (d.size() > 220)
+            d = d.substr(0, 220) + L"...";
+        return s + L"\r\n" + d;
     }
     void Press(HXUIOBJ scene, int i)
     {
-        if (i < 0 || i >= (int)m_files.size())
+        if (i < 0 || i >= (int)m_found.size())
             return;
-        SetSetting(Key(i).c_str(), IsOn(i) ? "" : "on");
+        if (!m_found[i].valid)
+        {
+            SetStatus(scene, L"Not a trainer SlopDash can load.");
+            return;
+        }
+        OpenListScreen(scene, new CheatsScreen(m_tid, m_found[i]));
+    }
+    const wchar_t* YLabel() { return m_found.empty() ? NULL : L"Start With Game"; }
+    void Y(HXUIOBJ scene, int i)
+    {
+        if (i < 0 || i >= (int)m_found.size() || !m_found[i].valid)
+            return;
+        bool off = m_found[i].file == m_chosen;
+        trainers::Choose(m_tid, off ? "" : m_found[i].file);
         g_generation++;
-        SetStatus(scene, std::wstring(IsOn(i) ? L"Switched on" : L"Switched off") +
-                             L" (it takes effect once SlopDash can load trainers).");
+        SetStatus(scene, m_found[i].info.name + (off ? L" won't start with the game." : L" starts with the game."));
     }
 
 private:
-    std::string Key(size_t i) { return "trainer." + TitleHex(m_tid) + "." + m_files[i].name; }
-    bool IsOn(size_t i) { return GetSetting(Key(i).c_str()) == "on"; }
     unsigned m_tid;
-    std::vector<FoundFile> m_files;
+    std::vector<trainers::Found> m_found;
+    std::string m_chosen;
 };
 
 // --- File manager (the game's own folder; looking only) --------------------------------
@@ -864,7 +949,7 @@ public:
         static const wchar_t* const kAbout[] = {
             L"Start the game.", L"The signed-in profile's achievements for this game.",
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
-            L"Add-ons for this game: switch them on or off.", L"Trainers for this game, and which are switched on.",
+            L"Add-ons for this game: switch them on or off.", L"Trainers for this game: the one that starts with it, and its cheats.",
             L"Browse the game's files.", L"Rename the game, or delete it.",
             L"This game's title updates: switch them on or off." };
         if (i < 0 || i >= (int)m_actions.size())
