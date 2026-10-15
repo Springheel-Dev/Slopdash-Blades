@@ -2335,10 +2335,29 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             SystemBladeSetup(obj);
         // The Xbox Live blade's Connect to Xbox Live / Join Xbox Live (no Xbox
         // Live here): RetroAchievements, the online service SlopDash signs in to.
+        // A row like the other blades' (the user, 2026-10-15): 1888's one-line
+        // row button (btn_1line_icon, 330 x 47) where the Games blade's first
+        // row sits, under the gamer card; no Recover Gamertag below it.
         static const wchar_t* const kRaButtons[] = { L"btnConnect", L"btnJoinXbox" };
         for (int i = 0; i < 2; i++)
             if (HXUIOBJ b = Find(obj, kRaButtons[i]))
+            {
                 XuiControlSetText(b, L"RetroAchievements");
+                SetStringProperty(b, L"Visual", L"btn_1line_icon");
+                XuiElementSkinChanged(b);
+                XuiElementSetBounds(b, 330.0f, 47.0f);
+                D3DXVECTOR3 at(8.0f, 130.0f, 0.0f);
+                XuiElementSetPosition(b, &at);
+                SetStringProperty(b, L"NavDown", L"btn_AdBanner");
+            }
+        if (HXUIOBJ recover = Find(obj, L"btnUseExistingTag"))
+        {
+            XuiElementSetShow(recover, FALSE);
+            XuiControlSetEnable(recover, FALSE);
+        }
+        if (HXUIOBJ banner = Find(obj, L"btn_AdBanner"))
+            if (Find(obj, L"btnJoinXbox"))
+                SetStringProperty(banner, L"NavUp", L"btnJoinXbox");
         if (Child(obj, L"btn_tray"))
         {
             XuiControlSetText(Child(obj, L"btn_tray"), TrayText());
