@@ -4,43 +4,62 @@
 #include <stdio.h>
 
 #include "platform/log.h"
+#include "platform/scanner.h"
 #include "platform/settings.h"
 
 namespace {
 
 const char* const kPathsKey = "library.path";
-const char* const kViewKey = "library.view";
+const char* const kViewKey = "library.view";        // (before 0.0.121: one view for every library)
 bool g_changed = false;
 
 std::vector<LibraryView> MakeViews()
 {
+    // The user's set (2026-10-15): one List with its panel's choice, one Grid
+    // of any size up to 4 x 8, Tiles, Index; no Carousel (it lagged), no As It
+    // Shipped (1888's own Played Games list: it didn't work yet).
     std::vector<LibraryView> v;
-    LibraryView list = { "default", L"List",
-                         L"A list of your games, each with its icon, and the highlighted game's cover and details "
-                         L"beside it.",
+    LibraryView list = { "list", L"List & Description",
+                         L"A list of your games, and beside it the highlighted game's description, or its cover art "
+                         L"(X).",
                          true };
-    LibraryView listCover = { "listcover", L"List V2",
-                              L"The same list, with the highlighted game's cover filling the panel beside it.", true };
     LibraryView flow = { "coverflow", L"Cover Flow", L"Game covers side by side, sliding past as you move.", true };
-    LibraryView grid = { "grid", L"Grid [2x5]", L"Two rows of five covers, several games at a glance.", true };
-    LibraryView grid37 = { "grid37", L"Grid [3x7]", L"Three rows of seven smaller covers: more games at once.", true };
-    LibraryView carousel = { "carousel", L"Carousel", L"Covers turning on a wheel.", true };
+    LibraryView grid = { "grid", L"Grid",
+                         L"Covers in rows, as many as you like: up to 4 rows of 8 (X: the rows and columns).", true };
+    LibraryView tiles = { "tiles", L"Tiles",
+                          L"Three rows of seven covers that roll up and down with you as you move through the "
+                          L"library.",
+                          true };
     LibraryView marquee = { "marquee", L"Marquee", L"One game at a time, big, with its artwork.", true };
-    // Blades (launch): Played Games as 2.0.1888 shipped it (its own list,
-    // games#408_GamesList.xur); the libraries elsewhere show the List.
-    LibraryView shipped = { "shipped", L"As It Shipped",
-                            L"Blades (launch): Played Games opens the 2005 dashboard's own Played Games list, as it "
-                            L"shipped. Everywhere else the games show as the List.",
-                            true };
+    LibraryView index = { "index", L"Index",
+                          L"Just the names, small, in columns: the whole library at a glance (X: small icons).",
+                          true };
     v.push_back(list);
-    v.push_back(listCover);
     v.push_back(flow);
     v.push_back(grid);
-    v.push_back(grid37);
-    v.push_back(carousel);
+    v.push_back(tiles);
     v.push_back(marquee);
-    v.push_back(shipped);
+    v.push_back(index);
     return v;
+}
+
+// The open library's own setting: library.view.games, library.view.arcade...
+std::string ScopedKey(const char* key)
+{
+    static const char* const kScopes[] = { "all", "arcade", "games", "apps", "emulators" };    // (LibraryScope order)
+    int s = (int)CurrentLibraryScope();
+    return std::string(key) + "." + kScopes[s >= 0 && s < 5 ? s : 0];
+}
+
+std::string Scoped(const char* key)
+{
+    std::string v = GetSetting(ScopedKey(key).c_str());
+    return v.empty() ? GetSetting(key) : v;         // (the one setting there was before, until changed)
+}
+
+bool SetScoped(const char* key, const std::string& value)
+{
+    return SetSetting(ScopedKey(key).c_str(), value);
 }
 
 }  // namespace
@@ -84,12 +103,19 @@ const std::vector<LibraryView>& LibraryViews()
 
 std::string CurrentLibraryView()
 {
-    std::string id = GetSetting(kViewKey);
+    std::string id = Scoped(kViewKey);
+    // The views before the user's set of 2026-10-15, as their new ones.
+    if (id == "default" || id == "listcover" || id == "shipped" || id.empty())
+        return "list";
+    if (id == "carousel")
+        return "coverflow";
+    if (id == "grid37")
+        return "grid";
     const std::vector<LibraryView>& v = LibraryViews();
     for (size_t i = 0; i < v.size(); i++)
         if (id == v[i].id && v[i].available)
             return id;
-    return "default";      // List
+    return "list";
 }
 
 bool SetLibraryView(const std::string& id)
@@ -97,8 +123,59 @@ bool SetLibraryView(const std::string& id)
     const std::vector<LibraryView>& v = LibraryViews();
     for (size_t i = 0; i < v.size(); i++)
         if (id == v[i].id && v[i].available)
-            return SetSetting(kViewKey, id);
+            return SetScoped(kViewKey, id);
     return false;
+}
+
+bool ListShowsCover()
+{
+    std::string v = Scoped("library.listpanel");
+    return v == "cover" || (v.empty() && Scoped(kViewKey) == "listcover");     // (List V2 before)
+}
+
+bool SetListShowsCover(bool cover)
+{
+    return SetScoped("library.listpanel", cover ? "cover" : "description");
+}
+
+void LibraryGridSize(int& rows, int& cols)
+{
+    rows = 2;                                       // (the old Grid [2x5]; Grid [3x7] before: 3 x 7)
+    cols = 5;
+    std::string v = Scoped("library.grid");
+    if (v.empty() && Scoped(kViewKey) == "grid37")
+        rows = 3, cols = 7;
+    else if (v.size() >= 3)
+        sscanf_s(v.c_str(), "%dx%d", &rows, &cols);
+    rows = rows < 1 ? 1 : rows > kGridMaxRows ? kGridMaxRows : rows;
+    cols = cols < 1 ? 1 : cols > kGridMaxCols ? kGridMaxCols : cols;
+}
+
+bool SetLibraryGridSize(int rows, int cols)
+{
+    char b[16];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%dx%d", rows, cols);
+    return SetScoped("library.grid", b);
+}
+
+bool IndexIcons()
+{
+    return Scoped("library.indexicons") == "1";
+}
+
+bool SetIndexIcons(bool on)
+{
+    return SetScoped("library.indexicons", on ? "1" : "0");
+}
+
+std::string LibraryViewStamp()
+{
+    int rows = 0, cols = 0;
+    LibraryGridSize(rows, cols);
+    char b[96];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%s|%d|%dx%d|%d", CurrentLibraryView().c_str(), ListShowsCover() ? 1 : 0, rows,
+                cols, IndexIcons() ? 1 : 0);
+    return b;
 }
 
 namespace {
