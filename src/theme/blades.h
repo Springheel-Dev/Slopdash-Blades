@@ -53,3 +53,11 @@ HRESULT OpenRetroAchievements(HXUIOBJ from);
 // `from` isn't on its blades.
 typedef HRESULT (*ScreenOpener)(HXUIOBJ from, HXUIOBJ scene);
 void SetScreenOpener(ScreenOpener opener);
+// The on-screen keyboard, XShowKeyboardUI's arguments and result: the theme's
+// own when it has one (the launch theme: 1888's, in its Guide), completing
+// `overlapped` as the system's does; else the system's.
+typedef DWORD (*KeyboardShower)(DWORD user, DWORD flags, LPCWSTR defaultText, LPCWSTR title, LPCWSTR description,
+                                LPWSTR result, DWORD maxChars, PXOVERLAPPED overlapped);
+void SetKeyboardShower(KeyboardShower shower);
+DWORD ShowKeyboard(DWORD user, DWORD flags, LPCWSTR defaultText, LPCWSTR title, LPCWSTR description, LPWSTR result,
+                   DWORD maxChars, PXOVERLAPPED overlapped);

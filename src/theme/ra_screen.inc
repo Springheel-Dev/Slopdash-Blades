@@ -147,7 +147,7 @@ private:
         std::wstring last = Widen(GetSetting("ra.lastuser"));
         if (name)
             wcsncpy_s(m_text, last.c_str(), _TRUNCATE);
-        DWORD r = XShowKeyboardUI(user < 0 ? 0 : user, name ? VKBD_DEFAULT : VKBD_LATIN_PASSWORD,
+        DWORD r = ShowKeyboard(user < 0 ? 0 : user, name ? VKBD_DEFAULT : VKBD_LATIN_PASSWORD,
                                   name ? last.c_str() : L"", L"RetroAchievements",
                                   name ? L"Your RetroAchievements username." : L"Your RetroAchievements password.",
                                   m_text, ARRAYSIZE(m_text), &m_ov);

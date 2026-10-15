@@ -3,7 +3,7 @@
     python tools/xbauto.py <console ip> <step> [<step>...]
 
 Steps:
-    rd:<KEY>        press KEY in SlopDash (A B X Y UP DOWN LEFT RIGHT LB RB START BACK)
+    rd:<KEY>        press KEY in SlopDash (A B X Y UP DOWN LEFT RIGHT LB RB LT RT LS RS START BACK)
     guide:<KEY>     press KEY in the console's Guide while it's open (RetroGuide 0.35:
                     its message filter presses it; dropped after 3 s if the Guide isn't open)
     signin          open the console's Sign In (RetroGuide: XamShowSigninUI)
@@ -33,7 +33,8 @@ sys.path.insert(0, HERE)
 import xbshot  # noqa: E402
 
 KEYS = {"A": 0x5800, "B": 0x5801, "X": 0x5802, "Y": 0x5803, "RB": 0x5804, "LB": 0x5805, "UP": 0x5810,
-        "DOWN": 0x5811, "LEFT": 0x5812, "RIGHT": 0x5813, "START": 0x5814, "BACK": 0x5815}
+        "DOWN": 0x5811, "LEFT": 0x5812, "RIGHT": 0x5813, "START": 0x5814, "BACK": 0x5815,
+        "LT": 0x5806, "RT": 0x5807, "LS": 0x5816, "RS": 0x5817}
 
 
 class Xbdm:

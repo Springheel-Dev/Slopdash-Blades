@@ -824,7 +824,7 @@ public:
         {
             memset(&m_ov, 0, sizeof(m_ov));
             int user = SignedInUser();
-            DWORD r = XShowKeyboardUI(user < 0 ? 0 : user, VKBD_DEFAULT, m_name.c_str(), L"Rename",
+            DWORD r = ShowKeyboard(user < 0 ? 0 : user, VKBD_DEFAULT, m_name.c_str(), L"Rename",
                                       L"The name the library shows for this game.", m_text, 64, &m_ov);
             m_typing = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
             Log("rename %08X: keyboard %u", m_tid, (unsigned)r);
