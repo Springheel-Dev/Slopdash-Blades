@@ -25,6 +25,7 @@
 #include "platform/retroachievements.h"
 #include "platform/trainers.h"
 #include "platform/log.h"
+#include "platform/blade_colours.h"
 #include "platform/resources.h"
 #include "platform/fetcher.h"
 #include "platform/scanner.h"
@@ -1289,6 +1290,10 @@ int __cdecl main()
         Log("no font found: text won't show");
 
     std::wstring base;
+    // The Blades theme's colours, the user's (System > Themes > X): into the
+    // skins before they load.
+    if (g_launch)
+        ApplyBladeColours();
     if (PackageLocator(L"dashuisk", base))
     {
         std::wstring skin = base + L"skin.xur";
