@@ -23,6 +23,7 @@
 #include "platform/scanner.h"
 #include "platform/stand_ins.h"
 #include "platform/settings.h"
+#include "platform/blade_colours.h"
 #include "platform/themes.h"
 #include "platform/retroachievements.h"
 #include "platform/trainers.h"

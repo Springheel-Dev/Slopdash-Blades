@@ -533,6 +533,79 @@ public:
     }
 };
 
+// --- Colours (System > Themes > X on Blades Homebrew) -----------------------------
+// Each blade's colour, the blades' frames and the background (the user's,
+// 2026-10-15: platform/blade_colours.h). A part's page lists its colours;
+// Y on Colours restarts SlopDash to show them.
+class BladeColourScreen : public ListScreen
+{
+public:
+    explicit BladeColourScreen(int part) : m_part(part) {}
+    const wchar_t* Header() { return m_header.c_str(); }
+    const wchar_t* CurrentHeading() { return L"Colour"; }
+    std::wstring Current() { return BladeColourName(m_part, BladeColourChoice(m_part)); }
+    void Rebuild()
+    {
+        m_header = std::wstring(BladeColourPartName(m_part)) + L" Colour";
+        int now = BladeColourChoice(m_part);
+        items.clear();
+        for (int i = 0; i < BladeColourCount(m_part); i++)
+            items.push_back(std::wstring(BladeColourName(m_part, i)) + (i == now ? L"  (Selected)" : L""));
+    }
+    int Initial() { return BladeColourChoice(m_part); }
+    std::wstring About(int i)
+    {
+        return i == 0 ? L"The launch dashboard's own colour." : L"Shows when Y on Colours restarts SlopDash.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        SetBladeColourChoice(m_part, i);
+        g_generation++;
+        SetStatus(scene, std::wstring(BladeColourPartName(m_part)) + L": " + BladeColourName(m_part, i) + L".");
+    }
+
+private:
+    int m_part;
+    std::wstring m_header;
+};
+
+class BladeColoursScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Colours"; }
+    const wchar_t* CurrentHeading() { return L"Theme"; }
+    std::wstring Current() { return L"Blades Homebrew"; }
+    void Rebuild()
+    {
+        items.clear();
+        for (int p = 0; p < BladeColourParts(); p++)
+            items.push_back(std::wstring(BladeColourPartName(p)) + L": " + BladeColourName(p, BladeColourChoice(p)));
+    }
+    std::wstring About(int i)
+    {
+        if (i < 5)
+            return L"The blade's background, its jewel and its glow.";
+        return i == 5 ? L"The blades' frames and wings." : L"Behind the blades.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        OpenListScreen(scene, new BladeColourScreen(i));
+    }
+    const wchar_t* YLabel() { return L"Apply"; }
+    void Y(HXUIOBJ, int)
+    {
+        RestartForBladeColours();
+    }
+    const wchar_t* XLabel() { return L"Reset All"; }
+    void X(HXUIOBJ scene, int)
+    {
+        for (int p = 0; p < BladeColourParts(); p++)
+            SetBladeColourChoice(p, 0);
+        g_generation++;
+        SetStatus(scene, L"All original. Y applies.");
+    }
+};
+
 // --- Themes (System > Themes) ---------------------------------------------------
 class ThemesScreen : public ListScreen
 {
@@ -583,19 +656,20 @@ public:
         else
             SwitchTheme(t.id);
     }
-    // Customize: only the 6717 Blades theme has options so far (Blades Homebrew's
-    // are on the roadmap): no Y legend promising them meanwhile.
-    const wchar_t* YLabel() { return CurrentTheme() == "blades" ? L"Customize" : NULL; }
-    void Y(HXUIOBJ scene, int i)
+    // Customize (X, the user's choice, 2026-10-15): Blades Homebrew's colours.
+    const wchar_t* XLabel() { return L"Customize"; }
+    void X(HXUIOBJ scene, int i)
     {
         const ThemeInfo& t = Themes()[i];
-        if (std::string(t.id) == "blades")
+        if (std::string(t.id) == "blades1888")
+            OpenListScreen(scene, new BladeColoursScreen());
+        else if (std::string(t.id) == "blades")
             OpenListScreen(scene, new BladesOptionsScreen());
         else
-            SetStatus(scene, std::wstring(t.name) + L" isn't built yet, so it has no options.");
+            SetStatus(scene, std::wstring(t.name) + L": no options yet.");
     }
-    const wchar_t* XLabel() { return L"Set as Default"; }
-    void X(HXUIOBJ scene, int i)
+    const wchar_t* YLabel() { return L"Set as Default"; }
+    void Y(HXUIOBJ scene, int i)
     {
         const ThemeInfo& t = Themes()[i];
         if (SetDefaultTheme(t.id))
