@@ -17,9 +17,10 @@ namespace {
 struct Entry
 {
     bool hasDetails, hasCover, hasWrap, hasIcon, hasIconJpg;
+    bool noIcon;                        // the icon service has none for it ("noicon"): not asked again
     catalog::Details details;
     std::vector<unsigned char> icon;    // a PNG (icon.png); XboxUnity's homebrew icons are JPEGs (icon.jpg)
-    Entry() : hasDetails(false), hasCover(false), hasWrap(false), hasIcon(false), hasIconJpg(false) {}
+    Entry() : hasDetails(false), hasCover(false), hasWrap(false), hasIcon(false), hasIconJpg(false), noIcon(false) {}
 
     // Looked up, and nothing left to fetch: the catalog's details and their
     // cover (or none to have), or for a title the catalog doesn't know, the
@@ -129,6 +130,7 @@ bool LoadCached(const std::string& key, Entry& e)
     e.hasCover = Exists(dir + "\\cover.jpg");
     e.hasWrap = !e.hasCover && Exists(dir + "\\wrap.jpg");
     e.hasIconJpg = Exists(dir + "\\icon.jpg");
+    e.noIcon = Exists(dir + "\\noicon");
     std::vector<unsigned char> icon;
     if (ReadFileAll(dir + "\\icon.png", icon) && png::IsPng(icon.empty() ? NULL : &icon[0], icon.size()) &&
         !IsPlaceholderIcon(icon))
@@ -230,6 +232,44 @@ void SecondLook(const library::Game& g, const std::string& dir, Entry& e)
     }
 }
 
+// A game whose icon is still to fetch: none of its own we can use (missing,
+// blank in the header - many GOD conversions keep the sizes but not the
+// pictures - or damaged), none fetched, and the service not asked in vain.
+bool NeedsIcon(const library::Game& g, const Entry& e)
+{
+    if (e.hasIcon || e.hasIconJpg || e.noIcon || !g.titleId)
+        return false;
+    png::Image local;
+    std::string perr;
+    return g.icon.empty() || !png::Decode(&g.icon[0], g.icon.size(), local, perr);
+}
+
+// The icon from the icon service, by title ID. Its placeholder (or no picture)
+// means it has none: "noicon", so it isn't asked again; a failed request is
+// tried again on the next start.
+void FetchIcon(const library::Game& g, const std::string& dir, Entry& e)
+{
+    std::vector<unsigned char> body;
+    std::string err;
+    if (!HttpGet(catalog::IconUrl(g.titleId), body, err, 256 * 1024))
+    {
+        Log("fetch %08X icon: %s", g.titleId, err.c_str());
+        return;
+    }
+    if (body.size() > 8 && png::IsPng(&body[0], body.size()) && !IsPlaceholderIcon(body))
+    {
+        WriteFileAll(dir + "\\icon.png", &body[0], body.size());
+        e.icon = body;
+        e.hasIcon = true;
+    }
+    else
+    {
+        WriteFileAll(dir + "\\noicon", "", 0);
+        e.noIcon = true;
+        Log("fetch %08X icon: the service has none", g.titleId);
+    }
+}
+
 void FetchOne(size_t index, const library::Game& g, const std::string& key, const Entry& cached)
 {
     std::string dir = Dir(key);
@@ -242,25 +282,14 @@ void FetchOne(size_t index, const library::Game& g, const std::string& key, cons
         e.hasIcon = true;
     }
     e.hasIconJpg = cached.hasIconJpg;
+    e.noIcon = cached.noIcon;
     std::string err;
     std::vector<unsigned char> body;
 
     // The icon, when the game's own package has none we can use (missing, or
     // damaged: several XBLA packages here went through a text-mode copy).
-    png::Image local;
-    std::string perr;
-    if (!e.hasIcon && g.titleId && (g.icon.empty() || !png::Decode(&g.icon[0], g.icon.size(), local, perr)))
-    {
-        if (HttpGet(catalog::IconUrl(g.titleId), body, err, 256 * 1024) && png::IsPng(&body[0], body.size()) &&
-            !IsPlaceholderIcon(body))
-        {
-            WriteFileAll(dir + "\\icon.png", &body[0], body.size());
-            e.icon = body;
-            e.hasIcon = true;
-        }
-        else
-            Log("fetch %08X icon: %s", g.titleId, err.c_str());
-    }
+    if (NeedsIcon(g, e))
+        FetchIcon(g, dir, e);
 
     // Description, developer, publisher... and a screenshot: Microsoft's
     // catalog, for a game with a title ID it hasn't already said no to.
@@ -316,14 +345,29 @@ DWORD WINAPI Worker(LPVOID)
         Entry cached = g_entries[i];
         std::string key = g_keys[i];
         LeaveCriticalSection(&g_lock);
-        if (cached.Complete())
+        bool complete = cached.Complete();
+        if (complete && !NeedsIcon(games[i], cached))
             continue;
         if (fetched == 0 && !NetStartup())
         {
             Log("fetcher: no network; using the cache only");
             return 0;
         }
-        FetchOne(i, games[i], key, cached);
+        if (complete)
+        {
+            // Looked up already, its icon still missing (a request that failed
+            // before): the icon alone.
+            Entry e = cached;
+            CreateDirectoryA(Dir(key).c_str(), NULL);
+            FetchIcon(games[i], Dir(key), e);
+            if (e.hasIcon)
+                Log("fetched %s %S: icon", key.c_str(), games[i].name.c_str());
+            EnterCriticalSection(&g_lock);
+            g_entries[i] = e;
+            LeaveCriticalSection(&g_lock);
+        }
+        else
+            FetchOne(i, games[i], key, cached);
         fetched++;
     }
     Log("fetcher: done (%u titles looked up)", fetched);
@@ -348,7 +392,7 @@ void StartFetcher()
     for (size_t i = 0; i < games.size(); i++)
     {
         g_keys[i] = Key(games[i]);
-        if (LoadCached(g_keys[i], g_entries[i]) && g_entries[i].Complete())
+        if (LoadCached(g_keys[i], g_entries[i]) && g_entries[i].Complete() && !NeedsIcon(games[i], g_entries[i]))
             cached++;
         names[i] = g_entries[i].details.title;      // (Original Xbox games' official names, from xdb)
     }
