@@ -427,6 +427,59 @@ def createprofile(scenes, name, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+# --- The console's gamer profile screens (gamerprofile.xex: gp#) ------------------
+# Same scene names and classes as 1888's (Edit Profile is 808_editProfile.xur,
+# class EditProfileScene, in both). 17559's have parts 1888's never had (Avatar,
+# Name, Location, Bio, the personal card): its code may look them up, so
+# they're there, hidden and off-screen. So 1888's screen shows, and the avatar
+# editor (a 17559 title, which left SlopDash for the 17559 dashboard: the user,
+# 2026-10-15) can't be reached. 17559's scenes: Assets/17559/gp (from the
+# console's flash).
+GAMERPROFILE = ("808_editProfile.xur",)
+SCHEMA_17559 = xur.Schema(os.path.join(HERE, "xui_schema_17559.txt"))
+
+
+def read17559(path):
+    import guideskin
+    import xur8
+    extra = {"HUDScene": guideskin.HUD_SCENE,
+             "XuiGamerCard": ("XuiControl", [xur.Prop(0, "P0", xur.STRING, 0), xur.Prop(1, "P1", xur.STRING, 0)])}
+    return xur8.Reader(open(path, "rb").read(), SCHEMA_17559, extra).root()[0]
+
+
+def add_missing(mine, theirs):
+    """Every part of theirs (by Id, under the same parent) that mine lacks, as a
+    hidden, off-screen stand-in of the same class."""
+    have = {c["props"].get("Id"): c for c in mine["children"] if c["props"].get("Id")}
+    for c in theirs["children"]:
+        cid = c["props"].get("Id")
+        if not cid:
+            continue
+        if cid in have:
+            add_missing(have[cid], c)
+            continue
+        props = {"Position": OFF, "Show": False}
+        if c["props"].get("ClassOverride"):
+            props["ClassOverride"] = c["props"]["ClassOverride"]
+        if c["class"] in ("XuiButton", "XuiNavButton"):
+            props["Enabled"] = False
+        stand_in = node(c["class"] if c["class"] in SCHEMA.bases else "XuiControl", cid, 40, 40, **props)
+        add_missing(stand_in, c)
+        mine["children"].append(stand_in)
+
+
+def gamerprofile(scenes, name, shared):
+    r, root = read(os.path.join(scenes, "gp#" + name))
+    keep_all_classes(root)
+    theirs = read17559(os.path.join(HERE, "..", "Assets", "17559", "gp", name))
+    for mine_scene, their_scene in zip(root["children"], theirs["children"]):
+        add_missing(mine_scene, their_scene)
+    display_legends(root)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 # --- The keyboard (vk.xex) -------------------------------------------------------
 # The console's keyboard (17559 vk.xex: KeyboardMain.xur, a HUDScene of class
 # CKeyboardScene with a KeyboardPlaceholder, into which its code loads
@@ -617,6 +670,10 @@ def skin(scenes, shared):
             for c in v["children"]:
                 if c["props"].get("Id") == "TextPresenter":
                     c["props"]["TextStyle"] = 0x1000           # XUI_FONT_STYLE_VERTICAL_CENTER
+                    # Centred on the pill (61 high), not 3 above it: 1888's box
+                    # is at y -3, so centred text sat high, against the top
+                    # border (the user, 2026-10-15).
+                    c["props"]["Position"] = ("V", c["props"]["Position"][1], 0.5, 0.0)
         if v["class"] == "XuiVisual" and name[len(guidens.PREFIX):] in BOX_VISUALS:
             box = copy.deepcopy(v)
             box["props"]["Id"] = guidens.PREFIX + name[len(guidens.PREFIX) + 3:]      # B8_MessageBox3
@@ -646,6 +703,8 @@ def build(scenes, modules):
         files.append(("CP_" + name, createprofile(scenes, name, shared)))
     for name in DEVICESELECTOR:
         files.append(("DS_" + name, deviceselector(scenes, name, shared)))
+    for name in GAMERPROFILE:
+        files.append(("GP_" + name, gamerprofile(scenes, name, shared)))
     files.append(("VK_KeyboardMain.xur", vk_main(scenes, shared)))
     files.append(("VK_KeyboardBase.xur", vk_base(scenes, shared)))
     # the keyboard's own pictures (LB, RT, Caps, Done...: 1888 vk.xex's)
