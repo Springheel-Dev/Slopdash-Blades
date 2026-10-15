@@ -1308,6 +1308,8 @@ DWORD WINAPI AutoThread(LPVOID)
             if (id == XN_SYS_UI)
             {
                 g_sysUiOpen = param ? 1 : 0;
+                if (!param)
+                    g_vkFull = 0;           // (the frame starts at Half again)
                 Log("the Guide (system UI): %s", param ? "open" : "closed");
             }
         DWORD v = g_guideKey;
