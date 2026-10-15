@@ -1,6 +1,8 @@
 """A local page for choosing images (the Marketplace slideshow's, from
-tools/wayback_images.py): every image in a grid, filters by year and size,
-click to include or leave out; the choice is kept in <dir>/selection.json.
+tools/wayback_images.py): every image in a grid, grouped by how it fits the
+box and filtered by year,
+click to include or leave out (the choice is kept in <dir>/selection.json);
+Delete moves an image to <dir>/removed/deleted.
 
     python tools/pick_images.py <dir> [port]
 
@@ -49,12 +51,14 @@ button { font: inherit; padding: 4px 10px; border-radius: 4px; border: 1px solid
 @keyframes fresh { from { box-shadow: 0 0 0 3px #e0a020; } to { box-shadow: none; } }
 @media (max-width: 600px) { .c { flex-direction: column; align-items: stretch; } .c .im { width: auto; } }
 .c .m b { color: var(--fg); font-weight: 600; }
+.c .m { flex: 1; }
+.c .del { margin: 0 12px 0 auto; flex: none; color: var(--off); border-color: var(--off); }
 </style></head><body>
 <header>
   <h1>Marketplace Pictures</h1>
   <label>Year <select id="year"><option value="">All</option></select></label>
-  <label>Min width <input id="minw" type="number" value="200" step="50" style="width:5em"></label>
-  <label>Shape <select id="shape"><option value="fit">Fits the box</option><option value="all">All</option></select></label>
+  <label>Group <select id="shape"><option value="fit">Fits the box</option><option value="small">Small (needs enlarging)</option>
+    <option value="banner">Banners and strips</option><option value="odd">Tall or square</option><option value="all">All</option></select></label>
   <label>Show <select id="show"><option value="all">All</option><option value="in">Included</option>
     <option value="out">Left out</option><option value="new">Not decided</option></select></label>
   <button id="allin">Include all shown</button><button id="allout">Leave out all shown</button>
@@ -63,24 +67,40 @@ button { font: inherit; padding: 4px 10px; border-radius: 4px; border: 1px solid
 <div id="grid"></div>
 <script>
 let items = [], sel = {};
+const GROUPS = { fit: 'fits the box', small: 'small', banner: 'banner', odd: 'tall or square' };
+const ORDER = { fit: 0, small: 1, banner: 2, odd: 3 };
+// Best fit first, the newest first within each group.
+function sortItems() {
+  items.sort((a, b) => (ORDER[a.group] - ORDER[b.group]) || (b.time < a.time ? -1 : b.time > a.time ? 1 : 0));
+}
 const grid = document.getElementById('grid');
 function save() { fetch('/selection', { method: 'POST', body: JSON.stringify(sel) }); }
 function shown() {
-  const y = document.getElementById('year').value, w = +document.getElementById('minw').value || 0,
-        s = document.getElementById('show').value;
-  const fit = document.getElementById('shape').value === 'fit';
-  return items.filter(it => (!y || it.time.slice(0, 4) === y) && it.width >= w &&
-    (!fit || (it.height && it.width >= 250 && it.width / it.height >= 1.3 && it.width / it.height <= 2.2)) &&
+  const y = document.getElementById('year').value, s = document.getElementById('show').value,
+        g = document.getElementById('shape').value;
+  return items.filter(it => (!y || it.time.slice(0, 4) === y) && (g === 'all' || it.group === g) &&
     (s === 'all' || (s === 'new' ? !(it.name in sel) : sel[it.name] === (s === 'in'))));
 }
 function card(it, fresh) {
   const d = document.createElement('div');
   d.className = 'c' + (it.name in sel ? (sel[it.name] ? ' in' : ' out') : '') + (fresh ? ' fresh' : '');
   d.innerHTML = '<div class="im"><img loading="lazy" src="img/' + encodeURIComponent(it.name) + '"></div>' +
-    '<div class="m"><b>' + it.width + '×' + it.height + '</b> · ' + it.time.slice(0, 4) + '<br>' +
+    '<div class="m"><b>' + it.width + '×' + it.height + '</b> · ' + it.time.slice(0, 4) + ' · ' + GROUPS[it.group] + '<br>' +
     (it.title ? '<b>' + it.title.replace(/</g, '&lt;') + '</b><br>' : '') +
-    it.url.replace(/^https?:\/\/www\.xbox\.com(:80)?/, '') + '</div>';
+    it.url.replace(/^https?:\/\/www\.xbox\.com(:80)?/, '') + '</div>' +
+    '<button class="del" title="Moves it to removed/deleted">Delete</button>';
   d.title = it.url;
+  d.querySelector('.del').onclick = e => {
+    e.stopPropagation();
+    fetch('/delete', { method: 'POST', body: JSON.stringify({ name: it.name }) }).then(r => r.json()).then(r => {
+      if (!r.ok) return;
+      items = items.filter(i => i.name !== it.name);
+      delete sel[it.name];
+      save();
+      d.remove();
+      count();
+    });
+  };
   d.onclick = () => { sel[it.name] = !sel[it.name]; d.className = 'c' + (sel[it.name] ? ' in' : ' out'); save(); count(); };
   return d;
 }
@@ -89,7 +109,7 @@ function count() {
     Object.values(sel).filter(v => v).length + ' included · ' + items.length + ' downloaded';
 }
 function render() {
-  document.body.classList.toggle('boxed', document.getElementById('shape').value === 'fit');
+  document.body.classList.toggle('boxed', document.getElementById('shape').value !== 'banner');
   const list = shown();
   grid.innerHTML = '';
   for (const it of list) grid.appendChild(card(it, false));
@@ -98,10 +118,11 @@ function render() {
 function setAll(v) { for (const it of shown()) sel[it.name] = v; save(); render(); }
 document.getElementById('allin').onclick = () => setAll(true);
 document.getElementById('allout').onclick = () => setAll(false);
-for (const id of ['year', 'minw', 'shape', 'show']) document.getElementById(id).onchange = render;
+for (const id of ['year', 'shape', 'show']) document.getElementById(id).onchange = render;
 Promise.all([fetch('/manifest').then(r => r.json()), fetch('/selection').then(r => r.json())]).then(([m, s]) => {
   // (the manifest lists them as they arrived: the newest first here)
-  items = Object.entries(m).map(([name, v]) => Object.assign({ name }, v)).reverse();
+  items = Object.entries(m).map(([name, v]) => Object.assign({ name }, v));
+  sortItems();
   sel = s;
   const years = [...new Set(items.map(i => i.time.slice(0, 4)))].sort();
   for (const y of years) document.getElementById('year').insertAdjacentHTML('beforeend', '<option>' + y + '</option>');
@@ -164,6 +185,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         out.update(json.load(open(m, encoding="utf-8")))
                     except ValueError:      # (being written just now)
                         pass
+            # Only what's still in img/ (duplicates and non-English ones were moved to
+            # removed/), each with its group for the 345 x 219 picture box (about 1.58
+            # wide per tall): fit (roughly that shape and 250+ wide), small (that shape
+            # but under 250: enlarged, soft), banner (more than 2.2 wide per tall),
+            # odd (taller than 1.3 wide per tall).
+            have = set(os.listdir(os.path.join(ROOT, "img")))
+            for name in list(out):
+                v = out[name]
+                if name not in have or not v.get("width") or not v.get("height"):
+                    del out[name]
+                    continue
+                a = v["width"] / v["height"]
+                v["group"] = ("banner" if a > 2.2 else "odd" if a < 1.3 else
+                              "fit" if v["width"] >= 250 else "small")
             self.send_json(out)
         elif path == "/selection":
             self.send_json(json.load(open(SEL, encoding="utf-8")) if os.path.exists(SEL) else {})
@@ -173,6 +208,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/delete":
+            # Delete: the file goes to removed/deleted (put it back in img/ to undo).
+            n = int(self.headers.get("Content-Length", 0))
+            name = os.path.basename(json.loads(self.rfile.read(n) or b"{}").get("name", ""))
+            src = os.path.join(ROOT, "img", name)
+            if not name or not os.path.isfile(src):
+                return self.send_json({"ok": False})
+            os.makedirs(os.path.join(ROOT, "removed", "deleted"), exist_ok=True)
+            os.replace(src, os.path.join(ROOT, "removed", "deleted", name))
+            return self.send_json({"ok": True})
         if urllib.parse.urlparse(self.path).path != "/selection":
             return self.send_error(404)
         n = int(self.headers.get("Content-Length", 0))
