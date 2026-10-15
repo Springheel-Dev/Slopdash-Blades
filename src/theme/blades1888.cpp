@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include <algorithm>
 #include <stdio.h>
 #include <wctype.h>
@@ -270,6 +271,14 @@ void BuildCard(HXUIOBJ obj)
     if (own && own->type == XUI_EPT_STRING && own->szVal &&
         (!wcscmp(own->szVal, L"Normal") || !wcscmp(own->szVal, L"Macro") || !wcscmp(own->szVal, L"Mini")))
         mode = own->szVal;
+    // In the Guide's Gamer Profile (gamerprofile#GamerCardScene.xur, its card
+    // 425 x 450): the full card, as 1888 showed it.
+    for (HXUIOBJ up = NULL, o = obj; SUCCEEDED(XuiElementGetParent(o, &up)) && up; o = up)
+        if (ElementId(up) == L"gamerCardScene")
+        {
+            mode = L"Normal";
+            break;
+        }
     g_modes[obj] = mode;
     XuiSetTimer(obj, kLayoutTimer, 100);    // its size: once the new scene has started its own timeline
 
@@ -677,29 +686,35 @@ std::wstring ClockText()
     return buf;
 }
 
-// The legends' text, from the app's HUDScene (P1..P4 = LegendA, B, X, Y); an
-// empty legend is hidden.
+// A Guide legend's text; an empty one draws nothing, not even its button (its
+// visual dropped: hudbkgnd's own timelines show every legend as the Guide
+// opens, so hiding it didn't stay; the Gamer Profile kept a bare X and Y).
+bool SetStringProperty(HXUIOBJ obj, const wchar_t* name, const wchar_t* value);
+
+void SetLegend(const wchar_t* id, const wchar_t* text)
+{
+    static const wchar_t* const kIds[] = { L"Legend_A", L"Legend_B", L"Legend_X", L"Legend_Y" };
+    static const wchar_t* const kVisuals[] = { L"legend_A", L"legend_B", L"legend_X", L"legend_Y" };
+    HXUIOBJ legend = Child(g_hud, id);
+    if (!legend)
+        return;
+    for (int i = 0; i < 4; i++)
+        if (!wcscmp(id, kIds[i]))
+        {
+            SetStringProperty(legend, L"Visual", *text ? kVisuals[i] : L"");
+            XuiElementSkinChanged(legend);
+        }
+    XuiControlSetText(legend, text);
+}
+
+// The legends' text, from the app's HUDScene (P1..P4 = LegendA, B, X, Y).
 void SetLegends(HXUIOBJ app)
 {
     static const wchar_t* const kIds[] = { L"Legend_A", L"Legend_B", L"Legend_X", L"Legend_Y" };
     for (int i = 0; i < 4; i++)
     {
         const XUIElementPropVal* v = StandInProperty(app, L"HUDScene", i + 1);
-        const wchar_t* text = v && v->type == XUI_EPT_STRING && v->szVal ? v->szVal : L"";
-        HXUIOBJ legend = Child(g_hud, kIds[i]);
-        if (legend)
-            XuiControlSetText(legend, text);
-    }
-}
-
-void HideEmptyLegends()
-{
-    static const wchar_t* const kIds[] = { L"Legend_A", L"Legend_B", L"Legend_X", L"Legend_Y" };
-    for (int i = 0; g_hudApp && i < 4; i++)
-    {
-        const XUIElementPropVal* v = StandInProperty(g_hudApp, L"HUDScene", i + 1);
-        if (!(v && v->type == XUI_EPT_STRING && v->szVal && *v->szVal))
-            Show(g_hud, kIds[i], false);
+        SetLegend(kIds[i], v && v->type == XUI_EPT_STRING && v->szVal ? v->szVal : L"");
     }
 }
 
@@ -847,13 +862,6 @@ const wchar_t* SigninLine(const ProfileEntry& pe, int line)
          : line == 2 ? (pe.onUsb ? L"MU" : L"HDD") : L"";
 }
 
-void SetLegend(const wchar_t* id, const wchar_t* text)
-{
-    HXUIOBJ legend = Child(g_hud, id);
-    if (legend)
-        XuiControlSetText(legend, text);
-}
-
 const StandInInfo kUserList = { L"UserList", L"XuiList", 0, { 0 } };
 
 HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -958,6 +966,18 @@ void OpenSignIn()
             XuiElementSetFocus(list);
     }
     Log("1888 sign in: %u profiles", (unsigned)g_signinList.size());
+}
+
+// --- Gamer Profile (gamerprofile.xex) -------------------------------------------------
+// A on your gamer card (any blade): 1888's own Gamer Profile, as its Guide
+// showed it (gamerprofile#GamerCardScene.xur, class GamerCardUIScene, which
+// 1888's xam filled in): the card at its full size and the offline profile's
+// buttons (SlopDash runs offline). Not the console's XShowGamerCardUI: that's
+// 17559's, mangled in the 1888 Guide blade (the user, 2026-10-15).
+void OpenGamerProfile()
+{
+    HXUIOBJ app = HudShow(L"gamerprofile", L"GamerCardScene.xur");
+    Log("1888 gamer profile: %s", app ? "shown" : "FAILED");
 }
 
 // --- DashMainScene: the blades' own navigation -------------------------------------
@@ -1231,15 +1251,37 @@ std::wstring OwnString(HXUIOBJ obj, const wchar_t* cls, int index)
     return v && v->type == XUI_EPT_STRING && v->szVal ? v->szVal : L"";
 }
 
-typedef std::wstring (*MetaValueFn)(const std::wstring& id);
+// The panel's description box (its visual's Pane_txt) as wide as the panel:
+// the blades' visual (metaScene_1line_GamesMid) is drawn 420 wide with the box
+// anchored to its sides, and the blades' panels are 345, so the box shrank to
+// 270 and the text wrapped well short of the panel's edge (the user's report,
+// 2026-10-15: the Games blade's Emulators text). The visual's own 10 either side.
+void WidenPaneText(HXUIOBJ panel)
+{
+    HXUIOBJ box = Find(panel, L"Pane_txt");
+    float pw = 0, ph = 0, w = 0, h = 0;
+    if (!box || FAILED(XuiElementGetBounds(panel, &pw, &ph)) || FAILED(XuiElementGetBounds(box, &w, &h)))
+        return;
+    D3DXVECTOR3 at(0, 0, 0);
+    XuiElementGetPosition(box, &at);
+    float want = pw - at.x - 10.0f;
+    if (want > w + 1.0f)
+        XuiElementSetBounds(box, want, h);
+}
+
 std::map<HXUIOBJ, HXUIOBJ> g_metaScenes;        // DashScene -> its panel scene now
 std::map<HXUIOBJ, std::wstring> g_metaFor;      // DashScene -> the button that panel is for
 std::map<HXUIOBJ, std::wstring> g_metaPending;  // DashScene -> the panel scene to build, once landed
 const DWORD kMetaTimer = 0x4D455431;            // "MET1"
 const DWORD kMetaPrebuildTimer = 0x4D455432;    // "MET2"
 // The panel's visual (metaScene_1line) shows the "Current Setting" in a text
-// presenter of its own, data 4 (Pane_txtCurrentSetting): MetaPanelScene answers it.
+// presenter of its own, data 4 (Pane_txtCurrentSetting): MetaPanelScene answers
+// it, empty (no current setting there: the user's choice, 2026-10-15).
 std::map<HXUIOBJ, std::wstring> g_metaValues;   // panel -> its current-setting line
+// Panels whose texts lose the room 1888 left for the current setting (four
+// empty lines first, Console Settings'). By panel: the scene's base class
+// (DashScene) sets the text too, after the scene's own class.
+std::set<HXUIOBJ> g_noCurrentSetting;
 // Buttons SlopDash gave another job (System: Computers -> Themes): their text.
 const wchar_t* OwnDescription(const std::wstring& id)
 {
@@ -1335,20 +1377,6 @@ void ArcadeMeta(HXUIOBJ shown, const std::wstring& scene)
         // Offline (as SlopDash is): the "Connect to Xbox Live" wording.
         line = L"Choose from a variety of games, including arcade classics, puzzles, board games, and more. "
                L"Connect to Xbox Live now and try out all of the games for free.";
-    else if (scene == L"2500_metaRecentGame.xur")
-    {
-        // The game launched last (settings: recent.title), if it's an Arcade one.
-        std::string v = GetSetting("recent.title");
-        unsigned tid = v.empty() ? 0 : (unsigned)strtoul(v.c_str(), NULL, 16);
-        const std::vector<library::Game>& all = AllGames();
-        std::wstring name;
-        for (size_t i = 0; i < all.size() && tid; i++)
-            if (all[i].titleId == tid && all[i].kind == library::kArcade)
-                name = all[i].name;
-        line = name.empty() ? L"No recently played Arcade game can be found." : L"Last Played Game:\r\n" + name;
-        if (HXUIOBJ loading = Find(shown, L"ctrlLoading"))
-            XuiElementSetShow(loading, FALSE);
-    }
     else
         return;
     XuiControlSetText(text, line.c_str());
@@ -1441,12 +1469,22 @@ void BuildMetaScene(HXUIOBJ obj, HXUIOBJ panel, const std::wstring& scene)
     }
 }
 
-void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
+// A description without the empty lines 1888 put first.
+std::wstring TrimTop(const std::wstring& text)
+{
+    size_t start = text.find_first_not_of(L"\r\n");
+    return start == std::wstring::npos ? std::wstring() : text.substr(start);
+}
+
+void DashMeta(HXUIOBJ obj, XUIMessage* msg)
 {
     if (msg->dwMessage == XM_DESTROY)
     {
         if (HXUIOBJ panel = Child(obj, L"metaPanelScene"))
+        {
             g_panelScene.erase(panel);
+            g_noCurrentSetting.erase(panel);
+        }
         g_metaScenes.erase(obj);
         g_metaFor.erase(obj);
         g_metaPending.erase(obj);
@@ -1538,40 +1576,12 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg, MetaValueFn value)
     g_metaPending.erase(obj);
     XuiKillTimer(obj, kMetaTimer);
     std::wstring text = OwnDescription(id) ? OwnDescription(id) : i < texts.size() ? texts[i] : L"";
-    g_metaValues[panel] = value ? value(id) : L"";
-    if (value)
-    {
-        // The panel's visual asks for its current-setting line (data 4) and
-        // is answered (MetaPanelProc), but 1888's skin draws nothing there: a
-        // label of the skin's own body style in that gap, under the
-        // scene's "Current Setting" heading (labMetaHeader).
-        HXUIOBJ line = Child(obj, L"rdCurrentValue");
-        HXUIOBJ heading = Child(obj, L"labMetaHeader");
-        if (!line && heading && SUCCEEDED(XuiCreateObject(L"XuiLabel", &line)) && line)
-        {
-            SetStringProperty(line, L"Id", L"rdCurrentValue");
-            SetStringProperty(line, L"Visual", L"Label_Body");
-            float w = 0, h = 0;
-            XuiElementGetBounds(heading, &w, &h);
-            D3DXVECTOR3 pos;
-            XuiElementGetPosition(heading, &pos);
-            pos.y += h;
-            XuiElementSetBounds(line, w, h * 2);    // two lines (Audio: analog, digital)
-            XuiElementSetPosition(line, &pos);
-            XuiElementAddChild(obj, line);
-        }
-        // Two lines fit above the description (Clock has three: date and
-        // time, the clock's format, the time zone).
-        std::wstring shown = g_metaValues[panel];
-        size_t first = shown.find(L"\r\n");
-        size_t second = first == std::wstring::npos ? first : shown.find(L"\r\n", first + 2);
-        if (second != std::wstring::npos)
-            shown.resize(second);
-        if (line)
-            XuiControlSetText(line, shown.c_str());
-    }
+    g_metaValues[panel] = L"";
+    if (g_noCurrentSetting.count(panel))
+        text = TrimTop(text);
     XuiControlSetText(panel, L"");              // the presenters ask again
     XuiControlSetText(panel, text.c_str());
+    WidenPaneText(panel);
 }
 
 HRESULT MetaPanelProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -1591,50 +1601,73 @@ HRESULT MetaPanelProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
     return S_OK;
 }
 
+const DWORD kArcadeHomeTimer = 0x41524331;     // "ARC1": once the Arcade menu's parts exist
+
 HRESULT DashSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
-    // Xbox Live Arcade's Last Played Game (btnRecent): its file opens 1888's
-    // title options screen, which 1888's Arcade code filled in; SlopDash's
-    // own game menu for that game instead, or nothing without one.
-    if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS &&
-        ElementId(((XUINotify*)msg->pvData)->hObjSource) == L"btnRecent")
+    // Xbox Live Arcade's menu (arcade#2500_LiveArcadeHome.xur): no Last Played
+    // Game (btnRecent), the user's choice (2026-10-15).
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kArcadeHomeTimer, 20);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kArcadeHomeTimer)
     {
-        bool opened = OpenRecentArcadeGame(obj);
-        Log("1888 arcade: last played game: %s", opened ? "opened" : "none");
+        XuiKillTimer(obj, kArcadeHomeTimer);
+        if (HXUIOBJ recent = Child(obj, L"btnRecent"))
+        {
+            XuiElementSetShow(recent, FALSE);
+            XuiControlSetEnable(recent, FALSE);
+            if (HXUIOBJ more = Child(obj, L"btnMore"))
+                SetStringProperty(more, L"NavDown", L"");
+            Log("1888 arcade: no Last Played Game");
+        }
         msg->bHandled = TRUE;
         return S_OK;
     }
-    DashMeta(obj, msg, NULL);
+    DashMeta(obj, msg);
     return S_OK;
 }
 
-// Console Settings (consoles#dashSysCslSet.xur, class dashSettingsRoot): the
-// focused setting's current value first, above its description.
-std::wstring SettingValue(const std::wstring& id)
-{
-    if (id == L"btnDisplay") return xconfig::DisplayText();
-    if (id == L"btnAudio") return xconfig::AudioText();
-    if (id == L"btnLanguage") return xconfig::LanguageText();
-    if (id == L"btnClock") return xconfig::ClockText();
-    if (id == L"btnCountry") return xconfig::LocaleText();
-    if (id == L"btnAutoOff") return xconfig::IsAutoOffOn() ? L"On" : L"Off";
-    if (id == L"btnScreensaver") return xconfig::IsScreensaverOn() ? L"On" : L"Off";
-    if (id == L"btnRemote") return xconfig::RemoteName(xconfig::RemoteIndex());
-    if (id == L"btnPolicy") return xconfig::SystemInfoText();
-    return L"";
-}
+// Console Settings (consoles#dashSysCslSet.xur, class dashSettingsRoot). The
+// user's choice (2026-10-15): no "Current Setting" there, its heading
+// (labMetaHeader) and the value line gone: the description alone, as on the
+// blades. (Each setting's own screen still shows its current setting.) The
+// description starts at the panel's top, where the heading was (DashMeta).
+const DWORD kCslPanelTimer = 0x43534C34;        // "CSL4": the heading hidden, once the scene's parts exist
 
 HRESULT SettingsRootProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
-    DashMeta(obj, msg, SettingValue);
+    if (msg->dwMessage == XM_INIT)
+    {
+        if (HXUIOBJ panel = Child(obj, L"metaPanelScene"))
+            g_noCurrentSetting.insert(panel);
+        XuiSetTimer(obj, kCslPanelTimer, 20);
+    }
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kCslPanelTimer)
+    {
+        XuiKillTimer(obj, kCslPanelTimer);
+        if (HXUIOBJ heading = Child(obj, L"labMetaHeader"))
+            XuiElementSetShow(heading, FALSE);
+        // (a text set before the panel was known: without its empty lines too)
+        if (HXUIOBJ panel = Child(obj, L"metaPanelScene"))
+        {
+            g_noCurrentSetting.insert(panel);
+            LPCWSTR now = XuiControlGetText(panel);
+            std::wstring text = now ? now : L"";
+            if (TrimTop(text) != text)
+                XuiControlSetText(panel, TrimTop(text).c_str());
+        }
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    DashMeta(obj, msg);
     return S_OK;
 }
 
 // --- the games blade: SlopDash's own buttons ----------------------------------------
 // The user's choice: Demos becomes Game Library (every game but Xbox Live
-// Arcade's), Trailers goes, signed in or out; Played Games is the whole library
-// and Xbox Live Arcade > My Arcade Games its Arcade games. Each sets the
-// library's scope as it opens it.
+// Arcade's), Trailers becomes Emulators, Played Games goes; Xbox Live Arcade >
+// My Arcade Games is the Arcade games. Each sets the library's scope as it
+// opens it.
 const DWORD kGamesSetupTimer = 0x47424C31;      // "GBL1"
 const wchar_t kLibraryScene[] = L"2502_TitleSelectorScene.xur";
 
@@ -1654,22 +1687,33 @@ void GamesBladeSetup(HXUIOBJ content)
         SetStringProperty(trailers, L"PressPath", kLibraryScene);
         SetStringProperty(trailers, L"ImagePath", L"ico_32x_controller.png");
     }
+    // Played Games goes (the user, 2026-10-15: the Game Library has them all).
+    HXUIOBJ played = Child(content, L"navGames");
+    if (played)
+    {
+        XuiElementSetShow(played, FALSE);
+        XuiControlSetEnable(played, FALSE);
+    }
     // The user's order: Game Library, Xbox Live Arcade, Emulators,
-    // Achievements, Played Games (signed out: Create Gamer Profile first, no
-    // Achievements or Played Games). The rows keep the file's places, top
-    // down; up / down follow.
+    // Achievements (signed out: Create Gamer Profile first, no Achievements).
+    // The rows take the file's places top down (Played Games' too, so no gap
+    // is left where it was); up / down follow.
     static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navDemos", L"navArcade", L"navTrailers",
-                                             L"navAchievements", L"navGames" };
+                                             L"navAchievements" };
     std::vector<HXUIOBJ> rows;
     std::vector<float> ys;
     for (size_t i = 0; i < sizeof(kOrder) / sizeof(kOrder[0]); i++)
         if (HXUIOBJ b = Child(content, kOrder[i]))
-        {
             rows.push_back(b);
-            D3DXVECTOR3 at(0, 0, 0);
-            XuiElementGetPosition(b, &at);
-            ys.push_back(at.y);
-        }
+    for (size_t i = 0; i <= rows.size(); i++)
+    {
+        HXUIOBJ b = i < rows.size() ? rows[i] : played;
+        if (!b)
+            continue;
+        D3DXVECTOR3 at(0, 0, 0);
+        XuiElementGetPosition(b, &at);
+        ys.push_back(at.y);
+    }
     std::sort(ys.begin(), ys.end());
     HXUIOBJ card = Child(content, L"ctlGamerCard");
     if (!card)
@@ -1693,9 +1737,11 @@ void GamesBladeSetup(HXUIOBJ content)
         (unsigned)rows.size());
 }
 
-// The Media blade: Applications under Media Center (the library's apps and
-// homebrew dashboards: the Apps folders, where the store installs them), a
-// row of its own like the others (btn_1line_icon, 45 below).
+// The Media blade, the user's way (2026-10-15): Applications (the library's
+// apps and homebrew dashboards: the Apps folders, where the store installs
+// them), Music, Media (Pictures and Video as one: the Pictures screen, its
+// sources; SlopDash plays no video yet), Media Center. The rows take the
+// file's four places, top down; up / down follow.
 void MediaBladeSetup(HXUIOBJ content)
 {
     HXUIOBJ mcx = Child(content, L"navMCX"), tray = Child(content, L"btn_tray");
@@ -1706,25 +1752,55 @@ void MediaBladeSetup(HXUIOBJ content)
         return;
     SetStringProperty(apps, L"Id", L"navApps");
     SetStringProperty(apps, L"Visual", L"btn_1line_icon");
-    D3DXVECTOR3 at(0, 0, 0);
-    XuiElementGetPosition(mcx, &at);
     float w = 0, h = 0;
     XuiElementGetBounds(mcx, &w, &h);
-    at.y += 45.0f;
     XuiElementSetBounds(apps, w, h);
-    XuiElementSetPosition(apps, &at);
     XuiElementAddChild(content, apps);
     XuiControlSetText(apps, L"Applications");
     SetStringProperty(apps, L"ImagePath", L"ico_32x_Folder.png");
     SetStringProperty(apps, L"PressPath", kLibraryScene);
-    SetStringProperty(mcx, L"NavDown", L"navApps");
-    SetStringProperty(apps, L"NavUp", L"navMCX");
-    if (tray)
+    if (HXUIOBJ pictures = Child(content, L"navPictures"))
+        XuiControlSetText(pictures, L"Media");
+    if (HXUIOBJ video = Child(content, L"navVideo"))
     {
-        SetStringProperty(apps, L"NavDown", L"btn_tray");
-        SetStringProperty(tray, L"NavUp", L"navApps");
+        XuiElementSetShow(video, FALSE);
+        XuiControlSetEnable(video, FALSE);
     }
-    Log("1888 media blade: Applications added");
+    // The file's four places (Music, Pictures, Video, Media Center).
+    static const wchar_t* const kSlots[] = { L"navMusic", L"navPictures", L"navVideo", L"navMCX" };
+    std::vector<float> ys;
+    for (int i = 0; i < 4; i++)
+        if (HXUIOBJ b = Child(content, kSlots[i]))
+        {
+            D3DXVECTOR3 at(0, 0, 0);
+            XuiElementGetPosition(b, &at);
+            ys.push_back(at.y);
+        }
+    std::sort(ys.begin(), ys.end());
+    static const wchar_t* const kOrder[] = { L"navApps", L"navMusic", L"navPictures", L"navMCX" };
+    std::vector<HXUIOBJ> rows;
+    for (int i = 0; i < 4; i++)
+        if (HXUIOBJ b = Child(content, kOrder[i]))
+            rows.push_back(b);
+    HXUIOBJ card = Child(content, L"ctlGamerCard");
+    if (!card)
+        card = Child(content, L"fakeGamerCard");
+    D3DXVECTOR3 x0(0, 0, 0);
+    XuiElementGetPosition(mcx, &x0);
+    for (size_t i = 0; i < rows.size() && i < ys.size(); i++)
+    {
+        D3DXVECTOR3 at(x0.x, ys[i], 0);
+        XuiElementSetPosition(rows[i], &at);
+        std::wstring up = i ? ElementId(rows[i - 1]) : (card ? ElementId(card) : L"");
+        std::wstring down = i + 1 < rows.size() ? ElementId(rows[i + 1]) : (tray ? L"btn_tray" : L"");
+        SetStringProperty(rows[i], L"NavUp", up.c_str());
+        SetStringProperty(rows[i], L"NavDown", down.c_str());
+    }
+    if (card && !rows.empty())
+        SetStringProperty(card, L"NavDown", ElementId(rows[0]).c_str());
+    if (tray && !rows.empty())
+        SetStringProperty(tray, L"NavUp", ElementId(rows.back()).c_str());
+    Log("1888 media blade: Applications, Music, Media, Media Center (%u rows)", (unsigned)rows.size());
 }
 
 // The System blade (DashSystemScene): SlopDash is a theme loader, and its
@@ -1980,7 +2056,7 @@ void ToMarketplaceBlade()
 
 HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
-    DashMeta(obj, msg, NULL);
+    DashMeta(obj, msg);
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, kGamesSetupTimer, 20);         // once its parts exist
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kGamesSetupTimer)
@@ -2099,9 +2175,72 @@ public:
         XUI_ON_XM_NOTIFY_PRESS(OnNotifyPress)
         XUI_ON_XM_KEYDOWN(OnKeyDown)
         XUI_ON_XM_TIMER(OnTimer)
+        XUI_ON_XM_SET_FOCUS(OnSetFocus)
+        XUI_ON_XM_NOTIFY_SET_FOCUS(OnNotifySetFocus)
     XUI_END_MSG_MAP()
 
-    CDashMain() : m_level(0), m_blade(0), m_legendTicks(0) {}
+    CDashMain() : m_level(0), m_blade(0), m_legendTicks(0), m_target(0), m_closedAt(0) {}
+
+    // Back from a screen, the focus goes straight to the button that opened
+    // it. XUI's back navigation put it on the blade's first part first (the
+    // tab, or the gamer card), then on this scene as it finished, before the
+    // button got it back: it bounced (the user's report, RetroAchievements).
+    // While a screen closes (the level not 0 yet) any focus landing in the
+    // blades, and for a moment after, this scene or a tab taking it, goes to
+    // the button instead; the blade's own parts shown again first (hidden
+    // while the screen was open, they couldn't take it).
+    DWORD m_closedAt;               // when the level last went back to 0
+
+    bool Returning(HXUIOBJ to)
+    {
+        if (!g_openedFocus || to == g_openedFocus)
+            return false;
+        if (m_level >= 1)
+        {
+            for (HXUIOBJ o = to; o; XuiElementGetParent(o, &o))
+                if (o == m_hObj)
+                    return true;        // (in the blades: a screen over them never hands it there)
+            return false;
+        }
+        return GetTickCount() - m_closedAt < 1000 && (to == m_hObj || ElementId(to).compare(0, 3, L"Tab") == 0);
+    }
+
+    void ReturnFocus()
+    {
+        ShowBladeAgain();
+        XuiElementSetFocus(g_openedFocus);
+    }
+
+    HRESULT OnSetFocus(HXUIOBJ, BOOL& bHandled)
+    {
+        if (Returning(m_hObj))
+        {
+            ReturnFocus();
+            bHandled = TRUE;
+        }
+        return S_OK;
+    }
+
+    HRESULT OnNotifySetFocus(HXUIOBJ source, XUINotifyFocus*, BOOL& bHandled)
+    {
+        if (Returning(source))
+        {
+            ReturnFocus();
+            bHandled = TRUE;
+        }
+        return S_OK;
+    }
+
+    // The blade's own parts back on show (hidden while a screen was open from it).
+    static void ShowBladeAgain()
+    {
+        if (g_openedFrom)
+            XuiElementSetShow(g_openedFrom, TRUE);
+        g_openedFrom = NULL;
+        for (size_t i = 0; i < g_bladeChrome.size(); i++)
+            XuiElementSetShow(g_bladeChrome[i], TRUE);
+        g_bladeChrome.clear();
+    }
 
     HRESULT OnInit(XUIMessageInit*, BOOL& bHandled)
     {
@@ -2219,18 +2358,10 @@ public:
             OpenSignIn();
             bHandled = TRUE;
         }
-        else if (focused == L"ctlGamerCard")
+        else if (focused == L"ctlGamerCard" && SignedInUser() >= 0)
         {
-            // Your own gamer card, as the console shows it (the Guide's, in
-            // 1888's GamerCard.xur with RetroGuide).
-            int user = SignedInUser();
-            XUID xuid = 0;
-            if (user >= 0 && XUserGetXUID(user, &xuid) == ERROR_SUCCESS)
-            {
-                DWORD r = XShowGamerCardUI(user, xuid);
-                Log("1888 gamer card: %u", (unsigned)r);
-                bHandled = TRUE;
-            }
+            OpenGamerProfile();         // 1888's own, in the Guide
+            bHandled = TRUE;
         }
         return S_OK;
     }
@@ -2310,10 +2441,67 @@ public:
         bHandled = TRUE;
         if (++m_legendTicks % 3 == 0)
             TidyLegends(FrontScene());
+        int level = LevelNow();         // (kept up to date even while held)
         if (GetTickCount() < g_levelHoldUntil)
             return S_OK;
-        LevelTo(Depth());
+        LevelTo(level);
         return S_OK;
+    }
+
+    // The level the blades should show (the user's rule, 2026-10-15: the
+    // blades only on the main menu). Each screen opened is a level deeper than
+    // the one it opened from, the third level's look (blades away) at most,
+    // so a screen opened from a full-screen one keeps that look (HDTV Settings
+    // brought them back: the back-scene chain skipped Display). Going back,
+    // the level of the screen the focus is back in.
+    //
+    // A screen is the outermost named element the focus is in under the
+    // layer (XUI wraps screens in unnamed elements while they move, and takes
+    // the one left behind off the layer: the layer itself can't be followed).
+    // The focus is in a new screen as soon as it opens; one not met before is
+    // a level deeper than where the blades were, one met before keeps its level.
+    std::map<HXUIOBJ, int> m_levels;    // the screens met, and their levels
+    int m_target;
+
+    // The screen the focus is in; the blades (this scene); NULL for the Guide.
+    HXUIOBJ FocusScreen()
+    {
+        HXUIOBJ screen = NULL;
+        for (HXUIOBJ o = XuiElementGetFocus(); o; XuiElementGetParent(o, &o))
+        {
+            if (o == m_hObj)
+                return m_hObj;
+            if (o == g_hud)
+                return NULL;
+            if (o == g_layer)
+                break;
+            if (!ElementId(o).empty())
+                screen = o;
+        }
+        return screen;
+    }
+
+    int LevelNow()
+    {
+        HXUIOBJ screen = FocusScreen();
+        if (!screen)
+            return m_target;
+        if (screen == m_hObj)
+        {
+            m_levels.clear();           // all closed
+            m_target = 0;
+            return 0;
+        }
+        std::map<HXUIOBJ, int>::const_iterator known = m_levels.find(screen);
+        if (known != m_levels.end())
+            m_target = known->second;   // back, or still there
+        else
+        {
+            m_target = m_target < 2 ? m_target + 1 : 2;
+            m_levels[screen] = m_target;
+            Log("1888 blades: screen %S, level %d", ElementId(screen).c_str(), m_target);
+        }
+        return m_target;
     }
 
     // The frames for a change of depth (0 the blades, 1 a screen opened from
@@ -2322,6 +2510,9 @@ public:
     {
         if (depth == m_level)
             return;
+        if (depth > m_level + 1)
+            depth = m_level + 1;        // one level at a time (the next tick goes on)
+        Log("1888 blades: level %d -> %d", m_level, depth);
         if (!m_blade)
             m_blade = CurrentBlade();
         if (m_level == 0 && depth >= 1)
@@ -2336,21 +2527,17 @@ public:
         if (!depth)
         {
             m_blade = 0;
-            if (g_openedFrom)
-                XuiElementSetShow(g_openedFrom, TRUE);
-            g_openedFrom = NULL;
-            for (size_t i = 0; i < g_bladeChrome.size(); i++)
-                XuiElementSetShow(g_bladeChrome[i], TRUE);
-            g_bladeChrome.clear();
+            m_closedAt = GetTickCount();
+            ShowBladeAgain();
             // Back on the blades the focus was left on the root scene (the
             // button was hidden as the screen closed): nothing highlighted, and
-            // up/down did nothing (0.0.109). The button that opened it again.
-            // The back navigation gives the root the focus as it finishes, after
-            // this: checked again a moment later too.
+            // up/down did nothing (0.0.109). The button that opened it again
+            // (and OnSetFocus keeps it there as the back navigation finishes);
+            // checked again a moment later too.
             if (g_openedFocus)
             {
                 XuiElementSetFocus(g_openedFocus);
-                XuiSetTimer(m_hObj, kRefocusTimer, 300);
+                XuiSetTimer(m_hObj, kRefocusTimer, 1200);
             }
         }
     }
@@ -2508,9 +2695,11 @@ std::vector<Device> g_devices;
 void ScanDevices()
 {
     g_devices.clear();
+    // 1888's 96 x 96 drive icons (the user, 2026-10-15: sharper than the 32s):
+    // the hard drive's from its music package, USB's from dashcomm.
     static const struct { const char* root; const wchar_t* name; const wchar_t* icon; } kDrives[] = {
-        { "hdd:\\", L"Hard Drive", L"common://ico_32x_HD.png" },
-        { "usb:\\", L"USB Storage Device", L"common://ico_32x_USB.png" },
+        { "hdd:\\", L"Hard Drive", L"section://0,music#ico_96x_HD.png" },
+        { "usb:\\", L"USB Storage Device", L"common://ico_96x_USB.png" },
     };
     for (size_t i = 0; i < sizeof(kDrives) / sizeof(kDrives[0]); i++)
     {
@@ -2867,9 +3056,10 @@ HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 // Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
 // Defaults). Windows Connect Now (2005's wireless setup from a PC's USB stick,
 // never supported here) is Join a VPN: a placeholder until Insignia, XLink
-// Kai and Tailscale come (ROADMAP). Renamed in place, the list keeps 1888's
-// five rows (setting its ItemsText at runtime crashed, 0.0.52).
-const int kVpnItem = 3;
+// Kai and Tailscale come (ROADMAP). The user's order (2026-10-15): Join a VPN
+// above Edit Settings, and no Restore to Factory Defaults. Renamed in place
+// (setting its ItemsText at runtime crashed, 0.0.52), the last row deleted.
+const int kVpnItem = 2, kEditItem = 3, kNetworkRows = 4;
 
 void NetworkAction(HXUIOBJ obj, int item)
 {
@@ -2877,9 +3067,8 @@ void NetworkAction(HXUIOBJ obj, int item)
     {
     case 0: OpenOver(obj, L"network", L"2010_TestingNetwork.xur"); break;
     case 1: SayBox(L"Test Media Connection", L"Cannot Test. Media Streaming Not Supported"); break;
-    case 2: OpenOver(obj, L"network", L"2012_TestInformation.xur"); break;
     case kVpnItem: SayBox(L"Join a VPN", L"Coming Soon"); break;
-    default: SayBox(L"Restore to Factory Defaults", L"Not Available"); break;
+    case kEditItem: OpenOver(obj, L"network", L"2012_TestInformation.xur"); break;
     }
 }
 
@@ -2907,22 +3096,23 @@ HRESULT ConnStatusProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
             Show(obj, id, wireless && up);
         }
         SetText(obj, L"txt_SSID", up ? (wireless ? L"Network: Wireless" : L"Network: Wired") : L"Network: Not connected");
-        XNADDR addr;
-        ZeroMemory(&addr, sizeof(addr));
-        DWORD got = XNetGetTitleXnAddr(&addr);
-        wchar_t body[128];
-        if (got != XNET_GET_XNADDR_PENDING && addr.ina.s_addr)
-            _snwprintf_s(body, 128, _TRUNCATE, L"IP Address: %u.%u.%u.%u", addr.ina.S_un.S_un_b.s_b1,
-                         addr.ina.S_un.S_un_b.s_b2, addr.ina.S_un.S_un_b.s_b3, addr.ina.S_un.S_un_b.s_b4);
-        else
-            _snwprintf_s(body, 128, _TRUNCATE, L"IP Address: none");
+        // The panel: the connection's details (the user's choice, 2026-10-15:
+        // what Edit Settings shows, here at a glance).
         HXUIOBJ main = Child(obj, L"scene_main");
-        SetText(main, L"txt_MetaBody", body);
+        SetText(main, L"txt_MetaBody", NetworkDetails().c_str());
         Show(obj, L"ctlLoading", false);
         HXUIOBJ list = Find(obj, L"list_items");
         LPCWSTR was = list && XuiListGetItemCount(list) > kVpnItem ? XuiListGetText(list, kVpnItem) : NULL;
-        if (was && !wcscmp(was, L"Windows Connect Now"))
-            Log("1888 network: Join a VPN: %08X", (unsigned)XuiListSetText(list, kVpnItem, L"Join a VPN"));
+        if (was && wcscmp(was, L"Join a VPN"))
+        {
+            HRESULT a = XuiListSetText(list, kVpnItem, L"Join a VPN");
+            HRESULT b = XuiListSetText(list, kEditItem, L"Edit Settings");
+            HRESULT c = XuiListGetItemCount(list) > kNetworkRows
+                            ? XuiListDeleteItems(list, kNetworkRows, XuiListGetItemCount(list) - kNetworkRows)
+                            : S_OK;
+            Log("1888 network: Join a VPN, Edit Settings, no Restore: %08X %08X %08X (%d rows)", (unsigned)a,
+                (unsigned)b, (unsigned)c, XuiListGetItemCount(list));
+        }
         msg->bHandled = TRUE;
     }
     else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
@@ -3228,6 +3418,9 @@ HRESULT PhotoMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kPicturesTimer)
     {
         XuiKillTimer(obj, kPicturesTimer);
+        // The Media blade's Media (Pictures and Video as one entry).
+        if (HXUIOBJ header = Child(obj, L"Header_Text"))
+            XuiControlSetText(header, L"Media");
         if (HXUIOBJ shots = Child(obj, L"btnOption5"))
         {
             XuiControlSetText(shots, L"Screenshots");
@@ -3575,8 +3768,52 @@ const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitle
 // 6717's banner buttons show focus by brightening their picture, and the
 // tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
 // button) shown and played in its Focus range while the tile has the focus.
+// Each tile's picture (the user's choice, 2026-10-15; 6717's were Xbox Live's
+// and in no file): 1888's own icon for its category, on the tile's right,
+// clear of the label along its bottom. From the packages that hold them.
+const DWORD kHubTimer = 0x48554231;             // "HUB1": once the tiles exist
+const wchar_t* const kTileIcons[] = { L"common://ico_64x_games.png", L"section://0,pictures#ico_96x_folder.png",
+                                      L"sharedres://ico_64x_controller.png", L"common://ico_96x_PC.png",
+                                      L"sharedres://ico_64x_Themes.png",
+                                      L"section://0,dashmark#ico_64x_FeaturedDownloads.png" };
+
+void AddTileIcons(HXUIOBJ hub)
+{
+    for (int i = 0; i < (int)ARRAYSIZE(kTileIcons); i++)
+    {
+        wchar_t id[16];
+        _snwprintf_s(id, 16, _TRUNCATE, L"btnTile%d", i);
+        HXUIOBJ tile = Child(hub, id);
+        HXUIOBJ img = NULL;
+        if (!tile || FAILED(XuiCreateObject(L"XuiImage", &img)) || !img)
+            continue;
+        float w = 0, h = 0;
+        XuiElementGetBounds(tile, &w, &h);
+        D3DXVECTOR3 at(0, 0, 0);
+        XuiElementGetPosition(tile, &at);
+        const float size = 56.0f;
+        at.x += w - size - 10.0f;
+        at.y += (h - size) / 2;
+        _snwprintf_s(id, 16, _TRUNCATE, L"rdTileIcon%d", i);
+        SetStringProperty(img, L"Id", id);
+        SetUint(img, L"SizeMode", 0x10);                // fit, keeping its shape
+        XuiElementSetBounds(img, size, size);
+        XuiElementSetPosition(img, &at);
+        XuiElementAddChild(hub, img);
+        XuiImageElementSetImagePath(img, kTileIcons[i]);
+    }
+}
+
 HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kHubTimer, 20);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kHubTimer)
+    {
+        XuiKillTimer(obj, kHubTimer);
+        AddTileIcons(obj);
+        msg->bHandled = TRUE;
+    }
     if (msg->dwMessage != XM_NOTIFY)
         return S_OK;
     XUINotify* n = (XUINotify*)msg->pvData;
@@ -3724,7 +3961,78 @@ HRESULT MediaScreenProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
     return S_OK;
 }
 
+// The Gamer Profile's View Games: the Achievements screen (games#402_
+// Achievements.xur, as the Games blade's Achievements opens it) over the
+// blades, the Guide closed.
+void ViewGamesFromProfile()
+{
+    HXUIOBJ card = g_hudReturn;
+    HudClose();
+    std::wstring base;
+    PackageLocator(L"dashmain", base);
+    HXUIOBJ scene = NULL;
+    HRESULT hr = XuiSceneCreate(base.c_str(), L"402_Achievements.xur", NULL, &scene);
+    if (SUCCEEDED(hr))
+        hr = XuiSceneNavigateForward(g_root, TRUE, scene, XUSER_INDEX_FOCUS);
+    HXUIOBJ content = card ? ContentOf(card) : NULL;
+    if (SUCCEEDED(hr) && content)
+        HideBlade(content, card);
+    Log("1888 gamer profile: View Games: %08X", (unsigned)hr);
+}
+
+// 1888's Gamer Profile (gamerprofile#GamerCardScene.xur, GamerCardUIScene):
+// the offline profile's buttons (meOfflineButtonGroup; the online group needs
+// Xbox Live), in 1888's own words (gamerprofile strings: "Auto Sign-In").
+const DWORD kProfileTimer = 0x47505231;         // "GPR1": once its parts exist
+
+HRESULT GamerProfileProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kProfileTimer, 20);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kProfileTimer)
+    {
+        XuiKillTimer(obj, kProfileTimer);
+        // (the Guide's X and Y: nothing for them here, 1888's showed none)
+        SetLegend(L"Legend_X", L"");
+        SetLegend(L"Legend_Y", L"");
+        Show(obj, L"meOnlineButtonGroup", false);
+        if (HXUIOBJ group = Child(obj, L"meOfflineButtonGroup"))
+        {
+            XuiElementSetShow(group, TRUE);
+            SetText(group, L"autoSignInButton", L"Auto Sign-In");
+            if (HXUIOBJ first = Child(group, L"viewGamesButton"))
+                XuiElementSetFocus(first);
+        }
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_B)
+    {
+        // (the scene took B itself and nothing closed: the Guide closes)
+        HudClose();
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
+    {
+        std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+        if (id == L"viewGamesButton")
+            ViewGamesFromProfile();
+        else if (id == L"addLiveButton")
+            SayOffline(L"Join Xbox Live");
+        else if (id == L"editProfileButton")
+            SayBox(L"Edit Gamer Profile", L"Coming Soon");
+        else if (id == L"gamerPreferencesButton")
+            SayBox(L"Game Defaults", L"Coming Soon");
+        else if (id == L"autoSignInButton")
+            SayBox(L"Auto Sign-In", L"Coming Soon");
+        else
+            return S_OK;
+        msg->bHandled = TRUE;
+    }
+    return S_OK;
+}
+
 const StandInInfo kSceneClasses[] = {
+    { L"GamerCardUIScene", L"HUDScene", 0, { 0 } },
     { L"CGameShowcaseScene", L"XuiScene", 0, { 0 } },
     { L"DeviceSelectorScene", L"XuiScene", 0, { 0 } },
     { L"CConnStatus", L"XuiScene", 0, { 0 } },
@@ -3743,7 +4051,7 @@ const StandInInfo kSceneClasses[] = {
     { L"DeviceMainScene", L"XuiScene", 0, { 0 } },
     { L"FullScreenPhotoScene", L"XuiScene", 0, { 0 } },
 };
-const StandInProc kSceneProcs[] = { PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
+const StandInProc kSceneProcs[] = { GamerProfileProc, PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
                                      MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
                                      MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
                                      FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc };
@@ -3766,6 +4074,10 @@ HRESULT RegisterBlades1888Classes()
     for (size_t i = 0; i < sizeof(launch::kListClasses) / sizeof(launch::kListClasses[0]); i++)
         if (!RegisterStandInWithProc(launch::kListClasses[i], launch::kListProcs[i]))
             Log("1888 %S: FAILED", launch::kListClasses[i].name);
+    // The Guide's scenes' base before the classes built on it (the Gamer
+    // Profile's); as blades1888_classes.inc has it, which then skips it.
+    static const StandInInfo kHudScene = { L"HUDScene", L"XuiScene", 5, { 3, 5, 5, 5, 5 } };
+    RegisterStandIns(&kHudScene, 1);
     for (size_t i = 0; i < sizeof(launch::kSceneClasses) / sizeof(launch::kSceneClasses[0]); i++)
         if (!RegisterStandInWithProc(launch::kSceneClasses[i], launch::kSceneProcs[i]))
             Log("1888 %S: FAILED", launch::kSceneClasses[i].name);

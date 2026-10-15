@@ -321,6 +321,11 @@ public:
     virtual int SelectAfter(int i) { return i; }    // ... after a change made on item i
     virtual void Preview(HXUIOBJ, int) {}           // a picture for item i (Library View)
     virtual void Tick(HXUIOBJ) {}                   // every half second (e.g. waiting for the keyboard)
+    // Tickboxes on the rows: 1888's checked list (its List_Check visual, the
+    // one music's Rip CD song list uses). Ticked(i): 1 ticked, 0 not, -1 a row
+    // without a tickbox.
+    virtual bool Tickboxes() { return false; }
+    virtual int Ticked(int) { return -1; }
     std::vector<std::wstring> items;
 };
 
@@ -365,6 +370,15 @@ void RefreshScreen(HXUIOBJ scene, OpenScreen& s, int select)
             XuiListDeleteItems(list, 0, s.shown);
         s.shown = now;
         XuiListInsertItems(list, 0, now);
+        if (s.screen->Tickboxes())
+            for (int i = 0; i < now; i++)
+            {
+                int t = s.screen->Ticked(i);
+                XuiListSetItemCheck(list, i, t > 0);
+                HXUIOBJ row = XuiListGetItemControl(list, i);
+                if (row)
+                    SetBoolProperty(row, L"Checkable", t >= 0);
+            }
         if (now > 0)
             XuiListSetCurSel(list, select < 0 ? 0 : select >= now ? now - 1 : select);
     }
@@ -927,6 +941,11 @@ HRESULT LanguageSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
                 XuiElementGetFirstChild(obj, &first);
                 XuiElementInsertChild(obj, panel, NULL, first);
             }
+            // Tickboxes: the list in 1888's checked style (List_Check: its rows checkable).
+            HXUIOBJ list = Child(obj, L"lstLanguages");
+            if (list && g_opening->Tickboxes())
+                Log("list screen: checked list: %s",
+                    SetStringProperty(list, L"Visual", L"List_Check") ? "yes" : "FAILED");
             Log("list screen opened: %S at %u", g_opening->Header(), (unsigned)GetTickCount());
         }
         XuiSetTimer(obj, kSettingsTimer, 50);

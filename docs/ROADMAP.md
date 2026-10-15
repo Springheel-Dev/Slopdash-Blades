@@ -7,13 +7,43 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 - **Nothing left of 17559** (the user's words: "completely vet the entire application for 17559 related code ... I don't want to find any dark corners where it still persists"). Audit everything the user can see, in SlopDash and RetroGuide, for 17559's own scenes, visuals, text or behaviour, and replace each with 1888's (its system files are in `Assets/2.0.1888.0FS/1888.FS`). Found so far:
   - **The keyboard** (XShowKeyboardUI: RetroAchievements' sign-in, Add Repo, Rename) is 17559's, dropped into the 1888 Guide blade: tiny, its right column spilling out of the blade. 1888's own is `vk.xex`; RetroGuide already swaps Create Profile and the device selector for 1888's scenes the same way.
 
+## Now: the user's list (2026-10-15, from using the console)
+
+1. Games blade: remove Played Games. *(done)*
+2. Marketplace blade: images on the buttons. *(done: 1888 icons on the tiles; pictures still empty)*
+3. Xbox Live > Marketplace: the "xbox live" text in the blade moves slightly. *(done: eased while it moves, not after it lands)*
+4. Marketplace > Xbox Live: the blades on the right shift slightly. *(done: right tabs turn 0.2 degrees a tab, as 1888's)*
+5. Into Console Settings: images overlap, slightly mangled. *(done: the current-setting text drawn twice is gone; the description starts at the top)*
+6. Into Display (and every screen one level down): the blades take a few seconds to peel away. Fix for all. *(done)*
+7. Console Settings: remove the "Current Setting" text. *(done)*
+8. Into HDTV Settings the blades come back: blades only on the main menu, every sub-menu keeps the previous one's look. *(done)*
+9. Into Family Settings: mangled transition. *(done: clean on the console; likely the stand-in handle bug below)*
+10. Into Memory: transition not right. *(done: clean on the console, no hitches)*
+11. Storage devices pane: higher-definition hard drive and USB icons. *(done)*
+12. Network Settings: Join a VPN above Edit Settings. *(done)*
+13. Network Settings: remove Restore to Factory Defaults. *(done)*
+14. Network Settings: Edit Settings' network details in the Network Settings screen's text panel. *(done)*
+15. Media blade: Applications above Music. *(done)*
+16. Media blade: Pictures and Video as one entry, "Media". *(done)*
+17. Media > Applications: icons for the applications (fetch them). *(done: XboxUnity icons)*
+18. Games > My Arcade Games: the blades peel away too slowly. *(done)*
+19. My Arcade Games: remove the last-played game. *(done)*
+20. Emulators with none installed: "No emulators found." only. *(done)*
+21. Games blade: the emulators' description wraps badly, using too little of the space. *(done)*
+22. The gamer card (A on it, any blade) opens 17559's: replace with 1888's or 6717's (the user's go-ahead for this part of the 17559 purge). *(done: 1888's Gamer Profile in the Guide; B closes it, no bare X / Y)*
+
+Also from the user (2026-10-15): the selected blade's label hides while a screen opens or closes over the blades *(done)*.
+
 ## Bugs
 
 - **RetroAchievements screen: the way back.** B from it put the focus on the gamer card first, the blade closed, then the focus jumped back to RetroAchievements (blades1888.cpp: g_openedFocus and kRefocusTimer); the store's and the game menu's list screens open the same way (OpenFromBlades) and likely do the same. 1888's own screens (Console Settings) come back to their button directly.
 - **Leaked system threads** *(fixed 2026-10-15)*: SlopDash's own Guide automation made a system thread at each start, suspended and never run; system threads outlive the title, so each relaunch left one more (20 by the afternoon). The automation never worked (the tools use RetroGuide's): removed.
+- **Stand-in properties dropped after a while** *(fixed 2026-10-15)*: stand_ins.cpp told XUI handles from instance pointers by size (< 0x00100000); a handle's reuse count passed that after a few dozen screens, and every new screen lost its properties (Console Settings came up without its descriptions).
+- **Cover Flow, a game with no cover and no icon** (homebrew 360sweeper): the middle is empty. Needs a placeholder picture (the user's choice).
 
 ## In progress
 
+- **Built 2026-10-15, checked on the console:** the Add Repo page's tickboxes (ConsoleMods' repo off until ticked, nothing plumbed in); the Game Library views clipped to the blade's face (the blade-as-mask rule); the library's second look (xdb and XboxUnity: Original Xbox official names and covers, homebrew covers; parsers tested on the PC against real responses).
 - **Homebrew store (Marketplace blade):** HTTPS, 7z unpacker, and the store screens (2026-10-14): each tile's shelf with item details, install (A twice), Active Downloads with cancel, Add Repo (keyboard) / remove, Aurora-only and unsupported items with a red warning. Still to do: test an install on the console (needs the user's go-ahead), SlopDash's own themes repo, update checks for installed items.
 - **File Manager** (the Marketplace's third link): browsing drives and folders works (2026-10-14, also from System > Memory). Still to do: copy, move, delete, rename.
 

@@ -110,3 +110,17 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 
 - **Switched-off DLC and title updates** wait in `<drive>:\RetroDash\Disabled\Content\<XUID>\<TID>\<type>\`, on the drive they were on: moving there and back is a rename, however big the package. It is SlopDash's own folder (it relies on no other dashboard's); the system only looks in `Content`.
 - **Copying a save** (Y in Saved Games) puts it at the same `Content\<XUID>\<TID>\00000001\` path on the other drive; replacing a save already there takes a second press.
+
+## Guiding rules for every theme (2026-10-15)
+
+- **The blade's shape is a mask.** What's drawn inside a blade (library views, covers, lists, pictures) is clipped to the blade's face and never spills over its curved sides, its tab or the other blades (the user, on Cover Flow's outer covers running over the blades: "Looks poor"). The Game Library's views draw inside one clipping group the size of the face (library_views.inc, measured on the console from 1888's Games blade).
+- **Optimisation comes last**, after everything else: later changes can bring new lag. Lag found meanwhile goes in ROADMAP's Optimisation section.
+
+## The store's repos (2026-10-15)
+
+- **Nothing plumbed in.** ConsoleMods' repo is offered on the Add Repo page, unticked until the user ticks it; the shelves read only ticked repos. Every repo there has a tickbox (1888's checked list, the `List_Check` visual music's Rip CD uses); X removes an added one.
+
+## A conclusive library: the second look (2026-10-15)
+
+- Microsoft's catalog knows Xbox 360 and Arcade titles by title ID; it knew none of the 14 Original Xbox games on the user's console, nor homebrew. For those, a second look: **xemu's xdb** (github.com/xemu-project/xdb, from Redump) for Original Xbox official names and front covers by title ID (12 of the 14), then **XboxUnity's public lists** for a cover by title ID or, for homebrew without one, by name (all 14 Original Xbox games, Aurora, XM360, Simple 360 NAND Flasher). XboxUnity's names are typed in by its users ("jedi knight II") and aren't used; its covers are whole case wraps, cropped to the front (53% across) when first shown, then kept.
+- **Names, in order:** the user's Rename; xdb's official name; an Original Xbox game's `.xiso` folder name tidied ("Splinter Cell - Chaos Theory.xiso" to "Splinter Cell: Chaos Theory"); the game's own.
