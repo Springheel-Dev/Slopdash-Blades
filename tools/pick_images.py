@@ -147,9 +147,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(b)
         elif path == "/manifest":
             # xbox.com's (wayback_images.py), the Archive's ads (archive_ads.py), magazine
-            # adverts (magazine_ads.py)
+            # adverts (magazine_ads.py), the Marketplace's own art (marketplace_art.py)
             out = {}
-            for name in ("manifest.json", "manifest_ads.json", "manifest_mags.json"):
+            for name in ("manifest.json", "manifest_ads.json", "manifest_mags.json", "manifest_mp.json"):
                 m = os.path.join(ROOT, name)
                 if os.path.exists(m):
                     try:
