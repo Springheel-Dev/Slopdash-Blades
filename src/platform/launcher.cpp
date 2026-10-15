@@ -37,6 +37,7 @@ void LaunchGame(const library::Game& g)
     {
         // An extracted game: the loader starts the executable itself (an
         // original Xbox .xbe runs under the console's emulator).
+        LogFlush();
         XLaunchNewImage(g.path.c_str(), 0);
         Log("launch: XLaunchNewImage returned");
         return;
@@ -44,6 +45,7 @@ void LaunchGame(const library::Game& g)
     // A package (GOD install, Arcade, original Xbox as GOD): the content
     // system mounts it and starts the executable inside.
     const char* image = g.kind == library::kXboxOriginal ? "default.xbe" : "default.xex";
+    LogFlush();
     DWORD r = XContentLaunchImageFromFile(g.path.c_str(), image);
     Log("launch: XContentLaunchImageFromFile(%s) failed: %08X", image, (unsigned)r);
 }

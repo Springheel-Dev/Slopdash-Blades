@@ -13,6 +13,7 @@
 // Library > Y (Library Settings) is built the same way.
 
 const DWORD kSettingsTimer = 0x53455454;    // "SETT"
+bool g_overBlades = false;      // the screen being made opens over the blades (their panel behind it)
 
 void SetLabel(HXUIOBJ scene, const wchar_t* id, const std::wstring& text)
 {
@@ -65,7 +66,9 @@ HRESULT OpenSettingsScreen(HXUIOBJ from, const wchar_t* xur)
         std::wstring base;
         PackageLocator(L"consoles", base);
         HXUIOBJ scene = NULL;
+        g_overBlades = true;
         HRESULT hr = XuiSceneCreate(base.c_str(), xur, NULL, &scene);
+        g_overBlades = false;
         if (SUCCEEDED(hr))
         {
             hr = g_screenOpener(from, scene);
@@ -913,7 +916,7 @@ HRESULT LanguageSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
             // panel the Games Library itself draws (its figBackground), at the
             // back.
             HXUIOBJ panel = NULL;
-            if (SUCCEEDED(XuiCreateObject(L"XuiControl", &panel)) && panel)
+            if (!g_overBlades && SUCCEEDED(XuiCreateObject(L"XuiControl", &panel)) && panel)
             {
                 SetStringProperty(panel, L"Id", L"rdBackPanel");
                 SetStringProperty(panel, L"Visual", L"back panel");

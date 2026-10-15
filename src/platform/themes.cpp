@@ -191,6 +191,7 @@ bool SwitchTheme(const std::string& id)
     if (!WriteValue(kNextKey, id))
         return false;
     Log("themes: switching to %s", id.c_str());
+    LogFlush();
     XLaunchNewImage("game:\\RetroDash.xex", 0);
     return false;                       // only reached if the relaunch failed
 }
