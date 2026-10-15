@@ -607,27 +607,91 @@ public:
 };
 
 // --- Library View (Games Library > Y > Library View) ------------------------------
+// Each library its own view (library_settings.h): the one this screen was
+// opened from. A uses the highlighted view; X sets its options: List &
+// Description's panel, the Grid's size (its own screen), Index's icons.
+const wchar_t* LibraryName()
+{
+    static const wchar_t* const kNames[] = { L"Played Games", L"Xbox Live Arcade", L"Game Library", L"Applications",
+                                             L"Emulators" };     // (LibraryScope order)
+    int s = (int)CurrentLibraryScope();
+    return kNames[s >= 0 && s < 5 ? s : 0];
+}
+
+std::wstring ViewName(const std::string& id)
+{
+    const std::vector<LibraryView>& v = LibraryViews();
+    for (size_t i = 0; i < v.size(); i++)
+        if (id == v[i].id)
+        {
+            std::wstring name = v[i].name;
+            if (id == "grid")
+            {
+                int rows = 0, cols = 0;
+                LibraryGridSize(rows, cols);
+                wchar_t b[16];
+                _snwprintf_s(b, 16, _TRUNCATE, L" [%dx%d]", rows, cols);
+                name += b;
+            }
+            return name;
+        }
+    return L"List & Description";
+}
+
+// The Grid's size: rows and columns, A one more, X one fewer (up to 4 x 8).
+class GridSizeScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Grid Size"; }
+    const wchar_t* CurrentHeading() { return LibraryName(); }
+    std::wstring Current() { return ViewName("grid"); }
+    void Rebuild()
+    {
+        int rows = 0, cols = 0;
+        LibraryGridSize(rows, cols);
+        wchar_t b[32];
+        items.clear();
+        _snwprintf_s(b, 32, _TRUNCATE, L"Rows: %d", rows);
+        items.push_back(b);
+        _snwprintf_s(b, 32, _TRUNCATE, L"Columns: %d", cols);
+        items.push_back(b);
+    }
+    std::wstring About(int i)
+    {
+        return i == 0 ? L"How many rows of covers the Grid shows (1 to 4)."
+                      : L"How many covers in each row (1 to 8). The covers grow or shrink to fill the blade.";
+    }
+    void Press(HXUIOBJ, int i) { Change(i, 1); }
+    const wchar_t* XLabel() { return L"Fewer"; }
+    void X(HXUIOBJ, int i) { Change(i, -1); }
+
+private:
+    void Change(int i, int by)
+    {
+        int rows = 0, cols = 0;
+        LibraryGridSize(rows, cols);
+        if (i == 0)
+            rows = rows + by < 1 ? kGridMaxRows : rows + by > kGridMaxRows ? 1 : rows + by;
+        else
+            cols = cols + by < 1 ? kGridMaxCols : cols + by > kGridMaxCols ? 1 : cols + by;
+        SetLibraryGridSize(rows, cols);
+        g_generation++;
+    }
+};
+
 class LibraryViewScreen : public ListScreen
 {
 public:
     const wchar_t* Header() { return L"Library View"; }
-    const wchar_t* CurrentHeading() { return L"Current View"; }
-    std::wstring Current()
-    {
-        const std::vector<LibraryView>& v = LibraryViews();
-        for (size_t i = 0; i < v.size(); i++)
-            if (CurrentLibraryView() == v[i].id)
-                return v[i].name;
-        return L"List";
-    }
+    const wchar_t* CurrentHeading() { return LibraryName(); }
+    std::wstring Current() { return ViewName(CurrentLibraryView()); }
     void Rebuild()
     {
         const std::vector<LibraryView>& v = LibraryViews();
         items.clear();
         // The view in use is marked (and highlighted when the screen opens).
         for (size_t i = 0; i < v.size(); i++)
-            items.push_back(std::wstring(v[i].name) + (CurrentLibraryView() == v[i].id ? L"  (Selected)"
-                                                       : v[i].available ? L"" : L" (coming soon)"));
+            items.push_back(ViewName(v[i].id) + (CurrentLibraryView() == v[i].id ? L"  (Selected)" : L""));
     }
     int Initial()
     {
@@ -640,32 +704,49 @@ public:
     std::wstring About(int i)
     {
         const std::vector<LibraryView>& v = LibraryViews();
-        return i >= 0 && i < (int)v.size() ? std::wstring(v[i].description) + L"\r\n\r\nA: use this view." : L"";
+        if (i < 0 || i >= (int)v.size())
+            return L"";
+        std::wstring about = v[i].description;
+        std::string id = v[i].id;
+        if (id == "list")
+            about += ListShowsCover() ? L"\r\n\r\nNow: Cover Art." : L"\r\n\r\nNow: Description.";
+        else if (id == "index")
+            about += IndexIcons() ? L"\r\n\r\nNow: small icons on." : L"\r\n\r\nNow: names only.";
+        return about;
     }
-    // A miniature of the view, drawn with the library's own covers, under the
-    // description in the right-hand panel (x 579..999, y 231..596).
-    void Preview(HXUIOBJ scene, int i)
-    {
-        // Off for now: drawing a miniature on every move made the screen lag
-        // (the user would rather have a plain screenshot of each view, later).
-        (void)scene;
-        (void)i;
-    }
-    ~LibraryViewScreen() { m_preview.clear(); }     // the elements go with the scene
-
-private:
-    std::vector<HXUIOBJ> m_preview;
-public:
     void Press(HXUIOBJ scene, int i)
     {
         const LibraryView& v = LibraryViews()[i];
-        if (!v.available)
-            SetStatus(scene, std::wstring(v.name) + L" isn't built yet.");
-        else if (SetLibraryView(v.id))
+        if (SetLibraryView(v.id))
         {
             g_generation++;
-            SetStatus(scene, std::wstring(L"The library now uses ") + v.name + L".");
+            SetStatus(scene, std::wstring(LibraryName()) + L" now uses " + ViewName(v.id) + L".");
         }
+    }
+    // (the legend says what X does for the highlighted view: Customize)
+    const wchar_t* XLabel() { return L"Customize"; }
+    void X(HXUIOBJ scene, int i)
+    {
+        std::string id = LibraryViews()[i].id;
+        if (id == "list")
+        {
+            bool cover = !ListShowsCover();
+            SetListShowsCover(cover);
+            g_generation++;
+            SetStatus(scene, cover ? L"List & Description now shows the cover art beside the list."
+                                   : L"List & Description now shows the description beside the list.");
+        }
+        else if (id == "grid")
+            OpenListScreen(scene, new GridSizeScreen());
+        else if (id == "index")
+        {
+            bool on = !IndexIcons();
+            SetIndexIcons(on);
+            g_generation++;
+            SetStatus(scene, on ? L"Index now shows small icons beside the names." : L"Index now shows the names only.");
+        }
+        else
+            SetStatus(scene, ViewName(id) + L" has nothing to customize.");
     }
 };
 
@@ -836,11 +917,7 @@ public:
     const wchar_t* Header() { return L"Library Settings"; }
     std::wstring Current()
     {
-        std::wstring view = L"List";
-        const std::vector<LibraryView>& v = LibraryViews();
-        for (size_t i = 0; i < v.size(); i++)
-            if (CurrentLibraryView() == v[i].id)
-                view = v[i].name;
+        std::wstring view = ViewName(CurrentLibraryView());
         wchar_t b[96];
         _snwprintf_s(b, 96, _TRUNCATE, L"%s view, %u folders", view.c_str(), (unsigned)ScanPaths().size());
         return b;

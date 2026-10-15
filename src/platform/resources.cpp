@@ -407,9 +407,8 @@ bool ResolveInPackages(const wchar_t* locator, std::wstring& out)
         // The 6717 theme's choice only: the 1888 theme stays as it shipped.
         if (g_modules.empty() && Lower(rest) == L"2500_livearcadehome.xur")
             rest = L"2502_TitleSelectorScene.xur";
-        // Blades (launch): Played Games is the Games Library (the user's choice),
-        // unless its view is As It Shipped (1888's own list).
-        if (!g_modules.empty() && Lower(rest) == L"408_gameslist.xur" && CurrentLibraryView() != "shipped")
+        // Blades (launch): Played Games is the Games Library (the user's choice).
+        if (!g_modules.empty() && Lower(rest) == L"408_gameslist.xur")
             rest = L"2502_TitleSelectorScene.xur";
         unsigned addr = 0;
         swscanf_s(s.c_str() + 9, L"%X", &addr);

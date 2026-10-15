@@ -1,11 +1,12 @@
-// Games Library views (Games Library > Y > Library View). "default" (List) is
-// the Blades screen as it is: the list, and the info panel beside it; List V2
-// ("listcover") is the same with the panel showing the cover. The others are
-// built on that same screen, in its look: its green panel, the skin's label
-// styles, the info pane's frame (Metapane) around the highlighted game, and
-// the game covers SlopDash caches. The list stays in place, invisible,
-// holding the focus and the selection; these views follow it, and turn
-// left/right into moves along it.
+// Games Library views (Games Library > Y > Library View), each library its
+// own (library_settings.h). "list" (List & Description) is the Blades screen as
+// it is: the list, and the info panel beside it (the description, or the cover
+// art: the user's choice). The others are built on that same screen, in its
+// look: its green panel, the skin's label styles, the info pane's frame
+// (Metapane) around the highlighted game, and the game covers SlopDash
+// caches. The list stays in place, invisible, holding the focus and the
+// selection; these views follow it, and turn left/right (and up/down in the
+// grids) into moves along it.
 //
 // Included by blades.cpp, inside its anonymous namespace, after ShowSelectedGame.
 
@@ -26,14 +27,17 @@ struct ViewItem
 struct LibraryViewState
 {
     std::string id;                 // the view on show ("" before the first)
+    std::string stamp;              // ... and its options (LibraryViewStamp): redrawn when it changes
     HXUIOBJ scene;
     std::vector<ViewItem> covers;   // one per cover slot
+    std::vector<HXUIOBJ> names;     // Index: one label per name slot
     ViewItem frame;                 // Metapane behind the highlighted cover
     std::vector<HXUIOBJ> made;      // everything the view created (removed on a switch)
     HXUIOBJ title, sub, body, count;   // count: the views' own centred "N of M"
     HXUIOBJ mask;                   // the blade's face: everything above is drawn in it, clipped
-    int sel, top;                   // highlighted game; the grid's first row shown
+    int sel, top;                   // highlighted game; the first row (Index: column) shown
     bool animating;
+    DWORD stepAt;                   // the last animation step's time
 };
 LibraryViewState g_lv;
 
@@ -46,30 +50,52 @@ const float kCenterX = 560.0f;              // the screen's middle (1120 wide)
 // Games blade with the library open (x 228..1729, y 128..895 of the 1920 x 1080
 // picture). Its sides are nearly straight where the covers are (within 8 px).
 const float kFaceX = 134.0f, kFaceY = 92.0f, kFaceW = 874.0f, kFaceH = 545.0f;
-const int kFlowSide = 4;                    // covers each side in Cover Flow / Carousel
+const int kFlowSide = 4;                    // covers each side in Cover Flow
 
-// The grids: covers in rows, sized to fill the same area.
+// The grids: rows of covers sized to fill the views' area (x 140..980,
+// y 150..490), a cover's shape (0.73 wide per tall) kept.
 struct GridShape
 {
     int cols, rows;
     float w, h, gx, gy, y0;
 };
-const GridShape kGrid25 = { 5, 2, 118, 162, 36, 22, 160 };
-const GridShape kGrid37 = { 7, 3, 73, 100, 34, 14, 160 };
+const float kGridTop = 150.0f, kGridHeight = 340.0f, kGridWidth = 840.0f;
+
+GridShape MakeGrid(int rows, int cols)
+{
+    GridShape g;
+    g.rows = rows;
+    g.cols = cols;
+    g.gy = rows >= 3 ? 12.0f : 22.0f;
+    g.gx = 18.0f;
+    float h = (kGridHeight - (rows - 1) * g.gy) / rows;
+    float byWidth = (kGridWidth - (cols - 1) * g.gx) / cols / 0.73f;
+    g.h = h < byWidth ? h : byWidth;
+    g.w = g.h * 0.73f;
+    g.y0 = kGridTop + (kGridHeight - (rows * g.h + (rows - 1) * g.gy)) / 2;
+    return g;
+}
 
 bool IsGrid(const std::string& v)
 {
-    return v == "grid" || v == "grid37";
+    return v == "grid" || v == "tiles";
 }
 
-const GridShape& Shape(const std::string& v)
+// Tiles: three rows of seven, rolling (the user's set, 2026-10-15).
+const int kTileRows = 3, kTileCols = 7;
+
+GridShape Shape(const std::string& v)
 {
-    return v == "grid37" ? kGrid37 : kGrid25;
+    if (v == "tiles")
+        return MakeGrid(kTileRows, kTileCols);
+    int rows = 2, cols = 5;
+    LibraryGridSize(rows, cols);
+    return MakeGrid(rows, cols);
 }
 
 bool IsListView(const std::string& v)
 {
-    return v.empty() || v == "default" || v == "listcover" || v == "shipped";    // As It Shipped: the List here
+    return v.empty() || v == "list";
 }
 
 int WrapIndex(int i, int n)
@@ -111,7 +137,7 @@ HXUIOBJ ViewParent()
 }
 
 // Shows a game's cover in a slot, only if it isn't already there: loading a
-// cover (a JPEG) on every move made the Carousel lag.
+// cover (a JPEG) on every move made the views lag.
 void SetCover(ViewItem& c, int game)
 {
     if (c.game == game || !c.obj)
@@ -141,40 +167,35 @@ Box FlowBox(int o)
     return b;
 }
 
-// Carousel: covers round a ring seen from slightly above; the front one big
-// and low, the far ones small, high and faint.
-Box CarouselBox(float o)
-{
-    float angle = o * 0.62f;
-    float depth = cosf(angle);                  // 1 front .. -1 back
-    float s = 0.42f + 0.58f * (depth + 1) / 2;
-    Box b;
-    b.w = 180 * s;
-    b.h = 246 * s;
-    float cx = kCenterX + 380.0f * sinf(angle);
-    float cy = 296 + 66.0f * depth;
-    b.x = cx - b.w / 2;
-    b.y = cy - b.h / 2;
-    b.a = (o > kFlowSide + 0.5f || o < -kFlowSide - 0.5f) ? 0.0f : 0.25f + 0.75f * (depth + 1) / 2;
-    return b;
-}
-
-// Grid: the highlighted cover a little bigger and fully opaque.
-Box GridBox(const GridShape& g, int k, bool highlighted)
+// Grid and Tiles: cover k of the shown rows (row may be -1 or rows: Tiles' rows
+// rolling in and out); the highlighted cover a little bigger and fully opaque.
+Box GridBox(const GridShape& g, int col, int row, bool highlighted)
 {
     const float x0 = kCenterX - (g.cols * g.w + (g.cols - 1) * g.gx) / 2;
-    int col = k % g.cols, row = k / g.cols;
     Box b;
     float s = highlighted ? 1.08f : 1.0f;
     b.w = g.w * s;
     b.h = g.h * s;
     b.x = x0 + col * (g.w + g.gx) - (b.w - g.w) / 2;
     b.y = g.y0 + row * (g.h + g.gy) - (b.h - g.h) / 2;
-    b.a = highlighted ? 1.0f : 0.75f;
+    b.a = row < 0 || row >= g.rows ? 0.0f : highlighted ? 1.0f : 0.75f;
     return b;
 }
 
 const Box kMarqueeCover = { 146, 160, 262, 358, 1.0f };    // (its frame inside the blade's face)
+
+// Index: the names in columns, as small as the skin's text goes; small icons
+// beside them if the user wants them.
+const int kIndexRows = 21, kIndexCols = 3;
+const float kIndexTop = 148.0f, kIndexRowH = 19.0f, kIndexColW = 284.0f, kIndexPoints = 8.0f, kIndexIcon = 16.0f;
+
+Box IndexBox(int col, int row, bool icons)
+{
+    const float x0 = kCenterX - kIndexCols * kIndexColW / 2;
+    Box b = { x0 + col * kIndexColW + (icons ? kIndexIcon + 6 : 0), kIndexTop + row * kIndexRowH,
+              kIndexColW - 10 - (icons ? kIndexIcon + 6 : 0), kIndexRowH, 1.0f };
+    return b;
+}
 
 Box Around(const Box& b, float margin)
 {
@@ -192,7 +213,12 @@ bool Visible(int o, int n)
 // The text lines' places under the covers.
 float TitleY(const std::string& v)
 {
-    return v == "grid37" ? 498.0f : v == "grid" ? 506.0f : v == "carousel" ? 500.0f : 470.0f;
+    if (IsGrid(v))
+    {
+        GridShape g = Shape(v);
+        return g.y0 + g.rows * g.h + (g.rows - 1) * g.gy + 14;
+    }
+    return 470.0f;
 }
 
 // --- Building and updating --------------------------------------------------------
@@ -257,6 +283,7 @@ void ClearView()
     }
     g_lv.mask = NULL;
     g_lv.covers.clear();
+    g_lv.names.clear();
     g_lv.frame.obj = g_lv.title = g_lv.sub = g_lv.body = g_lv.count = NULL;
     g_lv.animating = false;
 }
@@ -281,13 +308,23 @@ void StartAnimation()
     if (!g_lv.animating && g_lv.scene)
     {
         g_lv.animating = true;
-        XuiSetTimer(g_lv.scene, kViewAnimTimer, 16);
+        g_lv.stepAt = GetTickCount();
+        XuiSetTimer(g_lv.scene, kViewAnimTimer, 10);
     }
 }
 
-// One animation step: everything eases towards its target. False when done.
+// One animation step: everything eases towards its target, by the time since
+// the last step (a fixed share a step before 0.0.121: a late frame slowed the
+// slide, then it jumped, and Cover Flow juddered). False when done.
 bool StepAnimation()
 {
+    DWORD now = GetTickCount();
+    float dt = (float)(now - g_lv.stepAt);
+    g_lv.stepAt = now;
+    if (dt > 100.0f)
+        dt = 100.0f;
+    // The share of the way left covered in dt: 26% each 60th of a second.
+    float k = 1.0f - powf(0.74f, dt / 16.67f);
     bool moving = false;
     std::vector<ViewItem*> items;
     for (size_t i = 0; i < g_lv.covers.size(); i++)
@@ -301,18 +338,18 @@ bool StepAnimation()
         float* a[] = { &n.x, &n.y, &n.w, &n.h, &n.a };
         const float b[] = { t.x, t.y, t.w, t.h, t.a };
         bool changed = false;
-        for (int k = 0; k < 5; k++)
+        for (int c = 0; c < 5; c++)
         {
-            float d = b[k] - *a[k];
-            float limit = k == 4 ? 0.01f : 0.5f;
+            float d = b[c] - *a[c];
+            float limit = c == 4 ? 0.01f : 0.4f;
             if (d > limit || d < -limit)
             {
-                *a[k] += d * 0.3f;
+                *a[c] += d * k;
                 changed = true;
             }
-            else if (*a[k] != b[k])
+            else if (*a[c] != b[c])
             {
-                *a[k] = b[k];
+                *a[c] = b[c];
                 changed = true;
             }
         }
@@ -344,6 +381,8 @@ void ShowViewText(int game)
         _snwprintf_s(b, 32, _TRUNCATE, L"%d of %d", game + 1, (int)games.size());
         XuiControlSetText(g_lv.count, b);
     }
+    if (!g_lv.title && !g_lv.sub && !g_lv.body)
+        return;
     catalog::Details d;
     bool details = GameDetails((size_t)game, d);
     std::wstring line = details ? (d.developer.empty() ? d.publisher : d.developer) : KindText(g.kind);
@@ -373,6 +412,46 @@ void RaiseText()
         }
 }
 
+// Index: the names on show from column `top` on, the highlight's frame.
+void ShowIndex(int sel, int n)
+{
+    int perPage = kIndexRows * kIndexCols;
+    int col = sel / kIndexRows;
+    if (col < g_lv.top)
+        g_lv.top = col;
+    if (col >= g_lv.top + kIndexCols)
+        g_lv.top = col - kIndexCols + 1;
+    bool icons = IndexIcons();
+    const std::vector<library::Game>& games = Games();
+    for (int k = 0; k < perPage && k < (int)g_lv.names.size(); k++)
+    {
+        int game = g_lv.top * kIndexRows + k;
+        bool shown = game < n;
+        XuiControlSetText(g_lv.names[k], shown ? games[game].name.c_str() : L"");
+        if (icons && k < (int)g_lv.covers.size())
+        {
+            ViewItem& c = g_lv.covers[k];
+            if (shown)
+                SetCover(c, game);
+            Box at = IndexBox(k / kIndexRows, k % kIndexRows, true);
+            Box ic = { at.x - kIndexIcon - 6, at.y + (kIndexRowH - kIndexIcon) / 2, kIndexIcon, kIndexIcon,
+                       shown ? 1.0f : 0.0f };
+            c.target = c.now = ic;
+            c.placed = false;
+        }
+    }
+    int k = sel - g_lv.top * kIndexRows;
+    Box at = IndexBox(k / kIndexRows, k % kIndexRows, icons);
+    if (icons)
+    {
+        at.x -= kIndexIcon + 6;
+        at.w += kIndexIcon + 6;
+    }
+    g_lv.frame.target = Around(at, 3);
+    if (!g_lv.frame.now.w)
+        g_lv.frame.now = g_lv.frame.target;
+}
+
 // The highlighted game is now `sel` (was `prev`): covers keep their games and
 // slide to their new places; only a cover coming into view loads a new one.
 void ViewSelect(int sel, int prev)
@@ -396,7 +475,7 @@ void ViewSelect(int sel, int prev)
     if (delta < -n / 2)
         delta += n;
     const std::string& v = g_lv.id;
-    if (v == "coverflow" || v == "carousel")
+    if (v == "coverflow")
     {
         int slots = (int)g_lv.covers.size();
         // The slot that showed the game now at offset o was at offset o + delta:
@@ -410,14 +489,14 @@ void ViewSelect(int sel, int prev)
             int game = WrapIndex(sel + o, n);
             bool fresh = c.game != game;    // coming into view (or the first time)
             SetCover(c, game);
-            c.target = v == "coverflow" ? FlowBox(o) : CarouselBox((float)o);
+            c.target = FlowBox(o);
             if (!Visible(o, n))
                 c.target.a = 0;
             if (fresh)
             {
                 // It comes in from beyond the edge it enters by.
                 int from = o + (delta > 0 ? 1 : delta < 0 ? -1 : 0);
-                c.now = v == "coverflow" ? FlowBox(from) : CarouselBox((float)from);
+                c.now = FlowBox(from);
                 c.now.a = 0;
             }
         }
@@ -433,16 +512,51 @@ void ViewSelect(int sel, int prev)
             }
         }
         RaiseText();
-        if (g_lv.frame.obj)
+    }
+    else if (v == "tiles")
+    {
+        // Tiles: the highlighted game's row kept in the middle row where it can
+        // be, the rows rolling up and down past it; a row above and below the
+        // three on show (faded) for the rows coming in.
+        GridShape g = Shape(v);
+        int rows = (n + g.cols - 1) / g.cols;
+        int row = sel / g.cols, prevTop = g_lv.top;
+        int top = row - g.rows / 2;
+        if (top > rows - g.rows)
+            top = rows - g.rows;
+        if (top < 0)
+            top = 0;
+        g_lv.top = top;
+        int slots = (int)g_lv.covers.size();       // (rows + 2) x cols
+        int shift = (top - prevTop) * g.cols;
+        if (shift != 0 && shift > -slots && shift < slots)
+            std::rotate(g_lv.covers.begin(), g_lv.covers.begin() + WrapIndex(shift, slots), g_lv.covers.end());
+        for (int k = 0; k < slots; k++)
         {
-            g_lv.frame.target = Around(g_lv.covers[kFlowSide].target, 10);
-            if (!g_lv.frame.now.w)
-                g_lv.frame.now = g_lv.frame.target;
+            int r = k / g.cols - 1, col = k % g.cols;
+            int game = (top + r) * g.cols + col;
+            ViewItem& c = g_lv.covers[k];
+            bool shown = game >= 0 && game < n;
+            bool fresh = c.game != game;
+            if (shown)
+                SetCover(c, game);
+            c.target = GridBox(g, col, r, game == sel);
+            if (!shown)
+                c.target.a = 0;
+            if (fresh || !c.now.w)
+            {
+                // A row coming in starts a row further out, faded.
+                c.now = GridBox(g, col, r + (top > prevTop ? 1 : top < prevTop ? -1 : 0), false);
+                c.now.a = 0;
+            }
         }
+        g_lv.frame.target = Around(GridBox(g, sel % g.cols, row - top, true), 8);
+        if (!g_lv.frame.now.w)
+            g_lv.frame.now = g_lv.frame.target;
     }
     else if (IsGrid(v))
     {
-        const GridShape& g = Shape(v);
+        GridShape g = Shape(v);
         int row = sel / g.cols;
         if (row < g_lv.top)
             g_lv.top = row;
@@ -455,14 +569,14 @@ void ViewSelect(int sel, int prev)
             bool shown = game < n;
             if (shown)
                 SetCover(c, game);
-            c.target = GridBox(g, (int)k, game == sel);
+            c.target = GridBox(g, (int)k % g.cols, (int)k / g.cols, game == sel);
             if (!shown)
                 c.target.a = 0;
             if (!c.now.w)
                 c.now = c.target;
         }
         int k = sel - g_lv.top * g.cols;
-        g_lv.frame.target = Around(GridBox(g, k, true), 8);
+        g_lv.frame.target = Around(GridBox(g, k % g.cols, k / g.cols, true), 8);
         if (!g_lv.frame.now.w)
             g_lv.frame.now = g_lv.frame.target;
     }
@@ -478,19 +592,25 @@ void ViewSelect(int sel, int prev)
         g_lv.frame.target = Around(kMarqueeCover, 10);
         g_lv.frame.now = g_lv.frame.target;
     }
+    else if (v == "index")
+        ShowIndex(sel, n);
     ShowViewText(sel);
     StartAnimation();
 }
 
-// Sets up the chosen view on the library screen (again after a change of view
-// or a rescan).
+// Sets up the chosen view on the library screen (again after a change of view,
+// of its options, or a rescan).
+void InstallLibraryKeyFilter();
+
 void ApplyView(HXUIOBJ scene)
 {
+    InstallLibraryKeyFilter();
     ClearView();
     g_lv.scene = scene;
     g_lv.id = CurrentLibraryView();
+    g_lv.stamp = LibraryViewStamp();
     g_lv.top = 0;
-    g_listCoverMode = g_lv.id == "listcover";
+    g_listCoverMode = g_lv.id == "list" && ListShowsCover();
     HXUIOBJ list = Descendant(scene, L"listTitles");
     HXUIOBJ panel = Descendant(scene, L"scnTitle");
     HXUIOBJ totals = Descendant(scene, L"lblTotals");
@@ -502,7 +622,7 @@ void ApplyView(HXUIOBJ scene)
         XuiElementSetOpacity(list, standard ? 1.0f : 0.0f);
     if (panel)
         XuiElementSetShow(panel, standard);
-    Log("library view: %s", g_lv.id.c_str());
+    Log("library view: %s", g_lv.stamp.c_str());
     if (standard)
     {
         if (list)
@@ -516,8 +636,17 @@ void ApplyView(HXUIOBJ scene)
     g_lv.frame.obj = g_lv.id == "coverflow" ? NULL : MakeElement(scene, L"XuiLabel", L"Metapane");
     memset(&g_lv.frame.now, 0, sizeof(Box));
     g_lv.frame.placed = false;
-    int slots = IsGrid(g_lv.id) ? Shape(g_lv.id).cols * Shape(g_lv.id).rows
-              : g_lv.id == "marquee" ? 1 : 2 * kFlowSide + 1;
+    int slots = 0;
+    if (g_lv.id == "tiles")
+        slots = (kTileRows + 2) * kTileCols;
+    else if (IsGrid(g_lv.id))
+        slots = Shape(g_lv.id).cols * Shape(g_lv.id).rows;
+    else if (g_lv.id == "marquee")
+        slots = 1;
+    else if (g_lv.id == "index")
+        slots = IndexIcons() ? kIndexRows * kIndexCols : 0;
+    else
+        slots = 2 * kFlowSide + 1;
     for (int i = 0; i < slots; i++)
     {
         ViewItem c;
@@ -536,6 +665,19 @@ void ApplyView(HXUIOBJ scene)
         g_lv.sub = MakeLabel(scene, L"Label_Body", 420, 210, 580, 40, kInfoPointSize);
         g_lv.body = MakeLabel(scene, L"Label_BodySmall", 420, 256, 580, 262, kDescriptionPointSize);
     }
+    else if (g_lv.id == "index")
+    {
+        // Names only: one label a place, the skin's one-line body style, small.
+        bool icons = IndexIcons();
+        for (int k = 0; k < kIndexRows * kIndexCols; k++)
+        {
+            Box at = IndexBox(k / kIndexRows, k % kIndexRows, icons);
+            HXUIOBJ l = MakeLabel(scene, L"Label_Body_1line", at.x, at.y, at.w, at.h, kIndexPoints);
+            if (l)
+                g_lv.names.push_back(l);
+        }
+        g_lv.count = MakeLabel(scene, L"XuiLabelCenterJustify", 110, 552, 900, 34, kInfoPointSize);
+    }
     else
     {
         float y = TitleY(g_lv.id);
@@ -547,7 +689,7 @@ void ApplyView(HXUIOBJ scene)
     ViewSelect(sel < 0 ? 0 : sel, sel < 0 ? 0 : sel);
 }
 
-// Left/right on the invisible list: moves along it. True if the key was taken.
+// The pad on the invisible list: moves along it. True if the key was taken.
 bool ViewKey(HXUIOBJ list, DWORD key)
 {
     if (IsListView(g_lv.id))
@@ -561,13 +703,30 @@ bool ViewKey(HXUIOBJ list, DWORD key)
     bool right = key == VK_PAD_DPAD_RIGHT || key == VK_PAD_LTHUMB_RIGHT;
     bool up = key == VK_PAD_DPAD_UP || key == VK_PAD_LTHUMB_UP;
     bool down = key == VK_PAD_DPAD_DOWN || key == VK_PAD_LTHUMB_DOWN;
-    if (left)
+    if (IsGrid(g_lv.id) && (up || down))
+    {
+        // A row up or down (staying put at the first and last rows).
+        int cols = Shape(g_lv.id).cols;
+        next = up ? cur - cols : cur + cols;
+        if (next < 0 || next >= n)
+            next = cur;
+    }
+    else if (g_lv.id == "index" && (left || right))
+    {
+        // A column across.
+        next = left ? cur - kIndexRows : cur + kIndexRows;
+        if (next < 0)
+            next = 0;
+        if (next >= n)
+            next = n - 1;
+    }
+    else if (left)
         next = WrapIndex(cur - 1, n);
     else if (right)
         next = WrapIndex(cur + 1, n);
-    else if (IsGrid(g_lv.id) && (up || down || key == VK_PAD_LSHOULDER || key == VK_PAD_RSHOULDER ||
-                                 key == VK_PAD_LTRIGGER || key == VK_PAD_RTRIGGER))
-        return true;                // the grids move with left and right only
+    else if (IsGrid(g_lv.id) && (key == VK_PAD_LSHOULDER || key == VK_PAD_RSHOULDER || key == VK_PAD_LTRIGGER ||
+                                 key == VK_PAD_RTRIGGER))
+        return true;
     else
         return false;               // up/down elsewhere: the list's own move
     if (next != cur)
@@ -576,6 +735,41 @@ bool ViewKey(HXUIOBJ list, DWORD key)
         ViewSelect(next, cur);
     }
     return true;
+}
+
+// Up and down in the grids: the list's focused row takes them itself (a game
+// at a time) before the list's own code sees them, so the grids moved by one
+// game, not a row (0.0.121). XUI's message filter sees every message first:
+// up/down for the library's list, in Grid or Tiles, go to ViewKey there.
+PFN_MESSAGE_FILTER g_prevFilter = NULL;
+bool g_filterOn = false;
+
+HRESULT APIENTRY LibraryKeyFilter(HXUIOBJ obj, XUIMessage* msg)
+{
+    if (msg->dwMessage == XM_KEYDOWN && g_lv.scene && IsGrid(g_lv.id))
+    {
+        DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        bool vertical = key == VK_PAD_DPAD_UP || key == VK_PAD_DPAD_DOWN || key == VK_PAD_LTHUMB_UP ||
+                        key == VK_PAD_LTHUMB_DOWN;
+        HXUIOBJ list = vertical ? Descendant(g_lv.scene, L"listTitles") : NULL;
+        bool inList = false;
+        for (HXUIOBJ o = obj; list && o && !inList; XuiElementGetParent(o, &o))
+            inList = o == list;
+        if (inList && ViewKey(list, key))
+        {
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
+    }
+    return g_prevFilter ? g_prevFilter(obj, msg) : S_OK;
+}
+
+void InstallLibraryKeyFilter()
+{
+    if (g_filterOn)
+        return;
+    g_prevFilter = XuiSetMessageFilter(LibraryKeyFilter);
+    g_filterOn = true;
 }
 
 // The library screen's messages for the views; true if taken.
@@ -594,95 +788,11 @@ bool ViewMessage(HXUIOBJ scene, XUIMessage* msg)
     {
         g_lv.made.clear();          // destroyed with the scene
         g_lv.covers.clear();
+        g_lv.names.clear();
         g_lv.frame.obj = g_lv.title = g_lv.sub = g_lv.body = g_lv.count = g_lv.mask = NULL;
         g_lv.scene = NULL;
         g_lv.id.clear();
+        g_lv.stamp.clear();
     }
     return false;
-}
-
-// --- A miniature of a view (Library View's preview) --------------------------------
-// The view's layout with the first games' covers, scaled into a box: what it
-// looks like, drawn by the same rules as the view itself.
-void DrawViewPreview(HXUIOBJ scene, const std::string& v, float ox, float oy, float ow, float oh,
-                     std::vector<HXUIOBJ>& made)
-{
-    const std::vector<library::Game>& games = Games();
-    int n = (int)games.size();
-    // The views' area: x 110..1010, y 150..610 of the screen.
-    const float ax = 110, ay = 150, aw = 900, ah = 460;
-    float sc = ow / aw < oh / ah ? ow / aw : oh / ah;
-    float px = ox + (ow - aw * sc) / 2, py = oy + (oh - ah * sc) / 2;
-    struct Place
-    {
-        static Box To(const Box& b, float px, float py, float sc, float ax, float ay)
-        {
-            Box r = { px + (b.x - ax) * sc, py + (b.y - ay) * sc, b.w * sc, b.h * sc, b.a };
-            return r;
-        }
-    };
-    HXUIOBJ backing = MakeElementIn(scene, L"XuiLabel", L"Metapane", made);
-    Box whole = { px - 4, py - 4, aw * sc + 8, ah * sc + 8, 1.0f };
-    if (backing)
-        Apply(backing, whole);
-    if (n == 0)
-        return;
-    std::vector<std::pair<int, Box> > covers;      // game, place (drawn in this order)
-    if (v == "coverflow" || v == "carousel")
-        for (int d = kFlowSide; d >= 0; d--)
-            for (int k = 0; k < (d ? 2 : 1); k++)
-            {
-                int o = k == 0 ? -d : d;
-                if (Visible(o, n))
-                    covers.push_back(std::make_pair(WrapIndex(o, n),
-                                                    v == "coverflow" ? FlowBox(o) : CarouselBox((float)o)));
-            }
-    else if (IsGrid(v))
-    {
-        const GridShape& g = Shape(v);
-        for (int k = 0; k < g.cols * g.rows && k < n; k++)
-            covers.push_back(std::make_pair(k, GridBox(g, k, k == 0)));
-    }
-    else if (v == "marquee")
-        covers.push_back(std::make_pair(0, kMarqueeCover));
-    else
-    {
-        // List / List V2: rows of names on the left, the panel on the right.
-        for (int r = 0; r < 8 && r < n; r++)
-        {
-            Box row = { 160, 158 + r * 50.0f, 390, 44, 1.0f };
-            Box at = Place::To(row, px, py, sc, ax, ay);
-            HXUIOBJ l = MakeLabelIn(scene, L"Label_Body_1line", at.x, at.y, at.w, at.h, 8, made);
-            if (l)
-                XuiControlSetText(l, games[r].name.c_str());
-        }
-        Box panel = { 579, 150, 405, 443, 1.0f };
-        HXUIOBJ p = MakeElementIn(scene, L"XuiLabel", L"Metapane", made);
-        if (p)
-            Apply(p, Place::To(panel, px, py, sc, ax, ay));
-        Box cover = { 591, 196, 110, 150, 1.0f };     // List: the cover small, the text beside it
-        if (v == "listcover")
-        {
-            Box c = { 591, 196, 381, 391, 1.0f };       // List V2: the cover fills the panel
-            cover = c;
-        }
-        else
-        {
-            Box text = { 713, 196, 259, 380, 1.0f };
-            Box at = Place::To(text, px, py, sc, ax, ay);
-            HXUIOBJ l = MakeLabelIn(scene, L"Label_BodySmall", at.x, at.y, at.w, at.h, 6, made);
-            if (l)
-                XuiControlSetText(l, games[0].name.c_str());
-        }
-        covers.push_back(std::make_pair(0, cover));
-    }
-    for (size_t i = 0; i < covers.size(); i++)
-    {
-        HXUIOBJ img = MakeElementIn(scene, L"XuiImage", NULL, made);
-        if (!img)
-            continue;
-        SetUintProperty(img, L"SizeMode", 0x10);
-        XuiImageElementSetImagePath(img, CoverOrIcon(covers[i].first).c_str());
-        Apply(img, Place::To(covers[i].second, px, py, sc, ax, ay));
-    }
 }
