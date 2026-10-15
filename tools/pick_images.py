@@ -41,6 +41,10 @@ button { font: inherit; padding: 4px 10px; border-radius: 4px; border: 1px solid
          background: repeating-conic-gradient(#8882 0% 25%, transparent 0% 50%) 50% / 16px 16px; }
 .c img { max-width: 100%; max-height: 180px; }
 .c .m { padding: 8px 10px; font-size: 13px; color: var(--dim); overflow-wrap: anywhere; min-width: 0; }
+/* The Marketplace's picture box: 345 x 219 on the dashboard's canvas; shown at that shape, the
+   picture cropped to fill it as the slideshow will */
+.boxed .c .im { width: 345px; height: 219px; background: #000; }
+.boxed .c img { width: 345px; height: 219px; max-width: none; max-height: none; object-fit: cover; }
 .c.fresh { animation: fresh 2s ease-out; }
 @keyframes fresh { from { box-shadow: 0 0 0 3px #e0a020; } to { box-shadow: none; } }
 @media (max-width: 600px) { .c { flex-direction: column; align-items: stretch; } .c .im { width: auto; } }
@@ -50,6 +54,7 @@ button { font: inherit; padding: 4px 10px; border-radius: 4px; border: 1px solid
   <h1>Marketplace Pictures</h1>
   <label>Year <select id="year"><option value="">All</option></select></label>
   <label>Min width <input id="minw" type="number" value="200" step="50" style="width:5em"></label>
+  <label>Shape <select id="shape"><option value="fit">Fits the box</option><option value="all">All</option></select></label>
   <label>Show <select id="show"><option value="all">All</option><option value="in">Included</option>
     <option value="out">Left out</option><option value="new">Not decided</option></select></label>
   <button id="allin">Include all shown</button><button id="allout">Leave out all shown</button>
@@ -63,7 +68,9 @@ function save() { fetch('/selection', { method: 'POST', body: JSON.stringify(sel
 function shown() {
   const y = document.getElementById('year').value, w = +document.getElementById('minw').value || 0,
         s = document.getElementById('show').value;
+  const fit = document.getElementById('shape').value === 'fit';
   return items.filter(it => (!y || it.time.slice(0, 4) === y) && it.width >= w &&
+    (!fit || (it.height && it.width >= 400 && it.width / it.height >= 1.3 && it.width / it.height <= 2.0)) &&
     (s === 'all' || (s === 'new' ? !(it.name in sel) : sel[it.name] === (s === 'in'))));
 }
 function card(it, fresh) {
@@ -82,6 +89,7 @@ function count() {
     Object.values(sel).filter(v => v).length + ' included · ' + items.length + ' downloaded';
 }
 function render() {
+  document.body.classList.toggle('boxed', document.getElementById('shape').value === 'fit');
   const list = shown();
   grid.innerHTML = '';
   for (const it of list) grid.appendChild(card(it, false));
@@ -90,7 +98,7 @@ function render() {
 function setAll(v) { for (const it of shown()) sel[it.name] = v; save(); render(); }
 document.getElementById('allin').onclick = () => setAll(true);
 document.getElementById('allout').onclick = () => setAll(false);
-for (const id of ['year', 'minw', 'show']) document.getElementById(id).onchange = render;
+for (const id of ['year', 'minw', 'shape', 'show']) document.getElementById(id).onchange = render;
 Promise.all([fetch('/manifest').then(r => r.json()), fetch('/selection').then(r => r.json())]).then(([m, s]) => {
   // (the manifest lists them as they arrived: the newest first here)
   items = Object.entries(m).map(([name, v]) => Object.assign({ name }, v)).reverse();
