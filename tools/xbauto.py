@@ -116,7 +116,7 @@ def main():
     x = Xbdm(host)
     rd = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_autoKey@@3KC")
     # The Guide's keys go through RetroGuide (0.32 on: Guide1888.inc g_guideKey, a
-    # xam task made from its own thread). SlopDash's own (main.cpp) never ran.
+    # xam task made from its own thread). SlopDash's own never ran and is gone.
     gd = address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
                  "?g_guideKey@g1888@@3KC")
     for step in steps:

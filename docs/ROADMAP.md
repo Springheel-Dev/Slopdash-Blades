@@ -10,7 +10,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 ## Bugs
 
 - **RetroAchievements screen: the way back.** B from it put the focus on the gamer card first, the blade closed, then the focus jumped back to RetroAchievements (blades1888.cpp: g_openedFocus and kRefocusTimer); the store's and the game menu's list screens open the same way (OpenFromBlades) and likely do the same. 1888's own screens (Console Settings) come back to their button directly.
-- **Leaked system threads** (found 2026-10-15): guideauto::Start(), called every frame from main.cpp, keeps creating system threads that never run (16 after a few minutes, all on hardware thread 0).
+- **Leaked system threads** *(fixed 2026-10-15)*: SlopDash's own Guide automation made a system thread at each start, suspended and never run; system threads outlive the title, so each relaunch left one more (20 by the afternoon). The automation never worked (the tools use RetroGuide's): removed.
 
 ## In progress
 
