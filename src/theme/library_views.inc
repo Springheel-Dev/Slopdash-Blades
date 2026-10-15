@@ -81,15 +81,15 @@ bool IsGrid(const std::string& v)
     return v == "grid" || v == "tiles";
 }
 
-// Tiles: three rows of seven, rolling (the user's set, 2026-10-15).
-const int kTileRows = 3, kTileCols = 7;
-
+// Tiles: rows rolling with the selection, 3 x 7 until the user picks
+// another size (the user's set, 2026-10-15).
 GridShape Shape(const std::string& v)
 {
-    if (v == "tiles")
-        return MakeGrid(kTileRows, kTileCols);
     int rows = 2, cols = 5;
-    LibraryGridSize(rows, cols);
+    if (v == "tiles")
+        LibraryTilesSize(rows, cols);
+    else
+        LibraryGridSize(rows, cols);
     return MakeGrid(rows, cols);
 }
 
@@ -638,7 +638,7 @@ void ApplyView(HXUIOBJ scene)
     g_lv.frame.placed = false;
     int slots = 0;
     if (g_lv.id == "tiles")
-        slots = (kTileRows + 2) * kTileCols;
+        slots = (Shape("tiles").rows + 2) * Shape("tiles").cols;
     else if (IsGrid(g_lv.id))
         slots = Shape(g_lv.id).cols * Shape(g_lv.id).rows;
     else if (g_lv.id == "marquee")

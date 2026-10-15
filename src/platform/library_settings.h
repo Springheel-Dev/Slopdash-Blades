@@ -36,6 +36,8 @@ bool SetListShowsCover(bool cover);
 const int kGridMaxRows = 4, kGridMaxCols = 8;
 void LibraryGridSize(int& rows, int& cols);  // Grid: 1..4 rows of 1..8 covers
 bool SetLibraryGridSize(int rows, int cols);
+void LibraryTilesSize(int& rows, int& cols);  // Tiles: the same, 3 x 7 until chosen
+bool SetLibraryTilesSize(int rows, int cols);
 bool IndexIcons();                          // Index: small icons beside the names
 bool SetIndexIcons(bool on);
 // The view and its options in one string: the library redraws when it changes.
