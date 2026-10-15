@@ -22,6 +22,12 @@ bool TakeBackgroundScan(int& added, int& removed);
 // Whether the library's list was replaced since last asked (an open Game
 // Library shows the new one), and how many entries it showed before.
 bool TakeLibraryReplaced(size_t& shownBefore);
+void MarkLibraryReplaced();             // (the names changed: an open Game Library shows them)
+
+// Official names found online (the fetcher's, one per AllGames() entry, ""
+// none): each game without a name of the user's own takes its, and the list
+// is sorted again. For each new place, the index the game had before.
+std::vector<size_t> RenameGames(const std::vector<std::wstring>& names);
 
 // The games the library shows: those of the current scope, by name.
 const std::vector<library::Game>& Games();

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <set>
 
+#include "core/catalog.h"
 #include "platform/fetcher.h"
 #include "platform/log.h"
 
@@ -75,6 +76,20 @@ void Add(library::Game& g, const std::string& path)
         bool hexName = g.name.size() == 8 && wcsspn(g.name.c_str(), L"0123456789ABCDEFabcdef") == 8;
         if (g.name.empty() || hexName)
             g.name = std::wstring(folder.begin(), folder.end());
+    }
+    // An Original Xbox game in a folder of its own name ("Splinter Cell - Chaos
+    // Theory.xiso"): that name, fuller than the XBE's own ("Splinter Cell-CT
+    // vs"). The official one, when xdb has it, comes later (RenameGames).
+    if (g.kind == library::kXboxOriginal)
+    {
+        std::string dir = path.substr(0, path.find_last_of('\\'));
+        std::string folder = dir.substr(dir.find_last_of('\\') + 1);
+        if (folder.size() > 5 && !_stricmp(folder.c_str() + folder.size() - 5, ".xiso"))
+        {
+            std::wstring named = catalog::FolderTitle(folder);
+            if (!named.empty())
+                g.name = named;
+        }
     }
     g.path = path;
     std::wstring custom = CustomGameName(g.titleId);    // Game Settings > Rename
@@ -378,6 +393,48 @@ bool TakeLibraryReplaced(size_t& shownBefore)
 {
     shownBefore = g_replacedFrom;
     return InterlockedExchange(&g_libraryReplaced, 0) != 0;
+}
+
+void MarkLibraryReplaced()
+{
+    g_replacedFrom = g_games.size();
+    InterlockedExchange(&g_libraryReplaced, 1);
+}
+
+namespace {
+
+struct ByNameAt
+{
+    const std::vector<library::Game>* games;
+    bool operator()(size_t a, size_t b) const { return ByName((*games)[a], (*games)[b]); }
+};
+
+}  // namespace
+
+std::vector<size_t> RenameGames(const std::vector<std::wstring>& names)
+{
+    std::vector<size_t> from(g_all.size());
+    for (size_t i = 0; i < from.size(); i++)
+        from[i] = i;
+    unsigned renamed = 0;
+    for (size_t i = 0; i < g_all.size() && i < names.size(); i++)
+        if (!names[i].empty() && names[i] != g_all[i].name && CustomGameName(g_all[i].titleId).empty())
+        {
+            g_all[i].name = names[i];
+            renamed++;
+        }
+    if (!renamed)
+        return from;
+    ByNameAt by = { &g_all };
+    std::stable_sort(from.begin(), from.end(), by);
+    std::vector<library::Game> sorted;
+    sorted.reserve(g_all.size());
+    for (size_t i = 0; i < from.size(); i++)
+        sorted.push_back(g_all[from[i]]);
+    g_all.swap(sorted);
+    ApplyScope();
+    Log("library: %u official names", renamed);
+    return from;
 }
 
 void SetLibraryScope(LibraryScope scope)

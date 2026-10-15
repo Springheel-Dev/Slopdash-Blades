@@ -30,7 +30,10 @@ int main(int argc, char** argv)
     printf("image %u bytes at %#x, %u resources\n", (unsigned)img.data.size(), img.loadAddress,
            (unsigned)img.resources.size());
     int bad = 0;
-    if (img.data.size() < 2 || img.data[0] != 'M' || img.data[1] != 'Z') { printf("FAIL: image isn't a PE\n"); bad++; }
+    // (a PE image, or a resource-only module's: 1888's huduiskin.xex is its XUI package)
+    bool pe = img.data.size() >= 2 && img.data[0] == 'M' && img.data[1] == 'Z';
+    bool resourcesOnly = img.data.size() >= 4 && !memcmp(&img.data[0], "XUIZ", 4);
+    if (!pe && !resourcesOnly) { printf("FAIL: image isn't a PE or a resource-only module\n"); bad++; }
     for (size_t i = 0; i < img.resources.size(); i++)
     {
         const xex::Resource& r = img.resources[i];

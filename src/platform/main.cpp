@@ -883,6 +883,14 @@ public:
             _snwprintf_s(b, 64, _TRUNCATE, added == 1 ? L"%d New Game Found" : L"%d New Games Found", added);
             console::Notify(b, false);
         }
+        // The fetcher found official names: the library shows them now (its
+        // cache read again, the list sorted by them).
+        if (!BackgroundScanBusy() && TakeLearnedNames())
+        {
+            StopFetcher();
+            StartFetcher();
+            MarkLibraryReplaced();
+        }
 
         // The hard drive's space: 10 s in, then every 10 minutes (a toast once
         // it is almost full).
@@ -906,7 +914,8 @@ public:
                 XuiElementGetId(focus, &id);
                 XuiGetClass(XuiGetObjectClass(focus), &info);
             }
-            Log("focus: %S (%S)", id ? id : L"-", info.szClassName ? info.szClassName : L"-");
+            Log("focus: %S (%S) at %u", id ? id : L"-", info.szClassName ? info.szClassName : L"-",
+                (unsigned)GetTickCount());
         }
 
         // The focus has stayed put for about 0.75 s: any screen left behind goes.
@@ -1075,6 +1084,8 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
         return GamerPictureTexture(device, name, info, tex);
     if (pictures::IsLocator(name))
         return pictures::Texture(device, name, info, tex);     // (no bigger than shown)
+    if (IsWrapCoverLocator(name))
+        return WrapCoverTexture(device, name, info, tex);       // (a case wrap's front, cropped once)
     std::wstring resolved;
     const wchar_t* path = ResolveLocator(name, resolved) ? resolved.c_str() : name;
     const unsigned char* data = NULL;
@@ -1099,8 +1110,12 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
         std::vector<unsigned char> fetched;
         // (the number right after the prefix: name + 17 skipped its first
         // digit, so games without an icon of their own showed another's)
-        if (FetchedIcon((size_t)_wtoi(name + ARRAYSIZE(kIcon) - 1), fetched) && !fetched.empty())
+        size_t game = (size_t)_wtoi(name + ARRAYSIZE(kIcon) - 1);
+        if (FetchedIcon(game, fetched) && !fetched.empty())
             return PngTexture(device, &fetched[0], (unsigned)fetched.size(), info, tex);
+        std::wstring jpg = FetchedIconFile(game);       // (XboxUnity's, for homebrew)
+        if (!jpg.empty())
+            return XuiD3DXTextureLoader(device, jpg.c_str(), info, tex);
         return E_FAIL;
     }
     HRESULT hr = XuiD3DXTextureLoader(device, path, info, tex);
