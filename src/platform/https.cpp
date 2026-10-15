@@ -277,13 +277,13 @@ std::string Lower(std::string s)
     return s;
 }
 
-// One request: the status, the headers, and the body into sink
-// (only for a 2xx response).
+// One request (a GET unless another is given): the status, the headers, and
+// the body into sink (only for a 2xx response).
 bool Exchange(const http::Url& u, int& status, std::string& headers, BodySink& sink, FileSink* file,
-              std::string& error)
+              std::string& error, const std::string* request = NULL)
 {
     Conn c;
-    if (!c.Open(u, error) || !c.WriteAll(http::Request(u), error))
+    if (!c.Open(u, error) || !c.WriteAll(request ? *request : http::Request(u), error))
         return false;
     std::vector<unsigned char> buf(16384);
     std::string head;
@@ -458,6 +458,29 @@ bool HttpsGet(const std::string& url, std::vector<unsigned char>& body, int& sta
     body.clear();
     MemorySink sink(body, maxBytes);
     return Fetch(url, sink, NULL, status, error);
+}
+
+bool HttpsPost(const std::string& url, const std::string& form, const std::string& userAgent,
+               std::vector<unsigned char>& body, int& status, std::string& error, size_t maxBytes)
+{
+    body.clear();
+    status = 0;
+    http::Url u;
+    if (!http::ParseUrl(url, u))
+    {
+        error = "bad url: " + url;
+        return false;
+    }
+    MemorySink sink(body, maxBytes);
+    std::string headers, request = http::PostRequest(u, form, userAgent);
+    if (!Exchange(u, status, headers, sink, NULL, error, &request))
+        return false;
+    if (status >= 200 && status < 300)
+        return true;
+    char b[32];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "HTTP %d", status);
+    error = b;
+    return false;
 }
 
 bool HttpsDownload(const std::string& url, const std::string& path, DownloadProgress progress, void* context,

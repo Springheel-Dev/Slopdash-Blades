@@ -24,6 +24,7 @@
 #include "platform/stand_ins.h"
 #include "platform/settings.h"
 #include "platform/themes.h"
+#include "platform/retroachievements.h"
 #include "platform/trainers.h"
 #include "platform/xconfig.h"
 
@@ -2089,6 +2090,11 @@ HRESULT OpenStoreDownloads(HXUIOBJ from)
 HRESULT OpenStoreRepos(HXUIOBJ from)
 {
     return storeui::OpenRepos(from);
+}
+
+HRESULT OpenRetroAchievements(HXUIOBJ from)
+{
+    return OpenListScreen(from, new RetroAchievementsScreen());
 }
 
 
