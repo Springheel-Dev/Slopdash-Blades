@@ -2364,9 +2364,9 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         {
             if (Find(obj, L"btnJoinXbox"))
                 SetStringProperty(banner, L"NavUp", L"btnJoinXbox");
-            // The Xbox Live blade (its ad banner is its own): the slideshow in
-            // its billboard.
-            StartSlideshow(obj, Find(obj, L"botdBillboard"));
+            // (The slideshow in its billboard is off: the user didn't like it
+            // there, 2026-10-15; to come back to. StartSlideshow(obj,
+            // Find(obj, L"botdBillboard")) puts it back.)
         }
         if (Child(obj, L"btn_tray"))
         {
