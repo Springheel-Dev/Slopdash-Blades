@@ -3362,7 +3362,7 @@ void PlacePicture(HXUIOBJ scene)
     XuiElementSetPivot(img, &ipivot);
     D3DXQUATERNION q;
     D3DXVECTOR3 axis(0, 0, 1);
-    D3DXQuaternionRotationAxis(&q, &axis, -g_rotation * D3DX_PI / 2);
+    D3DXQuaternionRotationAxis(&q, &axis, g_rotation * D3DX_PI / 2);     // (positive: clockwise on screen)
     XuiElementSetRotation(img, &q);
 }
 
