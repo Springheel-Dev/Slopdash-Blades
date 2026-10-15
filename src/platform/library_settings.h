@@ -33,8 +33,8 @@ bool SetLibraryView(const std::string& id);
 // Each view's own options, for the open library too.
 bool ListShowsCover();                      // List & Description: cover art instead of the description
 bool SetListShowsCover(bool cover);
-const int kGridMaxRows = 4, kGridMaxCols = 8;
-void LibraryGridSize(int& rows, int& cols);  // Grid: 1..4 rows of 1..8 covers
+const int kGridMaxRows = 5, kGridMaxCols = 10;
+void LibraryGridSize(int& rows, int& cols);  // Grid: 1..5 rows of 1..10 covers
 bool SetLibraryGridSize(int rows, int cols);
 void LibraryTilesSize(int& rows, int& cols);  // Tiles: the same, 3 x 7 until chosen
 bool SetLibraryTilesSize(int rows, int cols);

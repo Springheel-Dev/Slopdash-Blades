@@ -16,7 +16,7 @@ bool g_changed = false;
 std::vector<LibraryView> MakeViews()
 {
     // The user's set (2026-10-15): one List with its panel's choice, one Grid
-    // of any size up to 4 x 8, Tiles, Index; no Carousel (it lagged), no As It
+    // of any size up to 5 x 10, Tiles, Index; no Carousel (it lagged), no As It
     // Shipped (1888's own Played Games list: it didn't work yet).
     std::vector<LibraryView> v;
     LibraryView list = { "list", L"List",
@@ -24,7 +24,7 @@ std::vector<LibraryView> MakeViews()
                          true };
     LibraryView flow = { "coverflow", L"Cover Flow", L"Game covers side by side, sliding past as you move.", true };
     LibraryView grid = { "grid", L"Grid",
-                         L"Covers in rows, as many as you like: up to 4 rows of 8.", true };
+                         L"Covers in rows, as many as you like: up to 5 rows of 10.", true };
     LibraryView tiles = { "tiles", L"Tiles",
                           L"Rows of covers that roll up and down with you as you move through the library.",
                           true };
