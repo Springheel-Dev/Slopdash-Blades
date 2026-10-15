@@ -2,7 +2,7 @@
 screenshot of the 2007 Blades dashboard shows it (its online Marketplace,
 which Xbox Live delivered: no dashboard file holds it). Six picture tiles on
 the left (the store's categories), the banner top right, and three links
-under it (Manage Repo, Active Downloads, File Manager).
+under it (Manage Repos, Active Downloads, File Manager).
 
     python tools/marketplace5.py <6717 blademp marketplaceSignedOut.xur> <out.xur>
 
@@ -43,13 +43,12 @@ PREFIX = "M6"
 # Each tile: its shelf (store::Shelf, the tile's id: btnTile<shelf>) and name.
 # No Dashboards tile (the user, 2026-10-15): their items are on Homebrew Apps.
 TILES = ((0, "Homebrew Games"), (1, "Homebrew Apps"), (2, "Emulators"), (4, "SlopDash Themes"), (5, "Other"))
-LINKS = (("btnAddRepo", "Manage Repo", "ico_64x_addEditText.png"),
+LINKS = (("btnAddRepo", "Manage Repos", "ico_64x_addEditText.png"),
          ("btnActiveDownloads", "Active Downloads", "ico_64x_DownloadHistory.png"),
          ("btnFileManager", "File Manager", "ico_64x_AllDevices.png"))
 # The canvas is 700 x 445 (6717's Marketplace content), in two 345-wide columns.
 COL, GAP = 345.0, 10.0
-TILE_STEP = (445.0 + 6.0) / len(TILES)      # the tiles fill the column, 6 apart
-TILE_H = TILE_STEP - 6.0
+TILE_H, TILE_STEP = 69.0, 75.0             # as with six tiles (the user: the spacing stays)
 LINK_H = 72.0                               # 6717's btn_oneline_icon
 BANNER_H = 445.0 - 3 * LINK_H - GAP         # the banner over the three links
 
@@ -71,7 +70,7 @@ def main():
         k["props"]["Visual"] = PREFIX + k["props"].get("Visual", "back panel")
     tile_ids = ["btnTile%d" % shelf for shelf, _ in TILES]
     link_ids = [l[0] for l in LINKS]
-    first_beside = len(TILES) - len(LINKS)      # the tiles level with the links
+    first_beside = 3                            # the tile level with the first link
     for i, (shelf, text) in enumerate(TILES):
         nav = {"NavRight": link_ids[max(0, min(i - first_beside, len(LINKS) - 1))]}   # (the banner takes no focus)
         if i:
@@ -92,7 +91,7 @@ def main():
     kids.append(node("XuiScene", "scnBanner", COL + GAP, 0, COL, BANNER_H, Visual=PREFIX + "Metapane",
                      ))
     for i, (id_, text, icon) in enumerate(LINKS):
-        nav = {"NavLeft": tile_ids[first_beside + i]}
+        nav = {"NavLeft": tile_ids[min(first_beside + i, len(TILES) - 1)]}
         if i:
             nav["NavUp"] = link_ids[i - 1]
         if i < len(LINKS) - 1:
