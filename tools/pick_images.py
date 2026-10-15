@@ -70,7 +70,7 @@ function shown() {
         s = document.getElementById('show').value;
   const fit = document.getElementById('shape').value === 'fit';
   return items.filter(it => (!y || it.time.slice(0, 4) === y) && it.width >= w &&
-    (!fit || (it.height && it.width >= 400 && it.width / it.height >= 1.3 && it.width / it.height <= 2.0)) &&
+    (!fit || (it.height && it.width >= 250 && it.width / it.height >= 1.3 && it.width / it.height <= 2.2)) &&
     (s === 'all' || (s === 'new' ? !(it.name in sel) : sel[it.name] === (s === 'in'))));
 }
 function card(it, fresh) {
