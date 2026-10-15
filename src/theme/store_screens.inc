@@ -122,7 +122,7 @@ public:
             for (size_t r = 0; r < repos.size(); r++)
                 any = any || repos[r].on;
             if (!any)
-                return L"No Repos Ticked. Tick One in Manage Repo";
+                return L"No Repos Ticked. Tick One in Manage Repos";
             return m_state.error.empty() ? L"The repos have nothing for this shelf." : m_state.error;
         }
         const store::Item& it = m_state.items[i];
@@ -290,7 +290,7 @@ private:
     unsigned m_seen;
 };
 
-// --- Manage Repo: the repos the shelves read ---------------------------------------
+// --- Manage Repos: the repos the shelves read ---------------------------------------
 class ReposScreen : public ListScreen
 {
 public:
@@ -299,7 +299,7 @@ public:
         memset(&m_ov, 0, sizeof(m_ov));
         memset(m_text, 0, sizeof(m_text));
     }
-    const wchar_t* Header() { return L"Manage Repo"; }
+    const wchar_t* Header() { return L"Manage Repos"; }
     const wchar_t* CurrentHeading() { return L"Repos"; }
     std::wstring Current()
     {
