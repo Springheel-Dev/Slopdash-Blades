@@ -14,9 +14,13 @@
 namespace store {
 namespace {
 
-// ConsoleMods' repo, as Aurora's Homebrew Store ships it (its Repos folder).
+// ConsoleMods' repo, as Aurora's Homebrew Store ships it (its Repos folder):
+// offered on the Add Repo page, off until ticked there (the user, 2026-10-15:
+// not plumbed in).
 const char kConsoleMods[] = "https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini";
+const char kConsoleModsKey[] = "store.consolemods"; // "1": ticked
 const char kRepoKey[] = "store.repo";               // settings list: the repos added
+const char kRepoOffKey[] = "store.repooff";         // settings list: added repos unticked
 const char kDownloads[] = "game:\\StoreDownloads";  // the downloads, while they're unpacked
 
 CRITICAL_SECTION g_lock;
@@ -222,13 +226,40 @@ bool g_loading[kShelfCount];
 std::set<int> g_wanted;                                  // shelves to (re)load
 HANDLE g_fetchEvent = NULL;
 
-std::vector<std::string> RepoUrls()
+bool Listed(const std::vector<std::string>& list, const std::string& url)
+{
+    for (size_t i = 0; i < list.size(); i++)
+        if (Lower(list[i]) == Lower(url))
+            return true;
+    return false;
+}
+
+// Every repo on the Add Repo page, ticked or not: ConsoleMods' first, then the
+// ones added.
+std::vector<std::string> AllRepoUrls()
 {
     std::vector<std::string> urls(1, kConsoleMods);
     std::vector<std::string> added = GetSettingList(kRepoKey);
     for (size_t i = 0; i < added.size(); i++)
-        if (!added[i].empty() && Lower(added[i]) != Lower(kConsoleMods))
+        if (!added[i].empty() && !Listed(urls, added[i]))
             urls.push_back(added[i]);
+    return urls;
+}
+
+bool RepoOn(const std::string& url, const std::vector<std::string>& off)
+{
+    if (Lower(url) == Lower(kConsoleMods))
+        return GetSetting(kConsoleModsKey) == "1";
+    return !Listed(off, url);
+}
+
+// The repos the shelves read: the ticked ones.
+std::vector<std::string> RepoUrls()
+{
+    std::vector<std::string> all = AllRepoUrls(), off = GetSettingList(kRepoOffKey), urls;
+    for (size_t i = 0; i < all.size(); i++)
+        if (RepoOn(all[i], off))
+            urls.push_back(all[i]);
     return urls;
 }
 
@@ -804,17 +835,21 @@ void LoadShelf(Shelf s, bool again)
 std::vector<Repo> Repos()
 {
     Start();
-    std::vector<std::string> urls = RepoUrls();
+    std::vector<std::string> urls = AllRepoUrls(), off = GetSettingList(kRepoOffKey);
     std::vector<Repo> out;
-    Lock l;
     for (size_t i = 0; i < urls.size(); i++)
     {
         Repo r;
         r.url = urls[i];
-        r.builtIn = i == 0;
-        std::map<std::string, RepoState>::const_iterator it = g_repos.find(urls[i]);
-        r.name = it != g_repos.end() ? it->second.name : HostOf(urls[i]);
+        r.offered = i == 0;
+        r.on = RepoOn(urls[i], off);
         out.push_back(r);
+    }
+    Lock l;
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        std::map<std::string, RepoState>::const_iterator it = g_repos.find(out[i].url);
+        out[i].name = it != g_repos.end() ? it->second.name : HostOf(out[i].url);
     }
     return out;
 }
@@ -824,10 +859,8 @@ bool AddRepo(const std::string& url)
     std::string low = Lower(url);
     if (low.compare(0, 7, "http://") && low.compare(0, 8, "https://"))
         return false;
-    std::vector<std::string> urls = RepoUrls();
-    for (size_t i = 0; i < urls.size(); i++)
-        if (Lower(urls[i]) == low)
-            return false;
+    if (Listed(AllRepoUrls(), url))
+        return false;
     std::vector<std::string> added = GetSettingList(kRepoKey);
     added.push_back(url);
     bool ok = SetSettingList(kRepoKey, added);
@@ -844,6 +877,26 @@ bool RemoveRepo(const std::string& url)
     if (kept.size() == added.size())
         return false;
     bool ok = SetSettingList(kRepoKey, kept);
+    SetRepoOn(url, true);                   // (off its unticked list too)
+    Changed();
+    return ok;
+}
+
+bool SetRepoOn(const std::string& url, bool on)
+{
+    bool ok;
+    if (Lower(url) == Lower(kConsoleMods))
+        ok = SetSetting(kConsoleModsKey, on ? "1" : "");
+    else
+    {
+        std::vector<std::string> off = GetSettingList(kRepoOffKey), kept;
+        for (size_t i = 0; i < off.size(); i++)
+            if (Lower(off[i]) != Lower(url))
+                kept.push_back(off[i]);
+        if (!on)
+            kept.push_back(url);
+        ok = SetSettingList(kRepoOffKey, kept);
+    }
     Changed();
     return ok;
 }

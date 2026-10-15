@@ -117,6 +117,12 @@ public:
             if (m_shelf == store::kThemes)
                 return L"Themes made for SlopDash will be listed here, from SlopDash's own repo and any you add "
                        L"(their category type SlopDashTheme). None are published yet.";
+            std::vector<store::Repo> repos = store::Repos();
+            bool any = false;
+            for (size_t r = 0; r < repos.size(); r++)
+                any = any || repos[r].on;
+            if (!any)
+                return L"No Repos Ticked. Tick One in Add Repo";
             return m_state.error.empty() ? L"The repos have nothing for this shelf." : m_state.error;
         }
         const store::Item& it = m_state.items[i];
@@ -297,31 +303,46 @@ public:
     const wchar_t* CurrentHeading() { return L"Repos"; }
     std::wstring Current()
     {
-        wchar_t b[32];
-        _snwprintf_s(b, 32, _TRUNCATE, m_repos.size() == 1 ? L"%u repo" : L"%u repos", (unsigned)m_repos.size());
+        unsigned on = 0;
+        for (size_t i = 0; i < m_repos.size(); i++)
+            on += m_repos[i].on;
+        wchar_t b[48];
+        _snwprintf_s(b, 48, _TRUNCATE, m_repos.size() == 1 ? L"%u repo, %u ticked" : L"%u repos, %u ticked",
+                     (unsigned)m_repos.size(), on);
         return b;
     }
+    // The repos, each with its tickbox (every row of 1888's checked list has
+    // one, so adding a repo is Y's, not a row's).
     void Rebuild()
     {
         m_repos = store::Repos();
         items.clear();
-        items.push_back(L"Add a repo...");
         for (size_t i = 0; i < m_repos.size(); i++)
-            items.push_back(m_repos[i].name + (m_repos[i].builtIn ? L" (built in)" : L""));
+            items.push_back(m_repos[i].name);
     }
+    bool Tickboxes() { return true; }
+    int Ticked(int i) { return i < 0 || i >= (int)m_repos.size() ? -1 : m_repos[i].on ? 1 : 0; }
     std::wstring About(int i)
     {
-        if (i == 0)
-            return L"Type the address of a repo's .ini file: the same files Aurora's Homebrew Store reads "
-                   L"(its [update] section, then one section per category).";
-        if (i < 1 || i > (int)m_repos.size())
+        if (i < 0 || i >= (int)m_repos.size())
             return L"";
-        const store::Repo& r = m_repos[i - 1];
-        return Widen(r.url) + (r.builtIn ? L"\r\n\r\nConsoleMods' repo comes with SlopDash." : L"");
+        const store::Repo& r = m_repos[i];
+        return Widen(r.url) + L"\r\n\r\nTicked repos fill the shelves. Y adds one: the address of its .ini "
+                              L"file (the files Aurora's Homebrew Store reads).";
     }
-    void Press(HXUIOBJ scene, int i)
+    void Press(HXUIOBJ, int i)
     {
-        if (i != 0 || m_typing)
+        if (i < 0 || i >= (int)m_repos.size())
+            return;
+        const store::Repo& r = m_repos[i];
+        store::SetRepoOn(r.url, !r.on);
+        Log("store: repo %s %s", r.url.c_str(), r.on ? "unticked" : "ticked");
+        g_generation++;
+    }
+    const wchar_t* YLabel() { return L"Add Repo"; }
+    void Y(HXUIOBJ scene, int)
+    {
+        if (m_typing)
             return;
         memset(&m_ov, 0, sizeof(m_ov));
         wcscpy_s(m_text, L"https://");
@@ -335,12 +356,12 @@ public:
     const wchar_t* XLabel() { return L"Remove"; }
     void X(HXUIOBJ scene, int i)
     {
-        if (i < 1 || i > (int)m_repos.size())
+        if (i < 0 || i >= (int)m_repos.size())
             return;
-        const store::Repo& r = m_repos[i - 1];
-        if (r.builtIn)
+        const store::Repo& r = m_repos[i];
+        if (r.offered)
         {
-            SetStatus(scene, L"ConsoleMods' repo comes with SlopDash and stays.");
+            SetStatus(scene, L"Cannot Remove. Untick It Instead");
             return;
         }
         if (!m_confirm.Ask(i))

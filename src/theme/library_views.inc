@@ -31,6 +31,7 @@ struct LibraryViewState
     ViewItem frame;                 // Metapane behind the highlighted cover
     std::vector<HXUIOBJ> made;      // everything the view created (removed on a switch)
     HXUIOBJ title, sub, body, count;   // count: the views' own centred "N of M"
+    HXUIOBJ mask;                   // the blade's face: everything above is drawn in it, clipped
     int sel, top;                   // highlighted game; the grid's first row shown
     bool animating;
 };
@@ -38,6 +39,13 @@ LibraryViewState g_lv;
 
 const DWORD kViewAnimTimer = 0x56414E49;    // "VANI"
 const float kCenterX = 560.0f;              // the screen's middle (1120 wide)
+
+// The blade's shape is a mask (the user's rule for every theme, 2026-10-15:
+// Cover Flow's outer covers spilled over the blade's sides). The views draw
+// inside the blade's face, clipped to it: measured on the console from 1888's
+// Games blade with the library open (x 228..1729, y 128..895 of the 1920 x 1080
+// picture). Its sides are nearly straight where the covers are (within 8 px).
+const float kFaceX = 134.0f, kFaceY = 92.0f, kFaceW = 874.0f, kFaceH = 545.0f;
 const int kFlowSide = 4;                    // covers each side in Cover Flow / Carousel
 
 // The grids: covers in rows, sized to fill the same area.
@@ -82,6 +90,24 @@ void Apply(HXUIOBJ obj, const Box& b)
     XuiElementSetBounds(obj, b.w, b.h);
     XuiElementSetOpacity(obj, b.a);
     XuiElementSetShow(obj, b.a > 0.01f);
+}
+
+// A view's own element at b (in the screen's design), inside the mask.
+void Put(HXUIOBJ obj, const Box& b)
+{
+    Box in = b;
+    if (g_lv.mask)
+    {
+        in.x -= kFaceX;
+        in.y -= kFaceY;
+    }
+    Apply(obj, in);
+}
+
+// What the views draw goes in the mask (the screen itself without one).
+HXUIOBJ ViewParent()
+{
+    return g_lv.mask ? g_lv.mask : g_lv.scene;
 }
 
 // Shows a game's cover in a slot, only if it isn't already there: loading a
@@ -148,7 +174,7 @@ Box GridBox(const GridShape& g, int k, bool highlighted)
     return b;
 }
 
-const Box kMarqueeCover = { 132, 160, 262, 358, 1.0f };
+const Box kMarqueeCover = { 146, 160, 262, 358, 1.0f };    // (its frame inside the blade's face)
 
 Box Around(const Box& b, float margin)
 {
@@ -182,9 +208,9 @@ HXUIOBJ MakeElementIn(HXUIOBJ scene, const wchar_t* cls, const wchar_t* visual, 
     return obj;
 }
 
-HXUIOBJ MakeElement(HXUIOBJ scene, const wchar_t* cls, const wchar_t* visual)
+HXUIOBJ MakeElement(HXUIOBJ, const wchar_t* cls, const wchar_t* visual)
 {
-    return MakeElementIn(scene, cls, visual, g_lv.made);
+    return MakeElementIn(ViewParent(), cls, visual, g_lv.made);
 }
 
 HXUIOBJ MakeLabelIn(HXUIOBJ scene, const wchar_t* visual, float x, float y, float w, float h, float points,
@@ -201,9 +227,14 @@ HXUIOBJ MakeLabelIn(HXUIOBJ scene, const wchar_t* visual, float x, float y, floa
     return l;
 }
 
-HXUIOBJ MakeLabel(HXUIOBJ scene, const wchar_t* visual, float x, float y, float w, float h, float points)
+HXUIOBJ MakeLabel(HXUIOBJ, const wchar_t* visual, float x, float y, float w, float h, float points)
 {
-    return MakeLabelIn(scene, visual, x, y, w, h, points, g_lv.made);
+    if (g_lv.mask)
+    {
+        x -= kFaceX;
+        y -= kFaceY;
+    }
+    return MakeLabelIn(ViewParent(), visual, x, y, w, h, points, g_lv.made);
 }
 
 void DestroyAll(std::vector<HXUIOBJ>& made)
@@ -219,9 +250,30 @@ void DestroyAll(std::vector<HXUIOBJ>& made)
 void ClearView()
 {
     DestroyAll(g_lv.made);
+    if (g_lv.mask)
+    {
+        XuiElementUnlink(g_lv.mask);
+        XuiDestroyObject(g_lv.mask);
+    }
+    g_lv.mask = NULL;
     g_lv.covers.clear();
     g_lv.frame.obj = g_lv.title = g_lv.sub = g_lv.body = g_lv.count = NULL;
     g_lv.animating = false;
+}
+
+// The blade's face, its children clipped to it.
+void MakeMask(HXUIOBJ scene)
+{
+    HXUIOBJ m = NULL;
+    if (FAILED(XuiCreateObject(L"XuiGroup", &m)) || !m)
+        return;
+    SetStringProperty(m, L"Id", L"rdViewMask");
+    D3DXVECTOR3 pos(kFaceX, kFaceY, 0);
+    XuiElementSetPosition(m, &pos);
+    XuiElementSetBounds(m, kFaceW, kFaceH);
+    SetBoolProperty(m, L"ClipChildren", true);
+    XuiElementAddChild(scene, m);
+    g_lv.mask = m;
 }
 
 void StartAnimation()
@@ -266,7 +318,7 @@ bool StepAnimation()
         }
         if (changed || !items[i]->placed)
         {
-            Apply(items[i]->obj, n);    // only what moved (and everything once)
+            Put(items[i]->obj, n);      // only what moved (and everything once)
             items[i]->placed = true;
             if (changed)
                 moving = true;
@@ -317,7 +369,7 @@ void RaiseText()
         if (text[t])
         {
             XuiElementUnlink(text[t]);
-            XuiElementAddChild(g_lv.scene, text[t]);
+            XuiElementAddChild(ViewParent(), text[t]);
         }
 }
 
@@ -377,7 +429,7 @@ void ViewSelect(int sel, int prev)
             {
                 HXUIOBJ obj = g_lv.covers[side[k]].obj;
                 XuiElementUnlink(obj);
-                XuiElementAddChild(g_lv.scene, obj);
+                XuiElementAddChild(ViewParent(), obj);
             }
         }
         RaiseText();
@@ -458,6 +510,7 @@ void ApplyView(HXUIOBJ scene)
         return;
     }
 
+    MakeMask(scene);
     // The highlight frame first (behind the covers), then the covers.
     // (Cover Flow has none: the user found the frame out of keeping there.)
     g_lv.frame.obj = g_lv.id == "coverflow" ? NULL : MakeElement(scene, L"XuiLabel", L"Metapane");
@@ -541,7 +594,7 @@ bool ViewMessage(HXUIOBJ scene, XUIMessage* msg)
     {
         g_lv.made.clear();          // destroyed with the scene
         g_lv.covers.clear();
-        g_lv.frame.obj = g_lv.title = g_lv.sub = g_lv.body = g_lv.count = NULL;
+        g_lv.frame.obj = g_lv.title = g_lv.sub = g_lv.body = g_lv.count = g_lv.mask = NULL;
         g_lv.scene = NULL;
         g_lv.id.clear();
     }
