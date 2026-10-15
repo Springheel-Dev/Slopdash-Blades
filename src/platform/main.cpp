@@ -53,29 +53,13 @@ volatile DWORD g_autoArg = 0;
 // animation frame by frame; cleared once done.
 volatile DWORD g_showFrame = 0;
 
-// The same for the console's Guide (it's xam's, not ours): a key code is
-// pressed and released there with xam's own XuiProcessInput (export 841), run
-// on the Guide's side as a xam task (xam 17559's task API, as plugin/RetroGuide
-// uses it); 0xF001 opens its Sign In (XamShowSigninUI, export 700), 0xF002 its
-// Create Profile (XamShowCreateProfileUI, 719). Cleared once done.
-volatile DWORD g_guideKey = 0;
-
 extern "C" {
 LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
 LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
-LONG ExCreateThread(PHANDLE, DWORD, LPDWORD, PVOID, LPTHREAD_START_ROUTINE, LPVOID, DWORD);
 }
 
+// xam's own exports, by ordinal (the XDK's libraries don't import these).
 namespace guideauto {
-
-const DWORD kTaskCreate = 0x816BA668;       // HRESULT (DWORD* task)
-const DWORD kTaskSet = 0x816BA6B0;          // (DWORD task, DWORD what, fn, context, const DWORD* params)
-const DWORD kTaskStart = 0x816B7B68;        // (DWORD task)
-typedef HRESULT (*TaskCreateFn)(DWORD*);
-typedef void (*TaskSetFn)(DWORD, DWORD, PVOID, PVOID, const DWORD*);
-typedef void (*TaskStartFn)(DWORD);
-typedef HRESULT (APIENTRY *ProcessInputFn)(XINPUT_KEYSTROKE*);
-typedef DWORD (*Show2Fn)(DWORD, DWORD);
 
 PVOID XamExport(DWORD ordinal)
 {
@@ -84,95 +68,6 @@ PVOID XamExport(DWORD ordinal)
     if (XexGetModuleHandle("xam.xex", &xam) < 0 || XexGetProcedureAddress(xam, ordinal, &fn) < 0)
         return NULL;
     return fn;
-}
-
-// xam 17559's task functions, as the plugin checks them (their first words).
-bool TasksKnown()
-{
-    return *(const DWORD*)kTaskCreate == 0x7D8802A6 && *(const DWORD*)kTaskSet == 0x5463003C &&
-           *(const DWORD*)kTaskStart == 0x3D608160;
-}
-
-DWORD KeyTask(PVOID)
-{
-    DWORD vk = g_guideKey;
-    ProcessInputFn input = (ProcessInputFn)XamExport(841);
-    if (vk && input)
-    {
-        XINPUT_KEYSTROKE k;
-        ZeroMemory(&k, sizeof(k));
-        k.VirtualKey = (WORD)vk;
-        k.Flags = XINPUT_KEYSTROKE_KEYDOWN;
-        HRESULT a = input(&k);
-        k.Flags = XINPUT_KEYSTROKE_KEYUP;
-        HRESULT b = input(&k);
-        Log("guide auto key %04X: %08X %08X", (unsigned)vk, (unsigned)a, (unsigned)b);
-    }
-    g_guideKey = 0;
-    return 0;
-}
-
-bool g_queued = false;
-void Poll();
-
-// A task made from SlopDash's own thread never ran (0.0.108); the plugin
-// makes its tasks from a system thread (ExCreateThread flag 2), so this does too.
-DWORD WINAPI Thread(LPVOID)
-{
-    for (;;)
-    {
-        Sleep(30);
-        Poll();
-    }
-}
-
-void Start()
-{
-    static bool started = false;
-    if (started)
-        return;
-    started = true;
-    HANDLE t = NULL;
-    LONG r = ExCreateThread(&t, 0, NULL, NULL, Thread, NULL, 2);
-    Log("guide auto thread: %08X", (unsigned)r);
-    if (r >= 0 && t)
-        CloseHandle(t);
-}
-
-void Poll()
-{
-    DWORD v = g_guideKey;
-    if (!v)
-    {
-        g_queued = false;
-        return;
-    }
-    if (v == 0xF001 || v == 0xF002)
-    {
-        Show2Fn show = (Show2Fn)XamExport(v == 0xF001 ? 700 : 719);
-        DWORD r = show ? (v == 0xF001 ? show(1, 0) : show(0, 0)) : (DWORD)-1;
-        Log("guide auto %s: %u", v == 0xF001 ? "sign in" : "create profile", (unsigned)r);
-        g_guideKey = 0;
-        return;
-    }
-    if (g_queued)
-        return;                             // the task hasn't run yet
-    if (!TasksKnown())
-    {
-        Log("guide auto: xam isn't 17559's");
-        g_guideKey = 0;
-        return;
-    }
-    DWORD task = 0;
-    if (FAILED(((TaskCreateFn)kTaskCreate)(&task)) || !task)
-    {
-        g_guideKey = 0;
-        return;
-    }
-    static const DWORD params[4] = { 0x10, 0, 0, 0 };
-    ((TaskSetFn)kTaskSet)(task, 5, (PVOID)KeyTask, NULL, params);
-    ((TaskStartFn)kTaskStart)(task);
-    g_queued = true;
 }
 
 }  // namespace guideauto
@@ -752,7 +647,6 @@ public:
             buttons = pad.Gamepad.wButtons;
         WORD pressed = buttons & ~m_prevButtons;
         m_prevButtons = buttons;
-        guideauto::Start();
         if (DWORD f = g_showFrame)
         {
             if (m_root)
