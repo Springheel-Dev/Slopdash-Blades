@@ -42,6 +42,35 @@ std::string Request(const Url& url)
            "\r\nUser-Agent: SlopDash (Aurora compatible)\r\nAccept: */*\r\nConnection: close\r\n\r\n";
 }
 
+std::string PostRequest(const Url& url, const std::string& form, const std::string& userAgent)
+{
+    char length[24];
+    _snprintf(length, sizeof(length), "%u", (unsigned)form.size());
+    return "POST " + url.path + " HTTP/1.1\r\nHost: " + url.host + "\r\nUser-Agent: " + userAgent +
+           "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + length +
+           "\r\nAccept: */*\r\nConnection: close\r\n\r\n" + form;
+}
+
+std::string Escape(const std::string& text)
+{
+    static const char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (size_t i = 0; i < text.size(); i++)
+    {
+        unsigned char c = (unsigned char)text[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+            c == '.' || c == '~')
+            out += (char)c;
+        else
+        {
+            out += '%';
+            out += kHex[c >> 4];
+            out += kHex[c & 15];
+        }
+    }
+    return out;
+}
+
 bool ParseResponse(const std::vector<unsigned char>& raw, int& status, std::vector<unsigned char>& body,
                    std::string& error)
 {

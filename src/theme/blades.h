@@ -47,6 +47,8 @@ HRESULT OpenFileManager(HXUIOBJ from, const char* root);
 HRESULT OpenStoreShelf(HXUIOBJ from, int shelf);
 HRESULT OpenStoreDownloads(HXUIOBJ from);
 HRESULT OpenStoreRepos(HXUIOBJ from);
+// RetroAchievements' sign-in and account (theme/ra_screen.inc).
+HRESULT OpenRetroAchievements(HXUIOBJ from);
 // Where a screen opened from the blades goes is the theme's: the opener
 // navigates to `scene` and returns S_OK (or a failure), or E_NOTIMPL when
 // `from` isn't on its blades.

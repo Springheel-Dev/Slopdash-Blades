@@ -19,7 +19,8 @@ are marked *(fixed)*.
 |---|---|
 | Sign In card (signed out) | Works: opens the console's sign-in, 1888 style. Its list takes about 2 s to fill. |
 | Your gamer card (signed in) | *(fixed)* A shows your gamer card (it did nothing). |
-| Join Xbox Live / Connect to Xbox Live / Recover Gamertag | *(fixed)* Say "Cannot Connect. SlopDash Runs Offline" (they did nothing). |
+| Join Xbox Live / Connect to Xbox Live | *(new)* RetroAchievements: sign in (keyboard: username, then password), points, emulators, sign out. |
+| Recover Gamertag | *(fixed)* Says "Cannot Connect. SlopDash Runs Offline" (it did nothing). |
 | Xbox Live banner | *(fixed)* Goes to the Marketplace blade. |
 | Open Tray | Works. *(fixed)* Opening the tray restarted SlopDash (xam exits a title on eject unless its xex has the no-force-reboot privilege; SlopDash's now does). |
 

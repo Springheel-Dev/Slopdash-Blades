@@ -22,6 +22,7 @@
 #include "platform/achievements.h"
 #include "platform/console.h"
 #include "platform/pictures.h"
+#include "platform/retroachievements.h"
 #include "platform/trainers.h"
 #include "platform/log.h"
 #include "platform/resources.h"
@@ -799,6 +800,12 @@ public:
             std::wstring why;
             bool ok = trainers::LoadFor(g_autoArg, why);
             Log("auto: trainer for %08X: %s %S", (unsigned)g_autoArg, ok ? "loaded" : "not loaded", why.c_str());
+        }
+        else if (g_autoKey == 0xF00E)
+        {
+            // Test automation: RetroAchievements asked a question needing no account.
+            g_autoKey = 0;
+            ra::Probe();
         }
         else if (g_autoKey == 0xF00C)
         {

@@ -92,6 +92,13 @@ The user wants the **authentic** Microsoft look rather than look-alikes. Microso
 - **Low space** means under 2 GB free on the hard drive: one toast (xam's sad-face notification) when it goes low, again only after it has recovered.
 - **SlopDash's xex has the no-force-reboot privilege** (`<privilege id="0"/>`): without it xam exits the running title when the tray opens (1888 xam 818C2C54, the flag from XexCheckExecutablePrivilege(0) at launch), and DashLaunch then started SlopDash again.
 
+## RetroAchievements (2026-10-15)
+
+- **One sign-in, the EmuDeck/RetroDECK way**: the Connect API's `login2` (RetroAchievements' Standalones Integration Guide), sent as a POST form so the password isn't in a URL; only the username, the token and the points are kept (settings `ra.user`, `ra.token`, `ra.points`, `ra.softcore`; `ra.lastuser` offers the name next time). The password is wiped from memory once sent. The token is refreshed (login2 with `t=`) each time the screen opens; a refused token signs out.
+- **User agent** `SlopDash/0.0.80 (Xbox 360)`: RetroAchievements asks every caller for one in that form.
+- **Where**: the Xbox Live blade's Connect to Xbox Live / Join Xbox Live (no Xbox Live here) became RetroAchievements; Recover Gamertag still says SlopDash runs offline.
+- **No emulator to hand it to yet**: none of the store's 42 Xbox 360 emulators supports RetroAchievements, so nothing is written into emulator settings.
+
 ## Trainers (2026-10-15)
 
 - **Aurora's form, so existing trainer packs work**: worked out from Aurora 0.7b's own code (its trainer discovery 82265DC0, parser 824641F8, launch 822957A0). A trainer is a system DLL .xex (module flags 0x8|0x2) with an XEX resource "aurora" (JSON: header, execinfo, metadata, cheats) and optionally "icon". Before the game starts it's loaded from memory (`XexLoadImageFromMemory`, name "dll.aurora.trainer", flags 8) and its export 2 called with 'AUOA' and the cheats' mask (bit n = cheat n); zero back means export 3, then unload. One stays loaded until the console restarts.
