@@ -163,6 +163,11 @@ def frame(scenes, shared):
     for i, (n, t, c, tg) in enumerate(raw["frames"]):
         if n in ("HalfToFull", "FullToHalf"):
             raw["frames"][i] = (n, pose - 1, c, tg)
+    # 1888's own Half <-> Full, under names of RetroGuide's: it plays them for
+    # the one 855-wide screen, the keyboard (1888 vk's CKeyboardScene: P0 2, Full).
+    for n in ("HalfToFull", "EndHalfToFull", "FullToHalf", "EndFullToHalf"):
+        raw["frames"].append(("RG_" + n, times[n], 1 if n.startswith("End") else 0, None))
+    raw["frames"].sort(key=lambda f: f[1])
     # What 17559's HUDBkgndScene looks up that 1888 never had: present, off-screen.
     legend = node("XuiGroup", "Legend", 560, 24, Position=OFF)
     for k in "YXBA":
@@ -422,6 +427,147 @@ def createprofile(scenes, name, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+# --- The keyboard (vk.xex) -------------------------------------------------------
+# The console's keyboard (17559 vk.xex: KeyboardMain.xur, a HUDScene of class
+# CKeyboardScene with a KeyboardPlaceholder, into which its code loads
+# KeyboardBase.xur, class KeyboardControl) drew 17559's in the 1888 Guide: its
+# text tiny, its right column outside the blade (Create Gamer Profile's gamertag,
+# the user, 2026-10-15). RetroGuide hands it these: 1888's keyboard (vk#Keyboard.xur),
+# its layout and art, with every part 17559's code looks up (Assets/17559/vk,
+# from the console's flash): its keys are KeysGroup\Key.<row>_<column>, 5 x 10,
+# and the specials keep their names. 1888's 4 x 10 grid takes rows 0-3 (its
+# letters 7 wide, then the digits 3 wide); row 4 is off-screen (RetroGuide gives
+# 17559's pages 1888's characters, row 4 empty). The Japanese parts (KeysGroupJP,
+# CandidateListGroup) are there, hidden.
+VK_GRID = (("A", "B", "C", "D", "E", "F", "G", "1", "2", "3"),
+           ("H", "I", "J", "K", "L", "M", "N", "4", "5", "6"),
+           ("O", "P", "Q", "R", "S", "T", "U", "7", "8", "9"),
+           ("V", "W", "X", "Y", "Z", "-", "@", "_", "0", "."))
+VK_SPECIALS = ("Key.Left", "Key.Prev", "Key.Caps", "Key.Right", "Key.Next", "Key.OK", "Key.Spc", "Key.BS")
+VK_LEGEND = {"legend_a": "btnA", "legend_b": "btnB", "legend_x": "btnX", "legend_y": "btnY"}
+
+
+def vk_ids():
+    """1888's key names to 17559's (Key.A -> Key.0_0 ...)."""
+    m = {}
+    for r, row in enumerate(VK_GRID):
+        for c, k in enumerate(row):
+            m["Key." + k] = "Key.%d_%d" % (r, c)
+    return m
+
+
+def vk_legends(scene, texts):
+    """The keyboard's legends as every Guide screen's (own_legend), its buttons
+    keeping their names and keys (17559's code uses legend_x and legend_y)."""
+    for c in scene["children"]:
+        cid = c["props"].get("Id")
+        alias = VK_LEGEND.get(cid)
+        text = texts.get(LEGEND_BUTTONS.get(alias, ""))
+        if not alias or not text:
+            continue
+        p = c["props"]
+        p["Show"], p["Text"], p["Visual"] = True, text, LEGEND_VISUAL[alias]
+        fx, fy = LEGEND_AT[alias]
+        p["Position"] = ("V", (fx - HOST_AT[0]) / HOST_SCALE, (fy - HOST_AT[1]) / HOST_SCALE, 0.0)
+        p["Width"], p["Height"] = LEGEND_SIZE
+        p["Scale"] = ("V", 1.0 / HOST_SCALE, 1.0 / HOST_SCALE, 1.0)
+
+
+def vk_main(scenes, shared):
+    r, root = read(os.path.join(scenes, "vk#Keyboard.xur"))
+    scene = root["children"][0]
+    sp = scene["props"]
+    texts = {k: sp.pop(k) for k in LEGEND_PROPS if k in sp}
+    keep = [c for c in scene["children"] if c["props"].get("Id") in VK_LEGEND or c["props"].get("Id") == "Text_Header"]
+    sp["Id"], sp["ClassOverride"], sp["DefaultFocus"] = "XuiHUDKeyboardScene", "CKeyboardScene", "KeyboardPlaceholder"
+    scene["children"] = keep + [node("XuiScene", "KeyboardPlaceholder", *OLD_CANVAS)]
+    vk_legends(scene, texts)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
+def vk_base(scenes, shared):
+    r, root = read(os.path.join(scenes, "vk#Keyboard.xur"))
+    old = root["children"][0]
+    by = {c["props"].get("Id"): c for c in old["children"]}
+    ids = vk_ids()
+
+    def nav(p):
+        for k in ("NavLeft", "NavRight", "NavUp", "NavDown"):
+            if p.get(k) in ids:
+                p[k] = ids[p[k]]
+
+    def key(src, id_, **extra):
+        k = copy.deepcopy(src)
+        k["props"]["Id"] = id_
+        k["props"]["ClassOverride"] = "VKXuiButton"
+        nav(k["props"])
+        k["props"].update(extra)
+        return k
+
+    def hidden(cls, id_, **props):
+        return node(cls, id_, 47, 47, Position=OFF, Show=False, **props)
+
+    def vkbutton(id_):
+        return hidden("XuiButton", id_, ClassOverride="VKXuiButton", Visual="btn_KbrdChar")
+
+    keys = node("XuiGroup", "KeysGroup", *OLD_CANVAS)
+    keys["children"].append(vkbutton("Key.Hidden"))
+    for r_ in range(5):
+        for c in range(10):
+            id_ = "Key.%d_%d" % (r_, c)
+            keys["children"].append(key(by["Key." + VK_GRID[r_][c]], id_) if r_ < len(VK_GRID) else vkbutton(id_))
+    keys["children"] += [vkbutton("Key.JComma"), vkbutton("Key.JPeriod")]
+    keys["children"] += [key(by[id_], id_) for id_ in VK_SPECIALS]
+    sep = by["AlphaSeparator"]
+    kana = copy.deepcopy(sep)
+    kana["props"].update(Id="KanaSeparator", Show=False)
+    keys["children"] += [sep, kana]
+
+    def edit(id_):
+        e = copy.deepcopy(by["XuiEdit1"])
+        e["props"]["Id"] = id_
+        nav(e["props"])
+        return e
+    fmt = edit("FormattedText")
+    for k in ("NavUp", "NavDown"):
+        fmt["props"].pop(k, None)
+    text2 = copy.deepcopy(by["XuiText2"])
+    text2["props"]["Show"] = False
+    shader = copy.deepcopy(sep)
+    shader["props"].update(Id="ShaderFigure", Show=False, Position=OFF)
+
+    cand = node("XuiGroup", "CandidateListGroup", *OLD_CANVAS, Show=False)
+    cand["children"] = [hidden("XuiList", "CandidateList", ClassOverride="ClauseList")] + \
+        [vkbutton(i) for i in ("Key.Shorten", "Key.PrevClause", "Key.Unused", "Key.Extend", "Key.NextClause",
+                               "Key.Determine")] + [hidden("XuiLabel", "NumberOfList")]
+    modal = node("XuiGroup", "grpModalKey", 47, 47, Position=OFF)
+    modal["children"] = [vkbutton("Key.ModalMenu_" + s) for s in ("right", "left", "top", "bottom", "Center")]
+    jp = node("XuiGroup", "KeysGroupJP", *OLD_CANVAS, Show=False)
+    jp["children"] = [hidden("XuiLabel", "labUsage"), vkbutton("Key.Hidden")] + \
+        [vkbutton("Key.%d_%d" % (a, b)) for a in range(4) for b in range(3)] + \
+        [vkbutton(i) for i in ("Key.Left", "Key.Prev", "Key.Modifier", "Key.Right", "Key.Next", "Key.OK")] + \
+        [hidden("XuiLabel", "NumberOfList"), hidden("XuiList", "SuggestList", ClassOverride="ClauseList"),
+         vkbutton("Key.Spc"), vkbutton("Key.BS"), modal]
+
+    scene = node("XuiScene", "XuiKeyboardScene", *OLD_CANVAS, ClassOverride="KeyboardControl",
+                 DefaultFocus="KeysGroup\\Key.0_0", TransTo="TransTo")
+    legends = []
+    for id_ in ("legend_y", "legend_b", "legend_x", "legend_a"):
+        lg = copy.deepcopy(by[id_])
+        lg["props"].update(Show=False, Position=OFF)
+        lg["props"].pop("Text", None)
+        legends.append(lg)
+    legends[1]["props"]["PressKey"] = 0     # (17559's base: its B goes on to the scene)
+    scene["children"] = legends + [shader, fmt, edit("XuiEdit1"), copy.deepcopy(by["XuiText1"]), text2, cand,
+                                   keys, jp, hidden("XuiImage", "KanaModeRomaji"), hidden("XuiImage", "KanaModeKana")]
+    root["children"] = [scene]
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 # --- xam's other scenes: notifications and the gamer card --------------------------
 def notify(scenes, shared):
     """1888's notification pop-up; 17559's NotifyPopupScene has the same parts."""
@@ -500,6 +646,12 @@ def build(scenes, modules):
         files.append(("CP_" + name, createprofile(scenes, name, shared)))
     for name in DEVICESELECTOR:
         files.append(("DS_" + name, deviceselector(scenes, name, shared)))
+    files.append(("VK_KeyboardMain.xur", vk_main(scenes, shared)))
+    files.append(("VK_KeyboardBase.xur", vk_base(scenes, shared)))
+    # the keyboard's own pictures (LB, RT, Caps, Done...: 1888 vk.xex's)
+    for n, data in package_files(os.path.join(modules, "vk", "vk.bin")):
+        if n.lower().endswith(".png") and "\\" not in n:
+            files.append((n, data))
     # deviceselector's own icons (1888's: the hard drive and the memory unit)
     for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
         if n.lower().endswith(".png") and "\\" not in n:

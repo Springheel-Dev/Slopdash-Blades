@@ -283,6 +283,7 @@ bool Pointer(DWORD p)
     return !(p & 3) && p >= 0x40000000 && p < 0xC0000000;
 }
 
+volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (BladeFull)
 #include "Guide1888.inc"
 
 DWORD Rebuild1888(PVOID)
@@ -419,6 +420,111 @@ bool FirstTimeSeen(LPCWSTR base, LPCWSTR path)
     return true;
 }
 
+// --- The keyboard's pages (17559 vk.xex) -------------------------------------
+// The console's keyboard (Create Gamer Profile's gamertag...) draws 1888's
+// (VK_Keyboard*.xur, tools/guide1888.py), its keys Key.<row>_<column>. Their
+// characters come from vk.xex's own pages, 50 to a page (5 rows of 10): for
+// English (vk.xex 917D9F24) 917D1A88 its QWERTY letters, 917D1C20 its accents,
+// 917D1B10 its symbols. They get 1888's (1888 vk.xex's key table at 917D1A38,
+// as SlopDash's kVkKeys): its letters 7 wide then the digits, 4 rows, the fifth
+// empty (as 17559's own QWERTY page leaves it). Changed only when every page
+// is 17559's (or already 1888's), in place, each time a keyboard opens (the
+// module may have been loaded again).
+const DWORD kVkBase = 0x917D0000;
+const DWORD kVkPages[3] = { 0x917D1A88, 0x917D1C20, 0x917D1B10 };
+const WCHAR kVk17559[3][21] = {     // each page's first two rows, as shipped
+    L"1234567890qwertyuiop",
+    L"1234567890\x00e0\x00e1\x00e2\x00e3\x00e4\x00e5\x00f1\x00e8\x00e9\x00ea",
+    L"1234567890,;:'\"!?\x00a1\x00bf%",
+};
+const WCHAR kVk1888[3][41] = {
+    L"\x0061\x0062\x0063\x0064\x0065\x0066\x0067\x0031\x0032\x0033"
+    L"\x0068\x0069\x006a\x006b\x006c\x006d\x006e\x0034\x0035\x0036"
+    L"\x006f\x0070\x0071\x0072\x0073\x0074\x0075\x0037\x0038\x0039"
+    L"\x0076\x0077\x0078\x0079\x007a\x002d\x0040\x005f\x0030\x002e",
+    L"\x00e0\x00e1\x00e2\x00e3\x00e4\x00e5\x00f1\x0153\x00e6\x00df"
+    L"\x00e8\x00e9\x00ea\x00eb\x00fe\x00e7\x00fd\x00ff\x00ba\x00aa"
+    L"\x00ec\x00ed\x00ee\x00ef\x00f9\x00fa\x00fb\x00fc\x00b5\x0161"
+    L"\x00f2\x00f3\x00f4\x00f5\x00f0\x00f6\x00f8\x005f\x00d7\x002e",
+    L"\x002c\x003b\x003a\x0027\x0022\x0021\x003f\x00a1\x00bf\x0025"
+    L"\x005b\x005d\x007b\x007d\x0060\x0024\x00a3\x00ab\x00bb\x0023"
+    L"\x003c\x003e\x0028\x0029\x20ac\x00a5\x00a4\x007e\x005e\x005c"
+    L"\x007c\x003d\x002a\x002f\x002b\x002d\x0040\x005f\x0026\x002e",
+};
+
+extern "C" DWORD MmQueryAddressProtect(PVOID address);
+
+// 17559 sizes Space and Backspace to its own key grid (vk.xex 917D71E0, from
+// the page refresh at 917D87A8 on every page change): Space moved to a key
+// column's x, both made as wide as its first columns (measured from its grid
+// row, which 1888's layout starts further right), so Space landed on
+// Backspace. It keeps its one other job (the mode flag at +244h) and returns:
+// the two keys stay where 1888's keyboard has them.
+const DWORD kVkSizeKeys = 0x917D71E0;
+const DWORD kVkSizeKeysWas[2] = { 0x7D8802A6, 0x9181FFF8 };     // mflr r12; stw r12, -8(r1)
+const DWORD kVkSizeKeysNow[2] = { 0x90830244, 0x4E800020 };     // stw r4, 244h(r3); blr
+
+void VkKeepKeys()
+{
+    volatile DWORD* at = (volatile DWORD*)kVkSizeKeys;
+    if (at[0] == kVkSizeKeysNow[0] && at[1] == kVkSizeKeysNow[1])
+        return;
+    if (at[0] != kVkSizeKeysWas[0] || at[1] != kVkSizeKeysWas[1])
+    {
+        Log("keyboard keys: %08X isn't 17559's: left as it is", (unsigned)kVkSizeKeys);
+        return;
+    }
+    at[1] = kVkSizeKeysNow[1];          // (the return first: never half of it)
+    __dcbst(0, (void*)&at[1]);
+    __sync();
+    at[0] = kVkSizeKeysNow[0];
+    __dcbst(0, (void*)at);
+    __sync();
+    __emit(0x4C00012C);                 // isync
+    Log("keyboard keys: Space and Backspace stay 1888's");
+}
+
+void Vk1888Pages()
+{
+    HANDLE h = NULL;
+    if (!NT_OK(XexGetModuleHandle("vk.xex", &h)) || !h || (DWORD)((const KLDR_ENTRY*)h)->ImageBase != kVkBase)
+    {
+        Log("keyboard pages: vk.xex isn't 17559's at %08X", (unsigned)kVkBase);
+        return;
+    }
+    VkKeepKeys();
+    bool change = false;
+    for (int p = 0; p < 3; p++)
+    {
+        const WCHAR* page = (const WCHAR*)kVkPages[p];
+        if (!memcmp(page, kVk17559[p], 20 * sizeof(WCHAR)))
+            change = true;
+        else if (memcmp(page, kVk1888[p], 40 * sizeof(WCHAR)))
+        {
+            Log("keyboard pages: page %d isn't 17559's: left as it is", p);
+            return;
+        }
+    }
+    if (!change)
+        return;
+    // Read-only pages take the change as xam's code does (its pages read-only
+    // too, protection 20h: RetroGuide's own change at kCallSite): 0.54 saw 2
+    // (PAGE_READONLY) here. Anything else is left alone.
+    DWORD prot = MmQueryAddressProtect((PVOID)kVkPages[0]), code = MmQueryAddressProtect((PVOID)kCallSite);
+    if (!(prot & 0xCC) && prot != code && prot != PAGE_READONLY)
+    {
+        Log("keyboard pages: protection %X (xam's code %X): left as they are", (unsigned)prot, (unsigned)code);
+        return;
+    }
+    for (int p = 0; p < 3; p++)
+    {
+        WCHAR* page = (WCHAR*)kVkPages[p];
+        memcpy(page, kVk1888[p], 40 * sizeof(WCHAR));
+        memset(page + 40, 0, 10 * sizeof(WCHAR));
+    }
+    Log("keyboard pages: 1888's (protection %X)", (unsigned)prot);
+}
+
 bool AnyoneSignedIn()
 {
     for (DWORD i = 0; i < 4; i++)
@@ -446,6 +552,22 @@ bool SigninModule(LPCWSTR base, LPCWSTR path)
     return FromModule(base, path, L"signin") || FromModule(base, path, L"createprofile");
 }
 
+// The keyboard is 1888's one Full screen (855 wide): the blade opens to Full
+// for it (the frame's RG_HalfToFull: 1888's own, tools/guide1888.py) and back
+// to Half for the next screen (or when the Guide closes).
+
+void BladeFull(bool full)
+{
+    if ((g_vkFull != 0) == full)
+        return;
+    g_vkFull = full ? 1 : 0;
+    if (full)
+        g1888::PlayNamed(g1888::FrameRoot(), L"RG_HalfToFull", L"RG_EndHalfToFull");
+    else
+        g1888::PlayNamed(g1888::FrameRoot(), L"RG_FullToHalf", L"RG_EndFullToHalf");
+    Log("1888 Guide: blade %s", full ? "Full (keyboard)" : "Half");
+}
+
 HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
 {
     SceneCreateExFn create = (SceneCreateExFn)kSceneCreateEx;
@@ -453,6 +575,7 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
     {
         // xam's Guide frame: 1888's blade. Its main screen: 1888's.
         LPCWSTR mine = NULL;
+        bool keyboard = false, screen = false;     // the keyboard; a screen the blade hosts
         LPCWSTR file = wcsrchr(path, L'#');
         bool own = !base && file && !wcsstr(path, L"RetroGuide:");     // xam's own section://
         if (own && !_wcsicmp(file, L"#hudbkgnd.xur"))
@@ -462,9 +585,13 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         else if (own && !_wcsicmp(file, L"#GamerCard.xur"))
             mine = L"GamerCard.xur";        // 17559's code fills 1888's card
         else if (base && !wcscmp(base, L"section://@0,hud#") && !wcscmp(path, L"GuideMain.xur"))
+        {
             mine = AnyoneSignedIn() ? L"MainMenuSignedIn.xur" : L"MainMenuSignedOut.xur";
+            screen = true;
+        }
         else if (SigninModule(base, path))
         {
+            screen = true;
             // The console's sign-in (signin.xex, same scene names as 1888's).
             LPCWSTR name = file ? file + 1 : path;
             if (!_wcsicmp(name, L"signin1.xur"))
@@ -488,15 +615,33 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         // looked for "#" in the path and never matched.)
         else if (FromModule(base, path, L"media"))
         {
+            screen = true;
             LPCWSTR name = file ? file + 1 : path;
             if (!_wcsicmp(name, L"DeviceSelector.xur"))
                 mine = L"DS_DeviceSelector.xur";
             else if (!_wcsicmp(name, L"DeviceFull.xur"))
                 mine = L"DS_DeviceFull.xur";
         }
+        // The console's keyboard (vk.xex: section://@B,vk#), 1888's (above).
+        else if (FromModule(base, path, L"vk"))
+        {
+            LPCWSTR name = file ? file + 1 : path;
+            if (!_wcsicmp(name, L"KeyboardMain.xur"))
+            {
+                Vk1888Pages();
+                mine = L"VK_KeyboardMain.xur";
+                keyboard = true;
+            }
+            else if (!_wcsicmp(name, L"KeyboardBase.xur"))
+                mine = L"VK_KeyboardBase.xur";
+        }
+        if (screen && g_vkFull)
+            BladeFull(false);
         if (mine)
         {
             HRESULT hr = create(k1888Base, mine, init, 0, 0, scene);
+            if (keyboard && SUCCEEDED(hr))
+                BladeFull(true);
             if (InterlockedIncrement(&g_scenes) <= 400 || SigninModule(base, path))
                 Log("1888 Guide: %S -> %08X", mine, (unsigned)hr);
             if (SigninModule(base, path))
@@ -620,7 +765,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.53 (for system 2.0.17559)");
+    Log("RetroGuide 0.56 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     // No log file: a thread writing it to the stick got stuck in the file
