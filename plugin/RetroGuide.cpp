@@ -484,6 +484,58 @@ void VkKeepKeys()
     Log("keyboard keys: Space and Backspace stay 1888's");
 }
 
+// --- Create Profile without an avatar (17559 createprofile.xex) ---------------
+// 1888 had no avatars. After the gamertag, 17559's Create Profile picks the
+// step its "Signing in" screen (AddXboxLive) runs from the page it's on
+// (createprofile 90107FF8): page 0 (the gamertag) step 5, the avatar creator
+// (Guide.AvatarMiniCreator.xex, 90106688); page 5 step 4, the avatar editor
+// title (90106710: 0.57 took that, and the user got the full editor). Step 0
+// runs nothing: the screen's default (90105040), the profile's done-with-no-
+// app (its +2Ch with 0, 0). Page 0 takes step 0. (The module's own address:
+// gamerprofile.xex has the same preferred base, 90100000.)
+const DWORD kCpStepAt = 0x8000;                                  // 90108000 - 90100000
+const DWORD kCpStepWas[3] = { 0x2B1C0000, 0x409A000C, 0x39400005 };   // cmplwi r28, 0; bne; li r10, 5
+const DWORD kCpStepNow = 0x39400000;                             // li r10, 0
+// With no app run, the screen ends Create Profile with code 2 (its +2Ch with
+// flag 0: 90105044), and the console then started the avatar editor title
+// (FFFF07D1) for the profile with no avatar (0.59). After an app it ends with 1
+// (flag 1, as the avatar steps do): that's what it says now.
+const DWORD kCpEndAt = 0x5044;                                   // 90105044
+const DWORD kCpEndWas[3] = { 0x81630000, 0x38A00000, 0x38800000 };    // lwz r11, 0(r3); li r5, 0; li r4, 0
+const DWORD kCpEndNow = 0x38A00001;                              // li r5, 1
+
+void CpNoAvatar()
+{
+    HANDLE h = NULL;
+    if (!NT_OK(XexGetModuleHandle("createprofile.xex", &h)) || !h)
+    {
+        Log("create profile: module not found");
+        return;
+    }
+    volatile DWORD* at = (volatile DWORD*)((DWORD)((const KLDR_ENTRY*)h)->ImageBase + kCpStepAt);
+    if (at[0] == kCpStepNow && at[-1] == kCpStepWas[1] && at[-2] == kCpStepWas[0])
+        return;
+    if (at[-2] != kCpStepWas[0] || at[-1] != kCpStepWas[1] || at[0] != kCpStepWas[2])
+    {
+        Log("create profile: %08X isn't 17559's: the avatar step stays", (unsigned)(DWORD)at);
+        return;
+    }
+    volatile DWORD* end = (volatile DWORD*)((DWORD)((const KLDR_ENTRY*)h)->ImageBase + kCpEndAt);
+    if (end[-1] != kCpEndWas[0] || end[1] != kCpEndWas[2] || (end[0] != kCpEndWas[1] && end[0] != kCpEndNow))
+    {
+        Log("create profile: %08X isn't 17559's: the avatar step stays", (unsigned)(DWORD)end);
+        return;
+    }
+    at[0] = kCpStepNow;
+    __dcbst(0, (void*)at);
+    end[0] = kCpEndNow;
+    __dcbst(0, (void*)end);
+    __sync();
+    __emit(0x4C00012C);                 // isync
+    Log("create profile: no avatar step (%08X, ends as after an app: %08X)", (unsigned)(DWORD)at,
+        (unsigned)(DWORD)end);
+}
+
 void Vk1888Pages()
 {
     HANDLE h = NULL;
@@ -549,7 +601,9 @@ bool FromModule(LPCWSTR base, LPCWSTR path, LPCWSTR module)
 
 bool SigninModule(LPCWSTR base, LPCWSTR path)
 {
-    return FromModule(base, path, L"signin") || FromModule(base, path, L"createprofile");
+    // (Create Profile's module is "cp": section://@E,cp#. 0.56 and before
+    // looked for "createprofile" and its 1888 screens never showed.)
+    return FromModule(base, path, L"signin") || FromModule(base, path, L"cp");
 }
 
 // The keyboard is 1888's one Full screen (855 wide): the blade opens to Full
@@ -568,6 +622,35 @@ void BladeFull(bool full)
     Log("1888 Guide: blade %s", full ? "Full (keyboard)" : "Half");
 }
 
+// A screen the console's code opens by name next to one of ours (its base our
+// package: "file://RetroGuide:/blades1888.xzp#CP_CreateGamerProfile.xur",
+// "AddXboxLive.xur") is ours by our name too: 0.57 asked the package for
+// AddXboxLive.xur, 80300013, and the Guide stayed blank (the user, 2026-10-15).
+struct OurName { LPCWSTR theirs, ours; bool screen; };
+const OurName kOurNames[] = {
+    { L"CreateGamerProfile.xur", L"CP_CreateGamerProfile.xur", true },
+    { L"AddXboxLive.xur", L"CP_AddXboxLive.xur", true },
+    { L"Congratulations.xur", L"CP_Congratulations.xur", true },
+    { L"signin1.xur", L"SI_signin1.xur", true },
+    { L"UserList.xur", L"SI_UserList.xur", true },
+    { L"UserListSinglePane.xur", L"SI_UserList.xur", true },
+    { L"status.xur", L"SI_status.xur", true },
+    { L"DeviceSelector.xur", L"DS_DeviceSelector.xur", true },
+    { L"DeviceFull.xur", L"DS_DeviceFull.xur", true },
+    { L"808_editProfile.xur", L"GP_808_editProfile.xur", true },
+    { L"KeyboardBase.xur", L"VK_KeyboardBase.xur", false },
+};
+
+const OurName* FromOurs(LPCWSTR base, LPCWSTR path)
+{
+    if (!base || !path || !wcsstr(base, L"RetroGuide:") || wcschr(path, L'#'))
+        return NULL;
+    for (size_t i = 0; i < ARRAYSIZE(kOurNames); i++)
+        if (!_wcsicmp(path, kOurNames[i].theirs))
+            return &kOurNames[i];
+    return NULL;
+}
+
 HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
 {
     SceneCreateExFn create = (SceneCreateExFn)kSceneCreateEx;
@@ -578,7 +661,13 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         bool keyboard = false, screen = false;     // the keyboard; a screen the blade hosts
         LPCWSTR file = wcsrchr(path, L'#');
         bool own = !base && file && !wcsstr(path, L"RetroGuide:");     // xam's own section://
-        if (own && !_wcsicmp(file, L"#hudbkgnd.xur"))
+        const OurName* ours = FromOurs(base, path);
+        if (ours)
+        {
+            mine = ours->ours;
+            screen = ours->screen;
+        }
+        else if (own && !_wcsicmp(file, L"#hudbkgnd.xur"))
             mine = L"hudbkgnd.xur";
         else if (own && !_wcsicmp(file, L"#notify.xur"))
             mine = L"notify.xur";           // every notification, games included
@@ -602,7 +691,10 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 mine = L"SI_status.xur";
             // The console's Create Profile (createprofile.xex, same scenes as 1888's).
             else if (!_wcsicmp(name, L"CreateGamerProfile.xur"))
+            {
+                CpNoAvatar();
                 mine = L"CP_CreateGamerProfile.xur";
+            }
             else if (!_wcsicmp(name, L"AddXboxLive.xur"))
                 mine = L"CP_AddXboxLive.xur";
             else if (!_wcsicmp(name, L"Congratulations.xur"))
@@ -623,6 +715,15 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 mine = L"DS_DeviceFull.xur";
         }
         // The console's keyboard (vk.xex: section://@B,vk#), 1888's (above).
+        // The console's gamer profile screens (gamerprofile.xex: section://@D,gp#),
+        // 1888's with 17559's extra parts hidden (tools/guide1888.py GAMERPROFILE).
+        else if (FromModule(base, path, L"gp"))
+        {
+            LPCWSTR name = file ? file + 1 : path;
+            screen = true;
+            if (!_wcsicmp(name, L"808_editProfile.xur"))
+                mine = L"GP_808_editProfile.xur";
+        }
         else if (FromModule(base, path, L"vk"))
         {
             LPCWSTR name = file ? file + 1 : path;
@@ -765,7 +866,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.56 (for system 2.0.17559)");
+    Log("RetroGuide 0.60 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     // No log file: a thread writing it to the stick got stuck in the file
