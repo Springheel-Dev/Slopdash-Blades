@@ -36,7 +36,6 @@ static const wchar_t* const kGamerPictureLocator = L"slopdash://gamerpicture";
 // screen's layout) work the same on 2.0.1888's scenes, which have the same
 // classes. Registers those classes (and their bases' DashScene must be in place).
 void RegisterSharedBladesClasses();
-bool OpenRecentArcadeGame(HXUIOBJ from);      // Xbox Live Arcade > Last Played Game
 // System > Themes, opened from `from`.
 HRESULT OpenThemesScreen(HXUIOBJ from);
 // The File Manager (looking only): a drive's root ("hdd:", "usb:"), or with

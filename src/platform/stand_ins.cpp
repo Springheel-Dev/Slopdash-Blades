@@ -33,13 +33,12 @@ struct Instance
 // gave it. Used as a pointer, the setters wrote into low memory (0.0.109:
 // Console Settings and the Games blade, signed in, crashed on what they
 // broke). Each handle's instances, in the order made (a stand-in's base
-// first), to find the instance from the handle.
+// first), to find the instance from the handle. (Told apart by this map, not
+// by size: a handle carries a reuse count in its upper bits, and after a few
+// dozen screens had opened and closed they passed 0x00100000, the line drawn
+// before 0.0.120; every property of a new screen was then dropped, Console
+// Settings' descriptions with them.)
 std::map<HXUIOBJ, std::vector<Instance*> > g_byHandle;
-
-bool IsHandle(const void* p)
-{
-    return (DWORD)(ULONG_PTR)p < 0x00100000;
-}
 
 bool Live(const Instance* inst, const char* where, DWORD index = 0)
 {
@@ -60,13 +59,13 @@ bool Live(const Instance* inst, const char* where, DWORD index = 0)
     static int logged = 0;
     if (logged++ < 20)
     {
-        // Small values have been XUI object handles: which object, then.
+        // Handles not made here: which object, then.
         const wchar_t* name = L"?";
         LPCWSTR id = NULL;
         XUIClass info;
         memset(&info, 0, sizeof(info));
         info.cbSize = sizeof(info);
-        if ((DWORD)(ULONG_PTR)inst < 0x00100000)
+        if (XuiHandleIsValid((HXUIOBJ)inst))
         {
             HXUICLASS cls = XuiGetObjectClass((HXUIOBJ)inst);
             if (cls && SUCCEEDED(XuiGetClass(cls, &info)) && info.szClassName)
@@ -93,11 +92,9 @@ int g_count = 0;
 // (the level that holds the properties when a stand-in is built on another).
 Instance* Resolve(PVOID pvObj, bool withProc = false)
 {
-    if (IsHandle(pvObj))
+    std::map<HXUIOBJ, std::vector<Instance*> >::iterator it = g_byHandle.find((HXUIOBJ)pvObj);
+    if (it != g_byHandle.end() && !it->second.empty())
     {
-        std::map<HXUIOBJ, std::vector<Instance*> >::iterator it = g_byHandle.find((HXUIOBJ)pvObj);
-        if (it == g_byHandle.end() || it->second.empty())
-            return (Instance*)pvObj;            // Live() logs it
         if (withProc)
             for (size_t i = it->second.size(); i-- > 0;)
                 if (it->second[i]->proc)

@@ -194,6 +194,9 @@ def main():
     # selected): the nearest right tab, so drawn over the others, as 1888's
     # nearest (Games', blade_1_grey_rt) is.
     clone("blade_3_grey_rt", "blade_4_grey_rt", before="blade_1_txt")
+    # (turning about the nearest tab's pivot, as Games' does: it's the nearest)
+    for p in ("Pivot", "Rotation"):
+        s.nodes["blade_4_grey_rt"]["props"][p] = s.nodes["blade_1_grey_rt"]["props"][p]
     clone("blade_1_txt", "blade_0_txt", after="blade_1_txt", Text="marketplace")
     # In 1888's order, back, jewel, face (each after the one before: inserted
     # all after blade4's, they came out reversed and the back hid the jewel,
@@ -389,6 +392,26 @@ def main():
     LABEL_DX = {LABEL[m]: lab_x[m] - px(REST[1][LABEL[m]]) for m in (1, 2, 3, 4)}
     for m in (1, 2, 3, 4):
         REST[1][LABEL[m]] = at_x(REST[1][LABEL[m]], lab_x[m])
+    # The right tab shapes turn 0.2 degrees more for each tab further from the
+    # selected blade (1888's: Games' 0.2, Media's 0.4, System's 0.6 with Xbox
+    # Live selected, about pivots far to the right, so a turn moves a tab's
+    # edge about 6 points). The Marketplace's layout copied 1888's turns one
+    # along: Xbox Live's tab sat at 0.6, System's at 0.6, and System's snapped
+    # back 0.2 as the Marketplace / Xbox Live switch ended (the user's report:
+    # the blades on the right shifted).
+    RT_BLADE = {"blade_4_grey_rt": 2, "blade_1_grey_rt": 3, "blade_2_grey_rt": 4, "blade_3_grey_rt": 5}
+    ROT = [nm for nm in s.tracks["blade_2_grey_rt"].order if nm.endswith(":Rotation")][0]
+    TURN = {d: s.nodes["blade_%d_grey_rt" % d]["props"]["Rotation"] for d in (1, 2, 3)}
+
+    def turned(q, degrees):
+        a = 2 * math.atan2(q[3], q[4]) + math.radians(degrees)
+        return ("Q", 0.0, 0.0, math.sin(a / 2), math.cos(a / 2))
+    TURN[4] = turned(TURN[3], -0.2)
+    for n in REST:
+        for el, blade in RT_BLADE.items():
+            REST[n][el] = dict(REST[n][el])
+            REST[n][el][ROT] = TURN[min(max(blade - n, 1), 4)]
+
     # The right edge's shadow: where the others have it (1888's stays put
     # while there are right tabs).
     REST[1]["blade_topshadow_rt"] = dict(REST[2]["blade_topshadow_rt"])
@@ -436,6 +459,8 @@ def main():
     for el, t in s.tracks.items():
         for name in t.order:
             out_tracks[el].add_path(name, t.paths[name])
+    for el in RT_BLADE:
+        out_tracks[el].add_path(ROT, s.tracks["blade_2_grey_rt"].paths[ROT])
     frames = []
     t_new = 0
 
@@ -566,6 +591,37 @@ def main():
         x = held[pos[0]][1] if pos and pos[0] in held and isinstance(held[pos[0]], tuple) else None
         return x, (held.get(sh[0], True) if sh else True)
 
+    def landed(keys, pnm):
+        """The frame from which a part's position no longer changes (0: never moves)."""
+        pos = [(k[0], k[3][pnm]) for k in keys if isinstance(k[3].get(pnm), tuple)]
+        if not pos:
+            return 0
+        last, at = pos[-1][1], pos[-1][0]
+        for time, v in reversed(pos):
+            if abs(v[1] - last[1]) > 0.05 or abs(v[2] - last[2]) > 0.05:
+                break
+            at = time
+        return at
+
+    def key_at(keys, f):
+        """A key at frame f, where the keys either side would put it."""
+        if any(k[0] == f for k in keys):
+            return
+        i = max(j for j, k in enumerate(keys) if k[0] < f)
+        a = keys[i]
+        b = keys[i + 1] if i + 1 < len(keys) else None
+        u = (f - a[0]) / float(b[0] - a[0]) if b else 0.0
+        vals = {}
+        for nm, v in a[3].items():
+            w = b[3].get(nm) if b and a[1] != 1 else None
+            if isinstance(v, tuple) and isinstance(w, tuple) and v[0] == w[0] == "V":
+                vals[nm] = ("V",) + tuple(x + (y - x) * u for x, y in zip(v[1:], w[1:]))
+            elif isinstance(v, float) and isinstance(w, float):
+                vals[nm] = v + (w - v) * u
+            else:
+                vals[nm] = v
+        keys.insert(i + 1, [f, a[1], a[2], vals])
+
     def mask_switch(name, t0, length):
         n_from, n_to = (int(x) for x in name.split("To"))
         edge = []
@@ -690,6 +746,9 @@ def main():
                         if el in MP_COLOUR.values():
                             k[3] = shown(k[3], bool(live))
                             k[3][vis[0]] = MP_VISUAL["bgcolor" if el.startswith("BG") else "highlight"]
+                # (System's tab one further out than 1888's: one turn more)
+                if mode[0] == "along" and el == "blade_3_grey_rt" and isinstance(k[3].get(ROT), tuple):
+                    k[3][ROT] = turned(k[3][ROT], -0.2)
                 if mode[0] == "along" and el in LABEL_DX and offset is None:
                     k[3] = {nm: (vec(v, LABEL_DX[el]) if nm.endswith(":Position") and isinstance(v, tuple)
                                  and v[1] > 600 else v) for nm, v in k[3].items()}
@@ -711,18 +770,47 @@ def main():
             # over them made Games' colour layer snap at Media's start (0.0.113).
             if src and src in s.tracks and mode[0] == "move" and offset is None:
                 start = end = None
+            # The Marketplace / Xbox Live switches are 1888's Xbox Live / Games
+            # one, whose Xbox Live layout is a few points off the one the other
+            # switches use (1888's moved one tab right): Xbox Live's panel
+            # jumped 5 points at the start of the Games switch. Their keys are
+            # eased onto that layout across the switch.
+            # The screens opened over the blades likewise: their frames are
+            # 1888's own, unmoved, so a Close ended in 1888's four-blade layout
+            # (the right tabs and the panel's edge 44 points left of the rest:
+            # the description ran over the Media tab after the Game Library,
+            # the user's report). Eased onto the resting layout across the
+            # Close, off it across the Open.
+            easing = (mode[0] == "along" and "To" in name) or (opened and name[1:] in ("Open", "Close"))
+            # (an opened screen's layout is 1888's, unmoved: up to a tab and a
+            # half off the rest on the right, more for Media's colour strip)
+            limit = 12 if mode[0] == "along" and not opened else 250
+
+            def eased(end_n):
+                return bool(easing and length and el not in TAB.values() and end_n and el in REST[end_n]
+                            and not (mode[0] == "along" and not opened and end_n != 2))
+
+            def pin(k, vals, end_n):
+                # (a place the easing below brings it to is left to that: pinned
+                # on the last key alone, the part landed, then crept onto it)
+                for nm, v in vals.items():
+                    have = k[3].get(nm)
+                    if nm.endswith(":Position") and eased(end_n) and isinstance(have, tuple) \
+                            and isinstance(v, tuple) and abs(v[1] - have[1]) <= limit and abs(v[2] - have[2]) <= limit:
+                        continue
+                    k[3][nm] = v
             if start is not None:
                 if own_start:
                     for nm, v in start.items():
                         keys[0][3].setdefault(nm, v)
                 else:
-                    keys[0][3].update(start)
+                    pin(keys[0], start, st)
             if end is not None:
                 if own_end:
                     for nm, v in end.items():
                         keys[-1][3].setdefault(nm, v)
                 else:
-                    keys[-1][3].update(end)
+                    pin(keys[-1], end, en)
             # The left tab shapes in a switch between Xbox Live .. System: 1888's
             # switch with the same blades shows one fewer left tab, and the one
             # it brings in it keeps hidden, then snaps in at frame 10. Here that
@@ -749,24 +837,9 @@ def main():
                 keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
                         [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
                         [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
-            # The Marketplace / Xbox Live switches are 1888's Xbox Live / Games
-            # one, whose Xbox Live layout is a few points off the one the other
-            # switches use (1888's moved one tab right): Xbox Live's panel
-            # jumped 5 points at the start of the Games switch. Their keys are
-            # eased onto that layout across the switch.
-            # The screens opened over the blades likewise: their frames are
-            # 1888's own, unmoved, so a Close ended in 1888's four-blade layout
-            # (the right tabs and the panel's edge 44 points left of the rest:
-            # the description ran over the Media tab after the Game Library,
-            # the user's report). Eased onto the resting layout across the
-            # Close, off it across the Open.
-            easing = (mode[0] == "along" and "To" in name) or (opened and name[1:] in ("Open", "Close"))
-            # (an opened screen's layout is 1888's, unmoved: up to a tab and a
-            # half off the rest on the right, more for Media's colour strip)
-            limit = 12 if mode[0] == "along" and not opened else 250
             if easing and length and el not in TAB.values():
                 for end_n, at_end in ((en, True), (st, False)):
-                    if not end_n or el not in REST[end_n] or (mode[0] == "along" and not opened and end_n != 2):
+                    if not eased(end_n):
                         continue
                     want = [v for nm, v in REST[end_n][el].items() if nm.endswith(":Position")]
                     k_end = keys[-1] if at_end else keys[0]
@@ -777,8 +850,19 @@ def main():
                     dx, dy = want[0][1] - have[0][1][1], want[0][2] - have[0][1][2]
                     if abs(dx) > limit or abs(dy) > limit or (abs(dx) < 0.05 and abs(dy) < 0.05):
                         continue
+                    # Over the part's own movement, done as it lands: across
+                    # the whole switch it crept on after landing (Xbox Live's
+                    # label 2 points, its picture 3, the shine 4: the user's
+                    # report). A part that doesn't move: until its own last
+                    # key (an Open's left tabs land together, frame 29), else
+                    # over the blades' movement (frames 0 to 9).
+                    span = landed(keys, pnm)
+                    if not span:
+                        inner = [k[0] for k in keys if 0 < k[0] < length]
+                        span = inner[-1] if inner else min(9, length)
+                        key_at(keys, span)
                     for k in keys:
-                        u = k[0] / float(length)
+                        u = min(1.0, k[0] / float(span))
                         w = u if at_end else 1.0 - u
                         v = k[3].get(pnm)
                         if isinstance(v, tuple):
@@ -799,6 +883,28 @@ def main():
                             k[3][nm] = v
                         elif nm not in k[3]:
                             k[3][nm] = v
+            # The selected blade's label while a screen opens or closes over the
+            # blades: gone while it slides (the user, 2026-10-15: "system" slid
+            # across with the blades), out over 3 frames, back over the last 4
+            # once it has (nearly) landed.
+            if opened and name[1:] in ("Open", "Close") and el == LABEL[int(name[0]) - 1] and length > 8:
+                op = [nm for nm in out_tracks[el].order if nm.endswith(":Opacity")]
+                pos = [nm for nm in out_tracks[el].order if nm.endswith(":Position")]
+                if op and pos:
+                    back = landed(keys, pos[0]) or length
+                    back = min(max(back, 3) + 4, length) if name[1:] == "Open" else length
+                    pts = [(0, 1.0), (3, 0.0), (back - 4, 0.0), (back, 1.0)]
+                    for f, _ in pts:
+                        key_at(keys, f)
+
+                    def opacity(f):
+                        for (f0, v0), (f1, v1) in zip(pts, pts[1:]):
+                            if f0 <= f <= f1:
+                                return v0 + (v1 - v0) * (f - f0) / float(f1 - f0) if f1 > f0 else v1
+                        return 1.0
+                    for k in keys:
+                        k[3] = dict(k[3])
+                        k[3][op[0]] = opacity(k[0])
             # Media <-> System has no 1888 switch for the Marketplace's tab to
             # follow: pinned at both ends it crept the whole switch long, after
             # the other tabs had stopped (the user's report: it slid down
@@ -838,6 +944,11 @@ def main():
                 for k in keys:
                     for nm, v in fill.items():
                         k[3].setdefault(nm, v)
+            # (a right tab following 1888's nearest, Games', which never turns:
+            # its turn. Unset, it held whatever the switch before had left.)
+            if el in RT_BLADE:
+                for k in keys:
+                    k[3].setdefault(ROT, TURN[1])
             for time, interp, ease, vals in keys:
                 for nm in vals:
                     if nm not in t.paths:
