@@ -6,6 +6,7 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 - **Nothing left of 17559** (the user's words: "completely vet the entire application for 17559 related code ... I don't want to find any dark corners where it still persists"). Audit everything the user can see, in SlopDash and RetroGuide, for 17559's own scenes, visuals, text or behaviour, and replace each with 1888's (its system files are in `Assets/2.0.1888.0FS/1888.FS`). Found so far:
   - **The keyboard** (XShowKeyboardUI: RetroAchievements' sign-in, Add Repo, Rename) is 17559's, dropped into the 1888 Guide blade: tiny, its right column spilling out of the blade. 1888's own is `vk.xex`; RetroGuide already swaps Create Profile and the device selector for 1888's scenes the same way.
+- **RetroAchievements screen: going in lags** (the user, 2026-10-15: "going INTO retroachievements, it lags and its slow"): to look at frame by frame (the blades' frame-hold automation) and with the slow-frame log. Suspects: the screen's set-up reading RetroDash.ini again and again (every GetSetting reads the whole file from USB), and the open itself.
 - **RetroAchievements screen: the way back.** B from it put the focus on the gamer card first, the blade closed, then the focus jumped back to RetroAchievements (blades1888.cpp: g_openedFocus and kRefocusTimer); the store's and the game menu's list screens open the same way (OpenFromBlades) and likely do the same. 1888's own screens (Console Settings) come back to their button directly.
 
 ## In progress
