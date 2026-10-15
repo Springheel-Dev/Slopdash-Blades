@@ -276,6 +276,20 @@ bool PackageLocator(const wchar_t* package, std::wstring& out)
     return true;
 }
 
+unsigned char* PackageFileForEdit(const wchar_t* package, const wchar_t* file, unsigned* size)
+{
+    const Package* p = Find(package);
+    if (!p)
+        return NULL;
+    std::map<std::wstring, std::pair<unsigned, unsigned> >::const_iterator w = p->where.find(Lower(file));
+    if (w == p->where.end() || w->second.first + w->second.second > p->size)
+        return NULL;
+    if (size)
+        *size = w->second.second;
+    // (Every package's bytes are SlopDash's own copy: the unpacked images.)
+    return const_cast<unsigned char*>(p->data) + w->second.first;
+}
+
 namespace {
 bool ResolveInPackages(const wchar_t* locator, std::wstring& out);
 

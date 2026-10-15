@@ -22,6 +22,11 @@ bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomC
 // (e.g. L"gamesbla"); false if there's no such package.
 bool PackageLocator(const wchar_t* package, std::wstring& out);
 
+// A file in one of the dashboard's packages, to change in memory before XUI
+// reads it (the Blades colours: platform/blade_colours.h). NULL if the package
+// or file isn't there.
+unsigned char* PackageFileForEdit(const wchar_t* package, const wchar_t* file, unsigned* size);
+
 // Rewrites a locator the dashboard's scenes use into one XUI can open:
 //   section://<module>,<package>#<file>   -> memory://<package>#<file>
 //   common://<file>                       -> the dashcomm package
