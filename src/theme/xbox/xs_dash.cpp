@@ -127,7 +127,7 @@ const Spec kSpecs[] = {
     { L"DiscDrive", L"discType", Field::kString, "" },
     { L"DiscDrive", L"locked", Field::kBool, "0" },
     { L"DiscDrive", L"bDeferNotification", Field::kBool, "0" },
-    { L"MemoryMonitor", L"curDevUnit", Field::kFloats, "0" },
+    { L"MemoryMonitor", L"curDevUnit", Field::kFloats, "8" },      // (the hard disk)
     { L"MemoryMonitor", L"invalidDevUnit", Field::kFloats, "0" },
     { L"MemoryMonitor", L"blockInsertion", Field::kBool, "0" },
     { L"MemoryMonitor", L"enumerationOn", Field::kBool, "1" },
@@ -664,6 +664,44 @@ std::wstring W(const char* s)
     return w;
 }
 
+// The time zones, in the dashboard's order (the xbe's table at 142B8, last
+// first; settings3.xap's sTimeZoneElements): keys of its string table.
+const wchar_t* const kTimeZoneKeys[] = {
+    L"GMT-12", L"GMT-11", L"GMT-10", L"GMT-09YDT", L"GMT-09PDT", L"GMT-07MST", L"GMT-07MDT", L"GMT-06CAST",
+    L"GMT-06CDT", L"GMT-06MDT", L"GMT-06CCST", L"GMT-05EDT", L"GMT-05EST", L"GMT-05SPST", L"GMT-04ADT",
+    L"GMT-04SWST", L"GMT-04PSDT", L"GMT-03:30", L"GMT-03ESDT", L"GMT-03SEST", L"GMT-03GDT", L"GMT-02",
+    L"GMT-01ADT", L"GMT-01WAT", L"GMT+00GST", L"GMT+00BST", L"GMT+01WEDT", L"GMT+01CEDT", L"GMT+01RDT",
+    L"GMT+01SCDT", L"GMT+01WDST", L"GMT+02GTDT", L"GMT+02EEDT", L"GMT+02EDT", L"GMT+02SAST", L"GMT+02FLDT",
+    L"GMT+02JST", L"GMT+03ADT", L"GMT+03AST", L"GMT+03RDT", L"GMT+03EAST", L"GMT+03:30", L"GMT+04AST",
+    L"GMT+04CDT", L"GMT+04:30", L"GMT+05EDT", L"GMT+05WAST", L"GMT+05:30", L"GMT+05:45", L"GMT+06NCDT",
+    L"GMT+06CAST", L"GMT+06SRST", L"GMT+06:30", L"GMT+07SAST", L"GMT+07NADT", L"GMT+08CST", L"GMT+08NEDT",
+    L"GMT+08MPST", L"GMT+08AWST", L"GMT+08TST", L"GMT+09TST", L"GMT+09KST", L"GMT+09YDT", L"GMT+09:30ACDT",
+    L"GMT+09:30ACST", L"GMT+10AEST", L"GMT+10AEDT", L"GMT+10WPST", L"GMT+10TDT", L"GMT+10VDT", L"GMT+11",
+    L"GMT+12NZDT", L"GMT+12FST", L"GMT+13", L"GMT+14" };
+const int kTimeZones = (int)(sizeof(kTimeZoneKeys) / sizeof(kTimeZoneKeys[0]));
+
+// The zone for the console's own offset (bias: minutes west of UTC, as
+// Windows keeps it): the first key of that offset; GMT's the British one.
+int TimeZoneIndex(int bias)
+{
+    int offset = -bias, first = -1;
+    for (int i = 0; i < kTimeZones; i++)
+    {
+        const wchar_t* k = kTimeZoneKeys[i] + 3;
+        int sign = k[0] == L'-' ? -1 : 1, h = (k[1] - L'0') * 10 + (k[2] - L'0'), m = 0;
+        if (k[3] == L':')
+            m = (k[4] - L'0') * 10 + (k[5] - L'0');
+        if (sign * (h * 60 + m) == offset)
+        {
+            if (offset == 0 && wcscmp(kTimeZoneKeys[i], L"GMT+00BST") == 0)
+                return i;
+            if (first < 0)
+                first = i;
+        }
+    }
+    return first >= 0 ? first : 24;
+}
+
 bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
 {
     Host* h = world->host;
@@ -678,8 +716,9 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
         else if (name == L"GetGameRegion") out = Value::String(h->GameRegion());
         else if (name == L"GetAudioMode") out = Value::Number(1);           // stereo
         else if (name == L"GetMoviePCFlags" || name == L"GetGamePCFlags") out = Value::Number(0);
+        else if (name == L"GetTimeZone") out = Value::Number(TimeZoneIndex(h->TimeZoneBias()));
         else if (name == L"GetLiveToday" || name == L"GetEthernetLinkStatus" || name == L"GetAutoOff" ||
-                 name == L"GetTimeZone" || name == L"GetFontVersion" || name == L"GetLaunchParameter1" ||
+                 name == L"GetFontVersion" || name == L"GetLaunchParameter1" ||
                  name == L"GetLaunchParameter2") out = Value::Number(0);
         else if (name == L"GetLaunchReason" || name == L"GetLaunchContext" || name == L"GetRecoveryKey")
             out = Value::String(L"");
@@ -712,8 +751,12 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
         }
         else if (name == L"GetDateSeparator") out = Value::String(L"/");
         else if (name == L"GetLanguageCode") out = Value::String(L"en");
-        else if (name == L"GetTimeZoneCount") out = Value::Number(0);
-        else if (name == L"GetTimeZoneText") out = Value::String(L"");
+        else if (name == L"GetTimeZoneCount") out = Value::Number(kTimeZones);
+        else if (name == L"GetTimeZoneText")
+        {
+            int n = args.empty() ? 0 : args[0].ToInt();
+            out = Value::String(n >= 0 && n < kTimeZones ? world->Translate(kTimeZoneKeys[n]) : L"");
+        }
         else if (name == L"FormatNumber")
         {
             // 12345 -> 12,345 (English)
@@ -746,9 +789,28 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
     }
     if (c == L"MemoryMonitor")
     {
+        // The units: 8 the hard disk (the 360's), 0-7 the controllers' memory
+        // units (none). Blocks of 16 KB; the xbe writes past 50,000 as
+        // "50,000+" (4CBC0: 0xC350, "%d", "+").
+        int unit = args.empty() || args[0].ToInt() < 0 ? (int)Num(L"curDevUnit", 8) : args[0].ToInt();
+        double total = 0, free = 0;
+        bool have = h->Disk(unit, total, free);
         if (name == L"HaveDeviceTop" || name == L"HaveDeviceBottom") out = Value::Bool(false);
-        else if (name == L"GetFreeTotalRatio") out = Value::Number(1);
-        else if (name == L"GetTotalFreeBlocks" || name == L"GetTotalFreeSlots") out = Value::Number(0);
+        else if (name == L"GetFreeTotalRatio") out = Value::Number(have && total > 0 ? free / total : 0);
+        else if (name == L"GetTotalFreeBlocks") out = Value::Number(have ? free : 0);
+        else if (name == L"GetTotalFreeSlots") out = Value::Number(0);
+        else if (name == L"FormatTotalBlocks" || name == L"FormatFreeBlocks")
+        {
+            double n = name == L"FormatTotalBlocks" ? total : free;
+            std::wstring s = Value::Number(floor(n < 50000 ? n : 50000)).ToString(), r;
+            for (size_t i = 0; i < s.size(); i++)
+            {
+                if (i && (s.size() - i) % 3 == 0)
+                    r += L',';
+                r += s[i];
+            }
+            out = Value::String(have ? r + (n > 50000 ? L"+" : L"") : L"0");
+        }
         else if (name.compare(0, 6, L"Format") == 0) out = Value::String(L"");
         else if (name.compare(0, 6, L"select") == 0 || name == L"SetMUName") {}
         else goto unknown;
