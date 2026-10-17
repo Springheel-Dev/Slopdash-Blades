@@ -162,6 +162,33 @@ class Strip:
         return out
 
 
+# Each blade's own whoosh, as 1888 has it: its switch sounds go by the blade
+# you arrive at (1888 dashmain Blade_Sounds: 1To2 dash_BladeSwitch_2, 2To1 _1,
+# 2To3 _3, 3To2 _2, 3To4 _4, 4To3 _3), Xbox Live _1 .. System _4. Copied by
+# analogy they came out one along (the user heard it, 2026-10-17). The
+# Marketplace has none of its own (1888 had four blades; 6717's five share the
+# same four, one per gap): arriving there plays 6717's for that move, _1.
+ARRIVAL_SOUND = {1: "dash_BladeSwitch_1.xma", 2: "dash_BladeSwitch_1.xma", 3: "dash_BladeSwitch_2.xma",
+                 4: "dash_BladeSwitch_3.xma", 5: "dash_BladeSwitch_4.xma"}
+
+
+def arrival_sound(time, frames, value):
+    """A Blade_Sounds key's file: in an "<a>To<b>" switch, blade b's whoosh."""
+    if not (isinstance(value, str) and "BladeSwitch" in value):
+        return value
+    seg = None
+    for name, t, _, _ in frames:
+        if t <= time and "To" in name and not name.endswith("End"):
+            seg = name
+    if not seg:
+        return value
+    try:
+        to = int(seg.split("To")[1])
+    except ValueError:
+        return value
+    return ARRIVAL_SOUND.get(to, value)
+
+
 def main():
     src, out = sys.argv[1], sys.argv[2]
     r, root = read(src)
@@ -983,6 +1010,9 @@ def main():
                          8: ("Q", 0.0, 0.0, 0.0, 1.0)}.get(p.type, 0)
                 held[nm] = v
                 values.append(v)
+            if el == "Blade_Sounds":
+                values = [arrival_sound(time, frames, v) if nm.endswith(":File") else v
+                          for nm, v in zip(t.order, values)]
             keys.append((time, interp, tuple(ease) if not isinstance(ease, tuple) else ease, values))
         tls.append({"target": el, "paths": paths, "keys": keys})
     raw["timelines"] = tls
