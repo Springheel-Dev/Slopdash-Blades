@@ -189,6 +189,7 @@ struct Host
     // A level's archive, its meshes and textures to be ready (Level.archive).
     virtual void LoadArchive(const std::wstring& archive) { (void)archive; }
     virtual int Language() { return 1; }                    // theConfig.GetLanguage: 1 English
+    virtual int TimeZoneBias() { return 0; }                // minutes west of UTC (Windows' bias)
     virtual int VideoMode() { return 2; }                   // 0 normal, 1 letterbox, 2 widescreen
     virtual std::wstring AVPack() { return L"HDTV"; }
     virtual std::wstring AVRegion() { return L"NTSC_M"; }
@@ -214,6 +215,13 @@ struct Host
     // The titles with icons (UIX Lite's Launcher's icon grid,
     // theIconSelector): how many, each one's title ID (8 hex digits), and the
     // one to show (setSelImage: the SelectedIcon material draws it).
+    // A memory unit's size in 16 KB blocks (unit 8: the hard disk): false if
+    // there's none there.
+    virtual bool Disk(int unit, double& totalBlocks, double& freeBlocks)
+    {
+        (void)unit; (void)totalBlocks; (void)freeBlocks;
+        return false;
+    }
     virtual int IconCount() { return 0; }
     virtual std::wstring IconTitle(int i) { (void)i; return L""; }
     virtual void SelectIcon(int i) { (void)i; }
