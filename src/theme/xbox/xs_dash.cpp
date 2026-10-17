@@ -143,6 +143,15 @@ const Spec kSpecs[] = {
     { L"MusicCollection", L"error", Field::kFloats, "0" },
     { L"Recovery", L"recoveryProgress", Field::kFloats, "0" },
     { L"Keyboard", L"string", Field::kString, "" },
+    { L"Settings", L"file", Field::kString, "" },
+    { L"Settings", L"section", Field::kString, "" },
+    { L"Folder", L"path", Field::kString, "" },
+    { L"Folder", L"name", Field::kString, "" },
+    { L"Folder", L"files", Field::kNodes, "" },
+    { L"Folder", L"subFolders", Field::kNodes, "" },
+    { L"File", L"name", Field::kString, "" },
+    { L"File", L"path", Field::kString, "" },
+    { L"File", L"type", Field::kString, "" },
     { L"Keyboard", L"mode", Field::kFloats, "0" },
     { L"Keyboard", L"shift", Field::kBool, "0" },
     { L"Keyboard", L"caps", Field::kBool, "0" },
@@ -322,6 +331,8 @@ Value FieldToValue(Node* n, const std::wstring& name, const Field& f)
     {
         if (f.f.size() == 1)
             return Value::Number(f.f[0]);
+        if (f.f.size() == 3)
+            return Value::Object(Ref(new xs::Vector3(f.f[0], f.f[1], f.f[2])));
         std::shared_ptr<xs::Array> a(new xs::Array);
         for (size_t i = 0; i < f.f.size(); i++)
             a->items.push_back(Value::Number(f.f[i]));
@@ -394,11 +405,17 @@ bool Node::Put(xs::Engine& e, const std::wstring& name, const Value& v)
     {
     case Field::kFloats:
         f.f.clear();
-        if (v.IsObject() && wcscmp(v.o->Class(), L"Array") == 0)
+        if (v.IsObject() && v.o->AsArray())
         {
-            xs::Array* a = (xs::Array*)v.o.get();
+            xs::Array* a = v.o->AsArray();
             for (size_t k = 0; k < a->items.size(); k++)
                 f.f.push_back((float)a->items[k].ToNumber());
+        }
+        else if (v.IsObject() && wcscmp(v.o->Class(), L"Vector3") == 0)
+        {
+            const xs::Vector3* p = (const xs::Vector3*)v.o.get();
+            for (int k = 0; k < 3; k++)
+                f.f.push_back((float)p->v[k]);
         }
         else
             f.f.push_back((float)v.ToNumber());
@@ -743,6 +760,189 @@ unknown:
     return true;                                // (undefined: as if it did nothing)
 }
 
+// --- Settings, Folder, File (the xbe's CSettings 17488C, CFolder 1744C0, CFile 174468) -----------
+// An ini file (UIX Lite's config.ini): Settings.file and .section, then
+// GetValue(key) ("" if it has none) and SetValue(key, value), which writes
+// the file back at once.
+struct SettingsNode : Node
+{
+    bool Method(const std::wstring& name, Args& args, Value& out);
+};
+
+std::wstring Trim(const std::wstring& s)
+{
+    size_t a = s.find_first_not_of(L" \t\r\n"), b = s.find_last_not_of(L" \t\r\n");
+    return a == std::wstring::npos ? std::wstring() : s.substr(a, b - a + 1);
+}
+
+bool SameText(const std::wstring& a, const std::wstring& b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (towlower(a[i]) != towlower(b[i]))
+            return false;
+    return true;
+}
+
+bool SettingsNode::Method(const std::wstring& name, Args& args, Value& out)
+{
+    if (name != L"GetValue" && name != L"SetValue")
+        return false;
+    std::wstring file = Str(L"file"), section = Str(L"section"), key = args.empty() ? L"" : args[0].ToString();
+    if (section.empty())
+        section = L"default";
+    std::string text;
+    world->host->ReadFile(file, text);
+    // Its lines (Latin-1), and where the key is in its section.
+    std::vector<std::wstring> lines;
+    std::wstring line;
+    for (size_t i = 0; i <= text.size(); i++)
+    {
+        if (i == text.size() || text[i] == '\n')
+        {
+            if (!line.empty() && line[line.size() - 1] == L'\r')
+                line.erase(line.size() - 1);
+            if (i < text.size() || !line.empty())
+                lines.push_back(line);
+            line.clear();
+        }
+        else
+            line += (wchar_t)(unsigned char)text[i];
+    }
+    bool in = false;
+    int at = -1, end = -1;
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        std::wstring t = Trim(lines[i]);
+        if (!t.empty() && t[0] == L'[')
+        {
+            if (in)
+                break;
+            in = SameText(Trim(t.substr(1, t.find(L']') - 1)), section);
+            if (in)
+                end = (int)i + 1;
+            continue;
+        }
+        if (!in)
+            continue;
+        if (!t.empty())
+            end = (int)i + 1;
+        size_t eq = t.find(L'=');
+        if (eq != std::wstring::npos && SameText(Trim(t.substr(0, eq)), key))
+        {
+            at = (int)i;
+            break;
+        }
+    }
+    if (name == L"GetValue")
+    {
+        std::wstring v;
+        if (at >= 0)
+            v = Trim(lines[at].substr(lines[at].find(L'=') + 1));
+        out = Value::String(v);
+        return true;
+    }
+    std::wstring entry = key + L"=" + (args.size() > 1 ? args[1].ToString() : L"");
+    if (at >= 0)
+        lines[at] = entry;
+    else if (end >= 0)
+        lines.insert(lines.begin() + end, entry);
+    else
+    {
+        lines.push_back(L"[" + section + L"]");
+        lines.push_back(entry);
+    }
+    std::string data;
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        for (size_t k = 0; k < lines[i].size(); k++)
+            data += (char)(lines[i][k] < 256 ? lines[i][k] : '?');
+        data += "\r\n";
+    }
+    world->host->WriteFile(file, data);
+    return true;
+}
+
+// A folder by its path: its files and subFolders (made when the path is set).
+struct FolderNode : Node
+{
+    void Changed(const std::wstring& name);
+};
+
+Ref MakeEntry(World* w, const wchar_t* type, const std::wstring& folder, const std::wstring& name)
+{
+    xs::NodeDecl d;
+    d.type = type;
+    Ref r = w->MakeNode(d, &w->globals);
+    Node* n = (Node*)r.get();
+    std::wstring path = folder;
+    if (!path.empty() && path[path.size() - 1] != L'\\')
+        path += L'\\';
+    path += name;
+    n->SetStr(L"name", name);
+    n->SetStr(L"path", path);
+    if (wcscmp(type, L"Folder") == 0)
+        n->Changed(L"path");
+    else
+    {
+        size_t dot = name.rfind(L'.');
+        n->SetStr(L"type", dot != std::wstring::npos ? name.substr(dot + 1) : L"");
+    }
+    return r;
+}
+
+void FolderNode::Changed(const std::wstring& name)
+{
+    if (name != L"path")
+        return;
+    std::vector<std::wstring> folders, files;
+    std::wstring path = Str(L"path");
+    world->host->List(path, folders, files);
+    Field& sub = fields[L"subFolders"];
+    Field& fs = fields[L"files"];
+    sub.kind = fs.kind = Field::kNodes;
+    sub.nodes.clear();
+    fs.nodes.clear();
+    // (only a level down: a subfolder lists its own when asked, by its path)
+    for (size_t i = 0; i < folders.size(); i++)
+    {
+        xs::NodeDecl d;
+        d.type = L"Folder";
+        Ref r = world->MakeNode(d, &world->globals);
+        Node* f = (Node*)r.get();
+        std::wstring p = path;
+        if (!p.empty() && p[p.size() - 1] != L'\\')
+            p += L'\\';
+        f->SetStr(L"name", folders[i]);
+        f->SetStr(L"path", p + folders[i]);
+        sub.nodes.push_back(r);
+    }
+    for (size_t i = 0; i < files.size(); i++)
+        fs.nodes.push_back(MakeEntry(world, L"File", path, files[i]));
+}
+
+// "new Settings", "new Folder": a class made by a script (the xbe makes any
+// of its classes so; these are the ones the scripts make).
+struct Constructor : xs::Obj
+{
+    std::wstring cls;
+    explicit Constructor(const std::wstring& c) : cls(c) {}
+    const wchar_t* Class() const { return L"Function"; }
+    bool Invoke(xs::Engine& e, const Value& self, Args& args, Value& out)
+    {
+        (void)self; (void)args;
+        xs::NodeDecl d;
+        d.type = cls;
+        World& w = (World&)e;
+        int was = w.building;
+        w.building = 1;                 // (not a file's own top node)
+        out = Value::Object(w.MakeNode(d, &w.globals));
+        w.building = was;
+        return true;
+    }
+};
+
 // --- the camera -------------------------------------------------------------------------------------
 Camera::Camera() : fov(0.785398f), started(0), length(0)
 {
@@ -777,7 +977,11 @@ bool EnableInput_(xs::Engine& e, const Value& self, Args& args, Value& out)
 bool Launch_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
-    ((World&)e).host->Launch(args.empty() ? L"" : args[0].ToString());
+    // launch(xbe, folder): UIX Lite's titles and tools
+    std::wstring what = args.empty() ? L"" : args[0].ToString();
+    if (args.size() > 1)
+        what = args[1].ToString() + L"\\" + what;
+    ((World&)e).host->Launch(what);
     return true;
 }
 
@@ -805,8 +1009,29 @@ World::~World()
 
 bool World::HostGlobal(const std::wstring& name, Value& out)
 {
-    (void)name; (void)out;
+    if (name == L"Settings" || name == L"Folder" || name == L"File")
+    {
+        out = Value::Object(Ref(new Constructor(name)));
+        globals.vars[name] = out;
+        return true;
+    }
     return false;
+}
+
+std::wstring DashFile(const std::wstring& path)
+{
+    static const wchar_t* const kDrives[][2] = {
+        { L"\\device\\harddisk0\\partition2\\", L"c\\" }, { L"\\device\\harddisk0\\partition1\\", L"e\\" },
+        { L"c:\\", L"c\\" }, { L"y:\\", L"c\\" }, { L"e:\\", L"e\\" }, { L"t:\\", L"t\\" },
+    };
+    std::wstring low = Lower(path);
+    for (size_t i = 0; i < sizeof(kDrives) / sizeof(kDrives[0]); i++)
+    {
+        size_t n = wcslen(kDrives[i][0]);
+        if (low.compare(0, n, kDrives[i][0]) == 0)
+            return kDrives[i][1] + path.substr(n);
+    }
+    return std::wstring();
 }
 
 std::wstring World::Translate(const std::wstring& key) const
@@ -827,6 +1052,8 @@ Ref World::MakeNode(const xs::NodeDecl& d, xs::Scope* file)
     else if (t == L"MaxMaterial") n = new Material;
     else if (t == L"Viewpoint") n = new ViewpointNode;
     else if (t == L"Layer") n = new Layer;
+    else if (t == L"Settings") n = new SettingsNode;
+    else if (t == L"Folder") n = new FolderNode;
     else if (t == L"Config" || t == L"Translator" || t == L"AudioClip" || t == L"DiscDrive" ||
              t == L"MemoryMonitor" || t == L"LiveAccounts" || t == L"MusicCollection" || t == L"SavedGameGrid")
         n = new Builtin;

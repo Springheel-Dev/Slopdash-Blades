@@ -11,7 +11,7 @@ __pycache__/
 
 # UIX Lite (github.com/OfficialTeamUIX/UIX-Lite), cloned for the Original Xbox
 # theme's UIX look: its own repo, no licence stated, Microsoft-derived XIPs and
-# XBE. Read by tools/xboxscene.py only; never committed here.
+# XBE. Read by tools/xboxpak.py --look only; never committed here.
 Assets/UIX-Lite/
 
 # Images fetched from the Wayback Machine for choosing (tools/wayback_images.py);

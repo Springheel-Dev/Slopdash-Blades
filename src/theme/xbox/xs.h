@@ -56,6 +56,9 @@ struct Obj : std::enable_shared_from_this<Obj>
 {
     virtual ~Obj() {}
     virtual const wchar_t* Class() const { return L"Object"; }
+    // As text ("" + obj): "[object Class]", an array's items, a vector's "x y z".
+    virtual std::wstring Text() const;
+    virtual struct Array* AsArray() { return NULL; }
     // obj.name: false if it has no such property.
     virtual bool Get(Engine& e, const std::wstring& name, Value& out);
     // obj.name = v: false if it can't take it (the engine then keeps it as
@@ -81,11 +84,25 @@ struct Array : Obj
 {
     std::vector<Value> items;
     const wchar_t* Class() const { return L"Array"; }
+    std::wstring Text() const;
+    Array* AsArray() { return this; }
     bool Get(Engine& e, const std::wstring& name, Value& out);
     bool Put(Engine& e, const std::wstring& name, const Value& v);
     bool GetIndex(Engine& e, const Value& key, Value& out);
     bool PutIndex(Engine& e, const Value& key, const Value& v);
     bool Call(Engine& e, const std::wstring& name, Args& args, Value& out);
+};
+
+// A Vector3 (the xbe's CVec3Object 174508: x y z): what a script reads of a
+// node's three-number field (its translation), as text "x y z".
+struct Vector3 : Obj
+{
+    double v[3];
+    Vector3(double x, double y, double z) { v[0] = x; v[1] = y; v[2] = z; }
+    const wchar_t* Class() const { return L"Vector3"; }
+    std::wstring Text() const;
+    bool Get(Engine& e, const std::wstring& name, Value& out);
+    bool Put(Engine& e, const std::wstring& name, const Value& val);
 };
 
 // A function the host gives the scripts (log, alert, a class's constructor).

@@ -192,9 +192,24 @@ struct Host
     virtual std::wstring AVPack() { return L"HDTV"; }
     virtual std::wstring AVRegion() { return L"NTSC_M"; }
     virtual std::wstring GameRegion() { return L"NA"; }
+    // The dashboard's own files, by its paths (C:\..., Y:\..., T:\...,
+    // \Device\Harddisk0\Partition2\...): the host maps them to its own.
     virtual bool FileExists(const std::wstring& path) { (void)path; return false; }
+    virtual bool ReadFile(const std::wstring& path, std::string& out) { (void)path; (void)out; return false; }
+    virtual bool WriteFile(const std::wstring& path, const std::string& data) { (void)path; (void)data; return false; }
+    // A folder's subfolders and files (names only).
+    virtual void List(const std::wstring& path, std::vector<std::wstring>& folders, std::vector<std::wstring>& files)
+    {
+        (void)path; (void)folders; (void)files;
+    }
     virtual void Launch(const std::wstring& what) { (void)what; }
 };
+
+// A dashboard path as a file of the look's own (its "files" folder): its C
+// drive (C:\, Y:\ and \Device\Harddisk0\Partition2\: UIX Lite's "Y:\UIX
+// Configs\config.ini") is "c\...", E (Partition1) "e\...", T (the title's
+// data) "t\..."; "" for anywhere else.
+std::wstring DashFile(const std::wstring& path);
 
 struct Camera
 {
