@@ -58,8 +58,23 @@ under `uix\files\c\`. It's picked in the theme's own Settings (below), kept as
 importer packs it into default.xpk as `+settings3.xap`, and the engine runs it
 in settings3.xap's scope right after that file, where it wraps the file's
 functions (StartSettingsMenu, UpdateRootMeta, MenuIcon, the Settings
-joystick's OnADown). It adds two items at the end of the list, in either look:
+joystick's OnADown).
 
+The dashboard's own items change the console's settings, the ones Blades'
+Console Settings change (platform/xconfig, through the engine's theConfig and
+Date.SetSystemClock): Clock (date and time), Time Zone (the 5960 list is the
+360's table in the same order), Daylight Saving, Language (1 to 9 are the same
+numbers on both), Audio (mono, stereo, Dolby Surround; Dolby Digital) and Auto
+Off. What the console can't take says so, as Blades' Family Settings do:
+Video ("Cannot Change. Shown Only", as Blades' Display), Parental Control and
+Live Today ("Not Available"). Network shows the console's IP address, and
+System Info's "K:" its system version.
+
+It adds these items at the end of the list, in either look:
+
+- **Screen Saver**, **Remote Control**, **Clock Format** (Blades' Console
+  Settings items the dashboard hasn't): a yes/no question each, the console's
+  setting the other way (the clock screens follow the 12/24-hour one).
 - **Themes** (meta "Original Xbox"): "Switch to Blades?" (the dashboard's own
   question); yes relaunches SlopDash into Blades. Back + Start does the same.
 - **Look** (meta "Original" or "UIX Lite", only when UIX Lite is imported):

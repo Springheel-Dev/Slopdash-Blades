@@ -222,6 +222,25 @@ struct Host
         (void)unit; (void)totalBlocks; (void)freeBlocks;
         return false;
     }
+    // The console's own settings, which the Settings screens show and change
+    // (the ones Blades' Console Settings change too), by name: "language"
+    // (1 English .. 9 Portuguese: the dashboard's numbers are the 360's),
+    // "timezone" (the dashboard's list, kTimeZoneKeys: the 360's table, in the
+    // same order), "dst", "dstallowed" (the zone has daylight saving), "24hour",
+    // "audio" (0 mono, 1 stereo, 2 Dolby Surround), "dolby" (Dolby Digital),
+    // "autooff", "screensaver", "remote" (0 all channels, 1 the media remote
+    // only). -1: not known (the PC test's).
+    virtual int Setting(const std::wstring& name) { (void)name; return -1; }
+    virtual bool ChangeSetting(const std::wstring& name, int value) { (void)name; (void)value; return false; }
+    // The console's clock, set from a local date and time (Date.SetSystemClock).
+    virtual bool SetClock(int year, int month, int day, int hour, int minute)
+    {
+        (void)year; (void)month; (void)day; (void)hour; (void)minute;
+        return false;
+    }
+    // Words about the console for SlopDash's screens: "network" (its
+    // connection), "kernel" (its system version).
+    virtual std::wstring ConsoleText(const std::wstring& what) { (void)what; return L""; }
     virtual int IconCount() { return 0; }
     virtual std::wstring IconTitle(int i) { (void)i; return L""; }
     virtual void SelectIcon(int i) { (void)i; }
@@ -262,6 +281,10 @@ public:
     xs::Ref MakeNode(const xs::NodeDecl& d, xs::Scope* file);
     bool HostGlobal(const std::wstring& name, xs::Value& out);
     double Now() const { return now_; }
+    bool SetClock(int year, int month, int day, int hour, int minute)
+    {
+        return host->SetClock(year, month, day, hour, minute);
+    }
 
     // The levels (5CE90): GoTo.
     void GoTo(Level* l, bool back);

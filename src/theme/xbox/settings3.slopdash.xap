@@ -1,15 +1,28 @@
 //
-// SlopDash's own, not the dashboard's: two items at the end of the dashboard's
-// Settings list (settings3.xap), for SlopDash's themes and this theme's looks.
+// SlopDash's own, not the dashboard's: items at the end of the dashboard's
+// Settings list (settings3.xap), and what its own items do on the 360.
 // tools/xboxpak.py packs it into default.xpk as "+settings3.xap"; the engine
 // runs it in settings3.xap's own scope just after that file (xs_dash.cpp
 // LoadInline), and it wraps the file's functions, which the rest of the file
-// then calls by their names:
+// then calls by their names.
+//
+// The dashboard's own items change the console's settings, as Blades' Console
+// Settings do (the engine's theConfig: Clock, Time Zone, Daylight Saving,
+// Language, Audio, Dolby Digital, Auto Off). These it can't, so A says so
+// (as Blades' Family Settings do): Video (shown only, as Blades' Display),
+// Parental Control, Live Today. Network shows the connection.
+//
+// The items Blades has and the dashboard hasn't (each a yes/no question):
+//   Screen Saver    (meta Enabled or Disabled)
+//   Remote Control  (meta All Channels or Media Remote)
+//   Clock Format    (meta 12-Hour or 24-Hour; the clock screens follow it)
+// and SlopDash's:
 //   Themes   (meta "Original Xbox"): A asks to switch to Blades.
 //   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
 //            A asks to switch to the other look, which reloads the theme.
 // The words are SlopDash's (the dashboard's table has none for them), its
-// questions the dashboard's own (default.xap AskQuestion), its icons too.
+// questions and messages the dashboard's own (default.xap AskQuestion,
+// TellUser), its icons too.
 //
 
 var SlopDashStart = StartSettingsMenu;
@@ -27,16 +40,28 @@ function SlopDashItem()
     return sSettingsElements[nCurSettingsMenuItem];
 }
 
+function SlopDashAdd(strItem)
+{
+    sSettingsElements[nSettingsItemCount] = strItem;
+    nSettingsItemCount = nSettingsItemCount + 1;
+}
+
 function SlopDashStartSettingsMenu()
 {
     SlopDashStart();
-    sSettingsElements[nSettingsItemCount] = "Themes";
-    nSettingsItemCount = nSettingsItemCount + 1;
-    if (SlopDashHasLook("uix"))
+    // The console's clock format, not the language's
+    var n24 = SlopDashSetting("24hour");
+    if (n24 >= 0)
+        b24hour = n24 == 1;
+    if (SlopDashSetting("screensaver") >= 0)
     {
-        sSettingsElements[nSettingsItemCount] = "Look";
-        nSettingsItemCount = nSettingsItemCount + 1;
+        SlopDashAdd("Screen Saver");
+        SlopDashAdd("Remote Control");
+        SlopDashAdd("Clock Format");
     }
+    SlopDashAdd("Themes");
+    if (SlopDashHasLook("uix"))
+        SlopDashAdd("Look");
     UpdateSettingsMenu();
 }
 
@@ -44,42 +69,128 @@ function SlopDashUpdateRootMeta()
 {
     SlopDashMeta();
     var c = theSettingsMenu.children[0].children[0];
-    if (SlopDashItem() == "Themes")
-        c.metaPanel.children[0].geometry.text = "Original Xbox";
-    else if (SlopDashItem() == "Look")
+    var strItem = SlopDashItem();
+    var strMeta = "";
+    if (strItem == "Screen Saver")
+    {
+        if (SlopDashSetting("screensaver") == 1)
+            strMeta = theTranslator.Translate("ENABLED");
+        else
+            strMeta = theTranslator.Translate("DISABLED");
+    }
+    else if (strItem == "Remote Control")
+    {
+        if (SlopDashSetting("remote") == 0)
+            strMeta = "All Channels";
+        else
+            strMeta = "Media Remote";
+    }
+    else if (strItem == "Clock Format")
+    {
+        if (SlopDashSetting("24hour") == 1)
+            strMeta = "24-Hour";
+        else
+            strMeta = "12-Hour";
+    }
+    else if (strItem == "Themes")
+        strMeta = "Original Xbox";
+    else if (strItem == "Look")
     {
         if (SlopDashLook() == "uix")
-            c.metaPanel.children[0].geometry.text = "UIX Lite";
+            strMeta = "UIX Lite";
         else
-            c.metaPanel.children[0].geometry.text = "Original";
+            strMeta = "Original";
     }
+    else
+        return;
+    c.metaPanel.children[0].geometry.text = strMeta;
 }
 
 function SlopDashMenuIcon()
 {
     var c = theSettingsMenu.children[0].children[0];
-    if (SlopDashItem() == "Themes")
+    var strItem = SlopDashItem();
+    if (strItem == "Screen Saver")
+        ShowIcon(c.AutoOffIcon);
+    else if (strItem == "Remote Control")
         ShowIcon(c.ConsoleIcon);
-    else if (SlopDashItem() == "Look")
+    else if (strItem == "Clock Format")
+    {
+        UpdateClockHands();
+        ShowIcon(c.ClockIcon);
+    }
+    else if (strItem == "Themes")
+        ShowIcon(c.ConsoleIcon);
+    else if (strItem == "Look")
         ShowIcon(c.GlobeIcon);
     else
         SlopDashIcon();
 }
 
+// A yes to one of the questions: the setting the other way, and shown.
+function SlopDashToggle(strSetting)
+{
+    var nNow = SlopDashSetting(strSetting);
+    SlopDashChange(strSetting, 1 - nNow);
+    if (strSetting == "24hour")
+        b24hour = nNow == 0;
+    UpdateRootMeta();
+}
+
 function SlopDashOnADown()
 {
-    if (SlopDashItem() == "Themes")
+    var strItem = SlopDashItem();
+    if (strItem == "Screen Saver")
+    {
+        PlaySoundA();
+        if (SlopDashSetting("screensaver") == 1)
+            AskQuestion("Turn off the screen saver?", "theSettingsInline.children[0].SlopDashToggle(\"screensaver\")", "", 1);
+        else
+            AskQuestion("Turn on the screen saver?", "theSettingsInline.children[0].SlopDashToggle(\"screensaver\")", "", 1);
+    }
+    else if (strItem == "Remote Control")
+    {
+        PlaySoundA();
+        if (SlopDashSetting("remote") == 0)
+            AskQuestion("Use the Media Remote only?", "theSettingsInline.children[0].SlopDashToggle(\"remote\")", "", 1);
+        else
+            AskQuestion("Use remotes on all channels?", "theSettingsInline.children[0].SlopDashToggle(\"remote\")", "", 1);
+    }
+    else if (strItem == "Clock Format")
+    {
+        PlaySoundA();
+        if (SlopDashSetting("24hour") == 1)
+            AskQuestion("Use the 12-hour clock?", "theSettingsInline.children[0].SlopDashToggle(\"24hour\")", "", 1);
+        else
+            AskQuestion("Use the 24-hour clock?", "theSettingsInline.children[0].SlopDashToggle(\"24hour\")", "", 1);
+    }
+    else if (strItem == "Themes")
     {
         PlaySoundA();
         AskQuestion("Switch to Blades?", "SlopDashTheme(\"blades1888\")", "", 1);
     }
-    else if (SlopDashItem() == "Look")
+    else if (strItem == "Look")
     {
         PlaySoundA();
         if (SlopDashLook() == "uix")
             AskQuestion("Use the original look?", "SlopDashSetLook(\"\")", "", 1);
         else
             AskQuestion("Use the UIX Lite look?", "SlopDashSetLook(\"uix\")", "", 1);
+    }
+    else if ((strItem == theTranslator.Translate("PARENTAL CONTROL")) + (strItem == theTranslator.Translate("LIVE TODAY")))
+    {
+        PlaySoundA();
+        TellUser("Not Available", "");
+    }
+    else if (strItem == theTranslator.Translate("VIDEO"))
+    {
+        PlaySoundA();
+        TellUser("Cannot Change. Shown Only", "");
+    }
+    else if ((strItem == theTranslator.Translate("NETWORK")) * (SlopDashText("network") != ""))
+    {
+        PlaySoundA();
+        TellUser(SlopDashText("network"), "");
     }
     else
         SlopDashSelect();
