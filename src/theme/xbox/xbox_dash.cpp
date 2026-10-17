@@ -29,6 +29,7 @@
 
 #include <xtl.h>
 #include <d3dx9.h>
+#include <xgraphics.h>
 #include <math.h>
 #include <algorithm>
 #include <map>
@@ -152,6 +153,28 @@ void Free(Buffer& b)
     b.vb = NULL;
     b.ib = NULL;
     b.vertices = b.indices = 0;
+}
+
+// A texture from A R G B bytes (rows of w * 4), with its whole mip chain
+// (box-filtered): far and sloped panels sharp, not shimmering.
+IDirect3DTexture9* MakeTexture(IDirect3DDevice9* dev, const BYTE* argb, DWORD w, DWORD h)
+{
+    IDirect3DTexture9* t = NULL;
+    if (!w || !h || FAILED(dev->CreateTexture(w, h, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
+        return NULL;
+    IDirect3DSurface9* s = NULL;
+    RECT r = { 0, 0, (LONG)w, (LONG)h };
+    if (FAILED(t->GetSurfaceLevel(0, &s)) ||
+        FAILED(D3DXLoadSurfaceFromMemory(s, NULL, NULL, argb, D3DFMT_LIN_A8R8G8B8, w * 4, NULL, &r, FALSE, 0, 0,
+                                         D3DX_FILTER_NONE, 0)))
+    {
+        if (s) s->Release();
+        t->Release();
+        return NULL;
+    }
+    s->Release();
+    D3DXFilterTexture(t, NULL, 0, D3DX_FILTER_BOX);
+    return t;
 }
 
 bool MakeBuffer(IDirect3DDevice9* dev, const float* verts, DWORD nv, const WORD* idx, DWORD ni, Buffer& b)
@@ -324,15 +347,9 @@ public:
             std::string tex = r.name();
             DWORD w = r.u32(), h = r.u32();
             const BYTE* px = r.take(w * h * 4);
-            IDirect3DTexture9* t = NULL;
-            if (!px || FAILED(dev_->CreateTexture(w, h, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
-                continue;
-            D3DLOCKED_RECT lr;
-            t->LockRect(0, &lr, NULL, 0);
-            for (DWORD y = 0; y < h; y++)
-                memcpy((BYTE*)lr.pBits + y * lr.Pitch, px + y * w * 4, w * 4);
-            t->UnlockRect(0);
-            a->textures[tex] = t;
+            IDirect3DTexture9* t = px ? MakeTexture(dev_, px, w, h) : NULL;
+            if (t)
+                a->textures[tex] = t;
         }
         Log("xbox: %s.xpk: %u scripts, %u buffers, %u meshes, %u textures%s", name.c_str(),
             (unsigned)a->scripts.size(), (unsigned)a->buffers.size(), (unsigned)a->meshes.size(),
@@ -645,26 +662,19 @@ public:
         const std::vector<unsigned char>& data = AllGames()[game].icon;
         png::Image im;
         std::string error;
-        if (!data.empty() && png::Decode(&data[0], data.size(), im, error) && im.width && im.height &&
-            SUCCEEDED(dev_->CreateTexture(im.width, im.height, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
+        if (!data.empty() && png::Decode(&data[0], data.size(), im, error) && im.width && im.height)
         {
-            D3DLOCKED_RECT lr;
-            t->LockRect(0, &lr, NULL, 0);
-            for (unsigned y = 0; y < im.height; y++)
+            std::vector<BYTE> argb(im.width * im.height * 4);
+            for (size_t p = 0; p < argb.size(); p += 4)
             {
-                BYTE* row = (BYTE*)lr.pBits + y * lr.Pitch;
-                const unsigned char* px = &im.rgba[y * im.width * 4];
-                for (unsigned x = 0; x < im.width; x++)
-                {
-                    row[x * 4 + 0] = px[x * 4 + 3];     // A R G B (as the archives' are)
-                    row[x * 4 + 1] = px[x * 4 + 0];
-                    row[x * 4 + 2] = px[x * 4 + 1];
-                    row[x * 4 + 3] = px[x * 4 + 2];
-                }
+                argb[p + 0] = im.rgba[p + 3];       // A R G B (as the archives' are)
+                argb[p + 1] = im.rgba[p + 0];
+                argb[p + 2] = im.rgba[p + 1];
+                argb[p + 3] = im.rgba[p + 2];
             }
-            t->UnlockRect(0);
+            t = MakeTexture(dev_, &argb[0], im.width, im.height);
         }
-        else
+        if (!t)
             Log("xbox: icon of %s: %s", Narrow(AllGames()[game].name).c_str(), error.c_str());
         iconTextures_[game] = t;
         return t;
@@ -989,7 +999,15 @@ struct Item
     bool text;                  // words (drawn a hair nearer: on the panel they're printed on)
 };
 
-const Material kMagenta = { 2, 0, 0, 0, { 1, 0, 1, 1 }, { 0, 0, 0, 0 }, 0, 0 };
+// A frame's pass: the levels with the camera, or a Layer with its own viewpoint.
+struct Pass
+{
+    float view[16], proj[16];
+    std::vector<Item> items;
+    bool clearDepth;            // (a Layer's: drawn over what's there)
+};
+
+const Material kMagenta ={ 2, 0, 0, 0, { 1, 0, 1, 1 }, { 0, 0, 0, 0 }, 0, 0 };
 
 class Painter
 {
@@ -1259,8 +1277,8 @@ void ReadPad(Pad& p, dash::World& w)
 
 // The theme's run; "after" says what then: another theme ("blades1888").
 int Run(const std::string& folder, std::string& after);
-int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::string& folder, std::string& after,
-            bool& reload);
+struct Screen;
+int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, std::string& after, bool& reload);
 
 struct RunArgs
 {
@@ -1311,6 +1329,84 @@ int RunXboxDash(const std::string& folder)
 
 namespace {
 
+// The screen, drawn with 4x multisampling (edges smooth): a 720p frame's
+// samples don't fit in the 10 MB of EDRAM, so it's drawn in strips
+// (predicated tiling, as the XDK's PredicatedTiling sample does), each
+// resolved into one of two front buffers (one shown while the other's drawn)
+// and swapped to.
+struct Screen
+{
+    IDirect3DSurface9* target;
+    IDirect3DSurface9* depth;
+    IDirect3DTexture9* front[2];
+    D3DRECT tiles[4];
+    DWORD count, width, height, frame;
+    Screen() : target(NULL), depth(NULL), count(0), width(0), height(0), frame(0) { front[0] = front[1] = NULL; }
+    ~Screen()
+    {
+        if (target) target->Release();
+        if (depth) depth->Release();
+        for (int i = 0; i < 2; i++)
+            if (front[i]) front[i]->Release();
+    }
+    bool Make(IDirect3DDevice9* dev, DWORD w, DWORD h)
+    {
+        width = w;
+        height = h;
+        // Strips of whole 4x EDRAM tiles: 1280 x 720 in three of 256 (the
+        // sample's), 640 x 480 in one.
+        DWORD strip = h <= 480 ? h : 256;
+        strip = XGNextMultiple(strip, GPU_EDRAM_TILE_HEIGHT_4X);
+        for (count = 0; count * strip < h && count < 4; count++)
+        {
+            tiles[count].x1 = 0;
+            tiles[count].y1 = (LONG)(count * strip);
+            tiles[count].x2 = (LONG)w;
+            tiles[count].y2 = (LONG)(count * strip + strip < h ? count * strip + strip : h);
+        }
+        D3DSURFACE_PARAMETERS sp;
+        ZeroMemory(&sp, sizeof(sp));
+        DWORD tw = XGNextMultiple(w, GPU_EDRAM_TILE_WIDTH_4X);
+        if (FAILED(dev->CreateRenderTarget(tw, strip, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_4_SAMPLES, 0, FALSE, &target, &sp)))
+            return false;
+        sp.Base = target->Size / GPU_EDRAM_TILE_SIZE;
+        sp.HierarchicalZBase = 0;
+        if (FAILED(dev->CreateDepthStencilSurface(tw, strip, D3DFMT_D24S8, D3DMULTISAMPLE_4_SAMPLES, 0, FALSE, &depth,
+                                                  &sp)))
+            return false;
+        for (int i = 0; i < 2; i++)
+            if (FAILED(dev->CreateTexture(w, h, 1, 0, D3DFMT_LE_X8R8G8B8, D3DPOOL_DEFAULT, &front[i], NULL)))
+                return false;
+        Log("xbox: 4x MSAA %ux%u in %u strip%s", (unsigned)w, (unsigned)h, (unsigned)count, count == 1 ? "" : "s");
+        return true;
+    }
+    // The frame's start: the strip target set and the bracket opened.
+    void Begin(IDirect3DDevice9* dev)
+    {
+        dev->SetRenderTarget(0, target);
+        dev->SetDepthStencilSurface(depth);
+        D3DVIEWPORT9 vp = { 0, 0, width, height, 0.0f, 1.0f };
+        dev->SetViewport(&vp);
+        D3DVECTOR4 black = { 0, 0, 0, 0 };
+        dev->BeginTiling(0, count, tiles, &black, 1.0f, 0);
+    }
+    // Its end: each strip drawn and resolved into the hidden front buffer, shown at the next vblank.
+    void End(IDirect3DDevice9* dev)
+    {
+        D3DVECTOR4 black = { 0, 0, 0, 0 };
+        IDirect3DTexture9* to = front[frame++ & 1];
+        dev->EndTiling(D3DRESOLVE_RENDERTARGET0 | D3DRESOLVE_ALLFRAGMENTS | D3DRESOLVE_CLEARRENDERTARGET |
+                           D3DRESOLVE_CLEARDEPTHSTENCIL,
+                       NULL, to, &black, 1.0f, 0, NULL);
+        dev->SynchronizeToPresentationInterval();
+        dev->Swap(to, NULL);
+    }
+
+private:
+    Screen(const Screen&);
+    Screen& operator=(const Screen&);
+};
+
 int Run(const std::string& folder, std::string& after)
 {
     XVIDEO_MODE mode;
@@ -1322,35 +1418,55 @@ int Run(const std::string& folder, std::string& after)
     pp.BackBufferFormat = D3DFMT_A8R8G8B8;
     pp.FrontBufferFormat = D3DFMT_LE_X8R8G8B8;
     pp.MultiSampleType = D3DMULTISAMPLE_NONE;
-    pp.BackBufferCount = 1;
-    pp.EnableAutoDepthStencil = TRUE;
+    pp.BackBufferCount = 0;
+    pp.EnableAutoDepthStencil = FALSE;
+    pp.DisableAutoBackBuffer = TRUE;        // (the Screen's own)
+    pp.DisableAutoFrontBuffer = TRUE;
     pp.AutoDepthStencilFormat = D3DFMT_D24S8;
     pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
     pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     (void)d3d;
     IDirect3DDevice9* dev = NULL;
-    HRESULT hr = d3d->CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
+    HRESULT hr = d3d->CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_BUFFER_2_FRAMES,
+                                   &pp, &dev);
     if (FAILED(hr))
     {
         Log("xbox: CreateDevice: %08X", (unsigned)hr);
         return 1;
     }
-    for (;;)
+    int r = 1;
     {
-        bool reload = false;
-        int r = RunLook(dev, pp, folder, after, reload);
-        if (!reload)
-        {
-            // (the GPU idle and the device let go before another title runs:
-            // with it held, the relaunch never came)
-            dev->BlockUntilIdle();
-            dev->Release();
-            return r;
-        }
-        Log("xbox: the look changed: its world made again");
+        Screen screen;
+        if (!screen.Make(dev, pp.BackBufferWidth, pp.BackBufferHeight))
+            Log("xbox: the screen's targets couldn't be made");
+        else
+            for (;;)
+            {
+                bool reload = false;
+                r = RunLook(dev, screen, folder, after, reload);
+                if (!reload)
+                    break;
+                Log("xbox: the look changed: its world made again");
+            }
+        // (the GPU idle and the device let go before another title runs:
+        // with it held, the relaunch never came)
+        dev->BlockUntilIdle();
     }
+    dev->Release();
+    return r;
 }
+
+// The GPU idle (its frames all drawn) when a look's run ends.
+struct Idle
+{
+    IDirect3DDevice9* dev;
+    explicit Idle(IDirect3DDevice9* d) : dev(d) {}
+    ~Idle() { dev->BlockUntilIdle(); }
+
+private:
+    Idle& operator=(const Idle&);
+};
 
 // What a look's run made on the GPU, let go when it ends.
 struct Made
@@ -1381,8 +1497,7 @@ struct Made
 
 // One look's run on the device: its files, its world, its frames. "reload":
 // its look changed (Settings > Look), to run again with the new one.
-int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::string& folder, std::string& after,
-            bool& reload)
+int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, std::string& after, bool& reload)
 {
     // Its look: the dashboard as it was (the theme's folder), or one made over
     // it (RetroDash.ini xbox.look=uix: UIX Lite, imported into its own
@@ -1434,8 +1549,9 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
     Log("xbox: %s (%u ms)", ready ? "the dashboard's scripts running" : "not ready: back to Blades with Back + Start",
         (unsigned)(GetTickCount() - started));
 
-    float aspect = (float)pp.BackBufferWidth / pp.BackBufferHeight;
+    float aspect = (float)screen.width / screen.height;
     Painter painter(dev, files, world, sphere);
+    std::vector<Pass> passes;               // (kept: their items' room reused)
     Pad pad = { 0, false };
     started = GetTickCount();
     // A test without a pad: an "autotest" file in the theme's folder presses
@@ -1446,6 +1562,9 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
     std::vector<BYTE> none;
     world.trace = ReadAll(folder + "\\trace", none);
     std::string plan(steps.begin(), steps.end());
+    // (made last, so let go first: the GPU done with this look's buffers and
+    // textures before they're released, it running up to two frames behind)
+    Idle idle(dev);
     double nextStep = 2.0;
     size_t step = 0;
     if (autotest)
@@ -1497,23 +1616,15 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
                 world.Press(ev);
             nextStep = now + 1.5;
         }
-        dev->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+        // Every pass walked first (the text meshes and icons made: buffers
+        // locked): once the tiling bracket opens nothing may be made, locked
+        // or let go, its commands being played once for each strip.
+        size_t passCount = 0;
         if (ready)
         {
             world.Update(now);
             D3DXMATRIX identity;
             D3DXMatrixIdentity(&identity);
-            dev->SetVertexDeclaration(decl);
-            dev->SetVertexShader(vs);
-            dev->SetPixelShader(ps);
-            dev->SetRenderState(D3DRS_ZENABLE, TRUE);
-            dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-            dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-            dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-            dev->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
-            dev->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
-            dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-            dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
             painter.items.clear();
             painter.layers.clear();
             painter.Walk(world.root.get(), identity, 1, now);
@@ -1540,11 +1651,14 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
             // The levels with the camera, then each Layer over them with its own viewpoint.
             for (size_t pass = 0; pass <= painter.layers.size(); pass++)
             {
-                float view[16], proj[16];
+                if (passes.size() <= passCount)
+                    passes.resize(passCount + 1);
+                Pass& p = passes[passCount];
+                p.clearDepth = pass > 0;
                 if (pass == 0)
                 {
-                    ViewMatrix(world.camera.at, world.camera.q, view);
-                    Projection(world.camera.fov, aspect, proj);
+                    ViewMatrix(world.camera.at, world.camera.q, p.view);
+                    Projection(world.camera.fov, aspect, p.proj);
                 }
                 else
                 {
@@ -1570,55 +1684,80 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
                         q[0] = quat.x; q[1] = quat.y; q[2] = quat.z; q[3] = quat.w;
                         fov = vp->Num(L"fieldOfView", fov);
                     }
-                    ViewMatrix(at, q, view);
-                    Projection(fov, aspect, proj);
-                    dev->Clear(0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+                    ViewMatrix(at, q, p.view);
+                    Projection(fov, aspect, p.proj);
                 }
-                dev->SetVertexShaderConstantF(4, view, 4);
-                dev->SetVertexShaderConstantF(8, proj, 4);
-                for (size_t i = 0; i < painter.items.size(); i++)
-                {
-                    const Item& it = painter.items[i];
-                    const Material& m = *it.mat;
-                    float c1[4], c2[4], md[4] = { (float)m.mode, it.alpha, 0, 0 };
-                    memcpy(c1, m.c1, sizeof(c1));
-                    memcpy(c2, m.c2, sizeof(c2));
-                    // EggGlowPulse (render 00056F80): centre alpha (1 - |sin(t * 0.5 * pi)|) * 128 + 64, of 255.
-                    if (m.kind == 2)
-                        c2[3] = (float)(((1 - fabs(sin(now * 0.5 * kPi))) * 128 + 64) / 255.0);
-                    // EggGlow (render 00057000): clear at rest; when chosen its alpha flashes from 1 to 0 over 1.25 s.
-                    if (m.kind == 1)
-                    {
-                        double since = now - it.flashed;
-                        c2[3] = since >= 0 && since < 1.25 ? (float)(1 - since / 1.25) : 0.0f;
-                    }
-                    // The hilites (render 00056C70: GameHilite...): alpha a * ((1 - |sin(t * pi / 2)|) * 0.25 + 0.75).
-                    if (m.kind == 3)
-                        c1[3] *= (float)((1 - fabs(sin(now * 0.5 * kPi))) * 0.25 + 0.75);
-                    // The dashboard's own culling is D3DCULL_CCW (as the xbe sets it); the
-                    // spheres' too (their whole glass: the xemu recording, 2026-10-17).
-                    dev->SetRenderState(D3DRS_CULLMODE, m.cull ? D3DCULL_CCW : D3DCULL_NONE);
-                    // See-through materials write no depth, the opaque ones and the shell do.
-                    dev->SetRenderState(D3DRS_ZWRITEENABLE, m.translucent && m.rank == 0 ? FALSE : TRUE);
-                    // Words lie on (or a hair behind) the panels they're printed on: drawn a
-                    // little nearer, or a sloped panel hid part of them (Memory's "Xbox
-                    // Hard Disk" header showed "ISK").
-                    float bias = it.text ? -0.00002f : 0.0f, slope = it.text ? -1.0f : 0.0f;
-                    dev->SetRenderState(D3DRS_DEPTHBIAS, *(DWORD*)&bias);
-                    dev->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, *(DWORD*)&slope);
-                    dev->SetVertexShaderConstantF(0, (const float*)&it.m, 4);
-                    dev->SetPixelShaderConstantF(0, c1, 1);
-                    dev->SetPixelShaderConstantF(1, c2, 1);
-                    dev->SetPixelShaderConstantF(2, md, 1);
-                    dev->SetTexture(0, it.texture);
-                    dev->SetStreamSource(0, it.b->vb, 0, kStride);
-                    dev->SetIndices(it.b->ib);
-                    DWORD count = it.count ? it.count : it.b->indices;
-                    dev->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, it.b->vertices, it.start, count / 3);
-                }
+                p.items.swap(painter.items);
+                passCount++;
             }
         }
-        dev->Present(NULL, NULL, NULL, NULL);
+        screen.Begin(dev);
+        if (passCount)
+        {
+            dev->SetVertexDeclaration(decl);
+            dev->SetVertexShader(vs);
+            dev->SetPixelShader(ps);
+            dev->SetRenderState(D3DRS_ZENABLE, TRUE);
+            dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            dev->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+            dev->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+            // (the mip chains, and anisotropy for the panels seen edge-on)
+            dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
+            dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+            dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+            dev->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, 4);
+        }
+        for (size_t pi = 0; pi < passCount; pi++)
+        {
+            const Pass& p = passes[pi];
+            if (p.clearDepth)
+                dev->Clear(0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+            dev->SetVertexShaderConstantF(4, p.view, 4);
+            dev->SetVertexShaderConstantF(8, p.proj, 4);
+            for (size_t i = 0; i < p.items.size(); i++)
+            {
+                const Item& it = p.items[i];
+                const Material& m = *it.mat;
+                float c1[4], c2[4], md[4] = { (float)m.mode, it.alpha, 0, 0 };
+                memcpy(c1, m.c1, sizeof(c1));
+                memcpy(c2, m.c2, sizeof(c2));
+                // EggGlowPulse (render 00056F80): centre alpha (1 - |sin(t * 0.5 * pi)|) * 128 + 64, of 255.
+                if (m.kind == 2)
+                    c2[3] = (float)(((1 - fabs(sin(now * 0.5 * kPi))) * 128 + 64) / 255.0);
+                // EggGlow (render 00057000): clear at rest; when chosen its alpha flashes from 1 to 0 over 1.25 s.
+                if (m.kind == 1)
+                {
+                    double since = now - it.flashed;
+                    c2[3] = since >= 0 && since < 1.25 ? (float)(1 - since / 1.25) : 0.0f;
+                }
+                // The hilites (render 00056C70: GameHilite...): alpha a * ((1 - |sin(t * pi / 2)|) * 0.25 + 0.75).
+                if (m.kind == 3)
+                    c1[3] *= (float)((1 - fabs(sin(now * 0.5 * kPi))) * 0.25 + 0.75);
+                // The dashboard's own culling is D3DCULL_CCW (as the xbe sets it); the
+                // spheres' too (their whole glass: the xemu recording, 2026-10-17).
+                dev->SetRenderState(D3DRS_CULLMODE, m.cull ? D3DCULL_CCW : D3DCULL_NONE);
+                // See-through materials write no depth, the opaque ones and the shell do.
+                dev->SetRenderState(D3DRS_ZWRITEENABLE, m.translucent && m.rank == 0 ? FALSE : TRUE);
+                // Words lie on (or a hair behind) the panels they're printed on: drawn a
+                // little nearer, or a sloped panel hid part of them (Memory's "Xbox
+                // Hard Disk" header showed "ISK").
+                float bias = it.text ? -0.00002f : 0.0f, slope = it.text ? -1.0f : 0.0f;
+                dev->SetRenderState(D3DRS_DEPTHBIAS, *(DWORD*)&bias);
+                dev->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, *(DWORD*)&slope);
+                dev->SetVertexShaderConstantF(0, (const float*)&it.m, 4);
+                dev->SetPixelShaderConstantF(0, c1, 1);
+                dev->SetPixelShaderConstantF(1, c2, 1);
+                dev->SetPixelShaderConstantF(2, md, 1);
+                dev->SetTexture(0, it.texture);
+                dev->SetStreamSource(0, it.b->vb, 0, kStride);
+                dev->SetIndices(it.b->ib);
+                DWORD count = it.count ? it.count : it.b->indices;
+                dev->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, it.b->vertices, it.start, count / 3);
+            }
+        }
+        screen.End(dev);
     }
 }
 
