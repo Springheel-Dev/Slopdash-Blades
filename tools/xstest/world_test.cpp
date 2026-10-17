@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+std::string ReadFile(const std::string& path);
 std::string ReadFile(const std::string& path)
 {
     std::string out;
@@ -72,7 +73,51 @@ struct PcHost : dash::Host
         return true;
     }
     void LoadArchive(const std::wstring& archive) { printf("  [archive %s]\n", Narrow(archive).c_str()); }
-    bool FileExists(const std::wstring& path) { return path.find(L"xonlinedash.xbe") != std::wstring::npos; }
+    // The look's own files: <xpk folder>\files\c\... (dash::DashFile); an
+    // archive by its .xip path is there when its .xpk is.
+    std::string Local(const std::wstring& path)
+    {
+        std::wstring rel = dash::DashFile(path);
+        if (rel.empty()) return std::string();
+        std::string r = folder + "/files/";
+        for (size_t i = 0; i < rel.size(); i++) r += rel[i] == L'\\' ? '/' : (char)rel[i];
+        return r;
+    }
+    bool FileExists(const std::wstring& path)
+    {
+        if (path.find(L"xonlinedash.xbe") != std::wstring::npos) return true;
+        std::wstring low = path;
+        for (size_t i = 0; i < low.size(); i++) low[i] = (wchar_t)towlower(low[i]);
+        size_t x = low.find(L"xboxdashdata.185ead00\\");
+        if (x != std::wstring::npos && low.size() > 4 && low.compare(low.size() - 4, 4, L".xip") == 0)
+        {
+            std::string name = Narrow(low.substr(x + 22, low.size() - x - 26));
+            FILE* f = fopen((folder + "/" + name + ".xpk").c_str(), "rb");
+            if (f) fclose(f);
+            return f != NULL;
+        }
+        std::string l = Local(path);
+        FILE* f = l.empty() ? NULL : fopen(l.c_str(), "rb");
+        if (f) fclose(f);
+        return f != NULL;
+    }
+    bool ReadFile(const std::wstring& path, std::string& out)
+    {
+        std::string l = Local(path);
+        if (l.empty()) return false;
+        out = ReadFile(l);
+        return true;
+    }
+    static std::string ReadFile(const std::string& p) { return ::ReadFile(p); }
+    bool WriteFile(const std::wstring& path, const std::string& data)
+    {
+        std::string l = Local(path);
+        FILE* f = l.empty() ? NULL : fopen(l.c_str(), "wb");
+        if (!f) { printf("  [can't write %s]\n", Narrow(path).c_str()); return false; }
+        fwrite(data.data(), 1, data.size(), f);
+        fclose(f);
+        return true;
+    }
     void Launch(const std::wstring& what) { printf("  [launch %s]\n", Narrow(what).c_str()); }
 };
 

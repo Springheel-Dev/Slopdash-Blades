@@ -36,12 +36,14 @@
 #include <vector>
 
 #include "platform/log.h"
+#include "platform/settings.h"
 #include "platform/themes.h"
 #include "theme/xbox/xs_dash.h"
 
 namespace {
 
 const float kPi = 3.14159265f;
+const DWORD kNoFile = (DWORD)-1;       // GetFileAttributes's "none"
 
 enum { kPlain, kTextured, kSphere, kText };            // a material row's context
 
@@ -395,8 +397,79 @@ public:
         XGetVideoMode(&mode);
         return mode.fIsWideScreen ? 2 : 0;
     }
-    // (the Xbox Live item: the 5960 dashboard shows it when xodash is there)
-    bool FileExists(const std::wstring& path) { return path.find(L"xonlinedash.xbe") != std::wstring::npos; }
+    // The dashboard's own files, as the look's: <theme folder>\files\c\...
+    // (dash::DashFile). An archive by its .xip path is there when its .xpk is;
+    // xodash's xonlinedash.xbe is "there" (the 5960 dashboard shows its Xbox
+    // Live item for it).
+    std::string Local(const std::wstring& path)
+    {
+        std::wstring rel = dash::DashFile(path);
+        if (rel.empty())
+            return std::string();
+        std::string r = folder_ + "\\files\\";
+        for (size_t i = 0; i < rel.size(); i++)
+            r += rel[i] < 128 ? (char)rel[i] : '_';
+        return r;
+    }
+    bool FileExists(const std::wstring& path)
+    {
+        if (path.find(L"xonlinedash.xbe") != std::wstring::npos)
+            return true;
+        std::string low = Narrow(path);
+        size_t x = low.find("xboxdashdata.185ead00\\");
+        if (x != std::string::npos && low.size() > 4 && low.compare(low.size() - 4, 4, ".xip") == 0)
+            return GetFileAttributesA((folder_ + "\\" + low.substr(x + 22, low.size() - x - 26) + ".xpk").c_str()) !=
+                   kNoFile;
+        std::string l = Local(path);
+        return !l.empty() && GetFileAttributesA(l.c_str()) != kNoFile;
+    }
+    bool ReadFile(const std::wstring& path, std::string& out)
+    {
+        std::string l = Local(path);
+        std::vector<BYTE> d;
+        if (l.empty() || !ReadAll(l, d))
+            return false;
+        out.assign(d.begin(), d.end());
+        return true;
+    }
+    bool WriteFile(const std::wstring& path, const std::string& data)
+    {
+        std::string l = Local(path);
+        if (l.empty())
+            return false;
+        // (its folders first: files\c\UIX Configs)
+        for (size_t i = folder_.size() + 1; i < l.size(); i++)
+            if (l[i] == '\\')
+                CreateDirectoryA(l.substr(0, i).c_str(), NULL);
+        HANDLE h = CreateFileA(l.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return false;
+        DWORD put = 0;
+        BOOL ok = data.empty() || ::WriteFile(h, data.data(), (DWORD)data.size(), &put, NULL);
+        CloseHandle(h);
+        return ok && put == data.size();
+    }
+    void List(const std::wstring& path, std::vector<std::wstring>& folders, std::vector<std::wstring>& files)
+    {
+        std::string l = Local(path);
+        if (l.empty())
+            return;
+        if (l[l.size() - 1] != '\\')
+            l += '\\';
+        WIN32_FIND_DATAA f;
+        HANDLE h = FindFirstFileA((l + "*").c_str(), &f);
+        if (h == INVALID_HANDLE_VALUE)
+            return;
+        do
+        {
+            std::string n = f.cFileName;
+            if (n == "." || n == "..")
+                continue;
+            std::wstring w(n.begin(), n.end());
+            (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? folders : files).push_back(w);
+        } while (FindNextFileA(h, &f));
+        FindClose(h);
+    }
     void Launch(const std::wstring& what) { Log("xbox: launch %s: not on the 360", Narrow(what).c_str()); }
 
     std::map<wchar_t, Glyph> fonts[2];
@@ -850,9 +923,42 @@ void ReadPad(Pad& p, dash::World& w)
     }
 }
 
+int Run(const std::string& folder);
+
+struct RunArgs
+{
+    std::string folder;
+    int result;
+};
+
+DWORD WINAPI RunThread(LPVOID p)
+{
+    RunArgs* a = (RunArgs*)p;
+    a->result = Run(a->folder);
+    return 0;
+}
+
 }  // namespace
 
+// The scripts' interpreter recurses (a call, an expression, a statement each
+// a frame): on a thread of its own with a stack to match. On the title's own
+// stack UIX Lite's scripts (deeper than 5960's) ended SlopDash without a word.
 int RunXboxDash(const std::string& folder)
+{
+    RunArgs a;
+    a.folder = folder;
+    a.result = 1;
+    HANDLE h = CreateThread(NULL, 2 * 1024 * 1024, RunThread, &a, 0, NULL);
+    if (!h)
+        return Run(folder);
+    WaitForSingleObject(h, INFINITE);
+    CloseHandle(h);
+    return a.result;
+}
+
+namespace {
+
+int Run(const std::string& folder)
 {
     XVIDEO_MODE mode;
     XGetVideoMode(&mode);
@@ -877,7 +983,16 @@ int RunXboxDash(const std::string& folder)
         Log("xbox: CreateDevice: %08X", (unsigned)hr);
         return 1;
     }
-    Files files(dev, folder);
+    // Its look: the dashboard as it was (the theme's folder), or one made over
+    // it (RetroDash.ini xbox.look=uix: UIX Lite, imported into its own
+    // subfolder by tools/xboxpak.py --look; its config.ini in files\c\UIX Configs).
+    std::string look = GetSetting("xbox.look"), from = folder;
+    if (!look.empty() && GetFileAttributesA((folder + "\\" + look + "\\dash.xpk").c_str()) != kNoFile)
+        from = folder + "\\" + look;
+    else if (!look.empty())
+        Log("xbox: look %s: not imported (tools/xboxpak.py --look); the original", look.c_str());
+    Log("xbox: from %s", from.c_str());
+    Files files(dev, from);
     dash::World world(&files);
     Buffer sphere;
     IDirect3DVertexShader9* vs = NULL;
@@ -1051,3 +1166,5 @@ int RunXboxDash(const std::string& folder)
         dev->Present(NULL, NULL, NULL, NULL);
     }
 }
+
+}  // namespace

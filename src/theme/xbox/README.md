@@ -38,6 +38,30 @@ committed or shipped, and there are no look-alikes.
 `tools/xstest` runs the same world on the PC (MinGW g++), with pad presses,
 for finding faults without the console: `world_test <xpk folder> ddda.b`.
 
+## Looks: UIX Lite
+
+The theme can also run a look made over the dashboard: UIX Lite
+(github.com/OfficialTeamUIX/UIX-Lite, cloned to `Assets/UIX-Lite`, never
+committed). It is the dashboard's own scripts edited, with its own meshes and
+textures, so it runs on the same engine: `tools/xboxpak.py <5960 folder>
+<out> --look "Assets/UIX-Lite/Xip Source"` lays its files over the 5960
+archives (its scripts and textures replace theirs; its loose `.xm` meshes,
+each its own vertex and index list, are added), adds its own archives
+(controlpanel, uix_settings, skin) and takes dash.xpk from its xbe. It goes to
+`hdd:\RetroDash\Themes\xbox\uix\`, its `UIX Configs` (config.ini, xlate.ini)
+under `uix\files\c\`. `RetroDash.ini` `xbox.look=uix` picks it; the original
+is the default.
+
+It needs a few of the xbe's classes the original menus barely use:
+`Settings` (an ini file: `file`, `section`, GetValue, SetValue), `Folder` and
+`File` (a folder's `files` and `subFolders`), made by `new`. Its paths (`Y:\`,
+`C:\`, `\Device\Harddisk0\Partition2\`, `T:\`) are the look's own files
+(`dash::DashFile`). Its Launcher lists what's in its folders: nothing on the
+360 yet.
+
+The engine runs on a thread of its own with a 2 MB stack: on the title's own,
+UIX Lite's deeper scripts ended SlopDash.
+
 ## Read from xboxdash.xbe (5960)
 
 - **Transform** (matrix 4DBB0): scaling, then the rotation's quaternion
