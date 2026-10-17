@@ -64,20 +64,23 @@ def rot(x, y, z, a):
 
 
 def transform_matrix(f):
-    """VRML97: T * C * R * SR * S * -SR * -C."""
+    """The dashboard's own Transform, not VRML97's: T * R * S.
+
+    xboxdash.xbe 4DBB0 builds it on D3DX's row-vector matrices as scaling
+    (CF977, only when the scale isn't 1,1,1), then the rotation's quaternion
+    (CFA2F, skipped when its w is exactly 0; the quaternion is the rotation
+    made at 4DA40 with D3DXQuaternionRotationAxis), then the translation
+    (CF9D3): S * R * T, which is T * R * S for column vectors. Its center
+    (+54h) and scaleOrientation (+60h) are read from the scripts but never
+    used: with them, the Settings label's scale 7 0 7 under its active
+    scaleOrientation collapsed it (the user's console, 2026-10-17)."""
     t = f.get("translation", [0, 0, 0])
-    c = f.get("center", [0, 0, 0])
     r = f.get("rotation", [0, 0, 1, 0])
     s = f.get("scale", [1, 1, 1])
-    so = f.get("scaleOrientation", [0, 0, 1, 0])
     m = trans(*t)
-    m = mul(m, trans(*c))
-    m = mul(m, rot(*r))
-    m = mul(m, rot(*so))
-    m = mul(m, scale(*s))
-    m = mul(m, rot(so[0], so[1], so[2], -so[3]))
-    m = mul(m, trans(-c[0], -c[1], -c[2]))
-    return m
+    if math.cos(r[3] / 2) != 0:
+        m = mul(m, rot(*r))
+    return mul(m, scale(*s))
 
 
 # --- meshes ----------------------------------------------------------------------
@@ -139,6 +142,8 @@ def read_buffers(arc, n):
 class Exporter:
     def __init__(self):
         self.draws, self.spheres, self.labels = [], [], []
+        self.wavers = []
+        self.nodes, self.defs = [], {}
         self.buffers = {}               # (archive key, n) -> data
         self.archives = {}
 
@@ -187,7 +192,8 @@ class Exporter:
             self.spheres.append({"m": flat, "r": geo.fields.get("radius", [1])[0], "material": material})
         elif geo.type == "Text":
             self.labels.append({"m": flat, "text": geo.fields.get("text", ""), "material": material,
-                                "font": geo.fields.get("font", "")})
+                                "font": geo.fields.get("font", ""), "translate": geo.fields.get("translate") is True,
+                                "justify": geo.fields.get("justify", "left")})
 
 
 def argb(v):
@@ -206,12 +212,37 @@ def materials(folder):
     return out
 
 
-def main(folder, out):
+def english_strings(folder):
+    """The dashboard's own English string table (xboxdash.xbe's EnglishXlate
+    section: KEY="value" lines, UTF-16). A Text node with translate true shows
+    its key's value (MAIN menu "XONLINE" is "Xbox Live")."""
+    xbe = open(os.path.join(os.path.dirname(os.path.abspath(folder)), "xboxdash.xbe"), "rb").read()
+    out = {}
+    i = xbe.find("XONLINE=\"".encode("utf-16-le"))
+    if i < 0:
+        return out
+    start = xbe.rfind(b"\0\0\0\0", 0, i) + 4
+    start += (i - start) % 2
+    end = xbe.find(b"\0\0\0\0", i)
+    text = xbe[start:end + (end - start) % 2].decode("utf-16-le", "replace")
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "=" in line:
+            k, v = line.split("=", 1)
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] == '"':
+                out[k.strip()] = v[1:-1]
+    return out
+
+
+def build_scene(folder):
+    """The main menu as the dashboard first shows it: (exporter, camera)."""
     ex = Exporter()
     ex.archives["default"] = Archive(os.path.join(folder, "default.xip"))
     ex.archives["mainmenu5"] = Archive(os.path.join(folder, "mainmenu5.xip"))
     menu_text = ex.archives["mainmenu5"].blob("default.xap").decode("latin-1")
     nodes, functions, defs = xap.parse(menu_text)
+    ex.nodes, ex.defs = nodes, defs            # the tree, for tools/xboxscene.py
     # The 4-button layout (xodash present) and the default selection (Music),
     # as default.xap's onLoad and Update4ButtonMainMenu set them.
     for name, t in (("Main_memory_ringpin_3", (62.779999, 13.892000, 102.000000)),
@@ -235,12 +266,26 @@ def main(folder, out):
     arc = ex.archives["default"]
     off, prims, typ, _ = arc.raw["inner_cell-faces.xm"]
     flat = [shell[i][j] for j in range(4) for i in range(4)]
+    # Both inside default.xap's Waver { rpm 0.75 }: its axis and field are the
+    # class's defaults (xboxdash.xbe 4EA20: axis 0 1 0, field pi/4).
     ex.draws.append({"name": "inner_cell", "material": "InnerWall_01", "texture": "cellwall.bmp", "m": flat,
-                     "buffer": ex.buffer("default", off >> 24), "start": off & 0xFFFFFF, "count": prims * 3})
-    ex.spheres.append({"m": flat, "r": 1.0, "material": "InnerWall_02"})
+                     "buffer": ex.buffer("default", off >> 24), "start": off & 0xFFFFFF, "count": prims * 3,
+                     "waver": 0})
+    ex.spheres.append({"m": flat, "r": 1.0, "material": "InnerWall_02", "waver": 0})
+    ex.wavers = [{"axis": [0.0, 1.0, 0.0], "rpm": 0.75, "field": math.pi / 4}]
 
     camera = {"fov": 1.3, "orientation": [-0.177400, -0.983500, -0.036250, -0.045440],
               "position": [11.180000, -32.299999, 174.300003]}
+    # The labels' words, as the dashboard shows them (translate true: its table).
+    strings = english_strings(folder)
+    for l in ex.labels:
+        if l.get("translate") and l["text"] in strings:
+            l["text"] = strings[l["text"]]
+    return ex, camera
+
+
+def main(folder, out):
+    ex, camera = build_scene(folder)
     # Binary: per buffer, float32 pos/nrm/uv and uint16 indices, base64.
     bufs = {}
     for k, b in ex.buffers.items():
@@ -266,6 +311,7 @@ def main(folder, out):
         else:
             print("missing texture", url)
     scene = {"camera": camera, "draws": ex.draws, "spheres": ex.spheres, "labels": ex.labels, "buffers": bufs,
+             "wavers": ex.wavers,
              "colours": MATERIAL_COLOURS, "textures": textures, "materials": materials(folder)}
     page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "xbox_preview.html"),
                 encoding="utf-8").read()
