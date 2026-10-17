@@ -211,6 +211,12 @@ struct Host
     virtual bool HasLook(const std::wstring& look) { (void)look; return false; }
     virtual void SetLook(const std::wstring& look) { (void)look; }
     virtual void SwitchTheme(const std::wstring& id) { (void)id; }
+    // The titles with icons (UIX Lite's Launcher's icon grid,
+    // theIconSelector): how many, each one's title ID (8 hex digits), and the
+    // one to show (setSelImage: the SelectedIcon material draws it).
+    virtual int IconCount() { return 0; }
+    virtual std::wstring IconTitle(int i) { (void)i; return L""; }
+    virtual void SelectIcon(int i) { (void)i; }
 };
 
 // A dashboard path as a file of the look's own (its "files" folder): its C

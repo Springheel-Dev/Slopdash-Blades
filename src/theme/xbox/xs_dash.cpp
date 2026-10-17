@@ -777,6 +777,20 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
         // (else: edits, with nothing to edit yet)
         return true;
     }
+    if (c == L"SavedGameGrid" && def == L"theIconSelector")
+    {
+        // UIX Lite's Launcher's icon grid: the host's titles with icons.
+        if (name == L"IsDevUnitReady") out = Value::Bool(true);
+        else if (name == L"GetTitleCount") out = Value::Number(h->IconCount());
+        else if (name == L"GetTitleID") out = Value::String(h->IconTitle(args.empty() ? 0 : args[0].ToInt()));
+        else if (name == L"setSelImage")
+        {
+            Value cur;
+            Get(*world, L"curTitle", cur);
+            h->SelectIcon(cur.ToInt());
+        }
+        return true;
+    }
     if (c == L"SavedGameGrid")
     {
         // (the drive is there: UIX Lite's Launcher asks its icon grid first)

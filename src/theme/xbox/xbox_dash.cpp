@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include "core/png.h"
 #include "platform/log.h"
 #include "platform/launcher.h"
 #include "platform/scanner.h"
@@ -187,9 +188,12 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : launchGame(-1), lookChanged(false), dev_(dev), folder_(folder) {}
+        : launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
+        for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
+            if (i->second)
+                i->second->Release();
         for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
         {
             for (size_t b = 0; b < i->second->buffers.size(); b++)
@@ -570,8 +574,92 @@ public:
         return -1;
     }
 
+    // The icons (UIX Lite shows the chosen title's: icons.ini names each
+    // folder's title ID, its icon grid finds it, SelectedIcon draws it): the
+    // library's games that have an icon (a PNG from their package or XDBF).
+    void MakeIcons()
+    {
+        icons.clear();
+        const std::vector<library::Game>& all = AllGames();
+        for (size_t i = 0; i < all.size(); i++)
+            if (all[i].titleId && !all[i].icon.empty())
+                icons.push_back(i);
+    }
+    int IconCount() { return (int)icons.size(); }
+    std::wstring IconTitle(int i)
+    {
+        wchar_t b[12] = L"";
+        if (i >= 0 && i < (int)icons.size())
+            _snwprintf_s(b, 12, _TRUNCATE, L"%08x", AllGames()[icons[i]].titleId);
+        return b;
+    }
+    void SelectIcon(int i)
+    {
+        int game = i >= 0 && i < (int)icons.size() ? (int)icons[i] : -1;
+        if (game != selectedIcon)
+            iconChanged = true;
+        selectedIcon = game;
+    }
+    // icons.ini: [default] <folder>=<title ID> (harddrive.xap UpdateTrackList).
+    std::string Icons()
+    {
+        std::string out = "[default]\r\n";
+        const std::vector<library::Game>& all = AllGames();
+        for (size_t i = 0; i < icons.size(); i++)
+        {
+            size_t g = icons[i];
+            if (g >= tokens.size())
+                continue;
+            char id[12];
+            _snprintf_s(id, sizeof(id), _TRUNCATE, "%08x", all[g].titleId);
+            for (size_t k = 0; k < tokens[g].size(); k++)
+                out += (char)tokens[g][k];
+            out += std::string("=") + id + "\r\n";
+        }
+        return out;
+    }
+    // A game's icon as a texture (made the first time it's shown).
+    IDirect3DTexture9* IconTexture(int game)
+    {
+        if (game < 0 || game >= (int)AllGames().size())
+            return NULL;
+        std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.find(game);
+        if (i != iconTextures_.end())
+            return i->second;
+        IDirect3DTexture9* t = NULL;
+        const std::vector<unsigned char>& data = AllGames()[game].icon;
+        png::Image im;
+        std::string error;
+        if (!data.empty() && png::Decode(&data[0], data.size(), im, error) && im.width && im.height &&
+            SUCCEEDED(dev_->CreateTexture(im.width, im.height, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
+        {
+            D3DLOCKED_RECT lr;
+            t->LockRect(0, &lr, NULL, 0);
+            for (unsigned y = 0; y < im.height; y++)
+            {
+                BYTE* row = (BYTE*)lr.pBits + y * lr.Pitch;
+                const unsigned char* px = &im.rgba[y * im.width * 4];
+                for (unsigned x = 0; x < im.width; x++)
+                {
+                    row[x * 4 + 0] = px[x * 4 + 3];     // A R G B (as the archives' are)
+                    row[x * 4 + 1] = px[x * 4 + 0];
+                    row[x * 4 + 2] = px[x * 4 + 1];
+                    row[x * 4 + 3] = px[x * 4 + 2];
+                }
+            }
+            t->UnlockRect(0);
+        }
+        else
+            Log("xbox: icon of %s: %s", Narrow(AllGames()[game].name).c_str(), error.c_str());
+        iconTextures_[game] = t;
+        return t;
+    }
+
     std::vector<std::wstring> tokens;   // each AllGames() entry's Launcher name
     int launchGame;                     // the Launcher's choice (-1: none), for the main thread
+    std::vector<size_t> icons;          // the games with icons (AllGames() indices)
+    int selectedIcon;                   // the icon SelectedIcon shows (-1: none)
+    bool iconChanged;                   // (its fade-in starts again)
 
     bool FileExists(const std::wstring& path)
     {
@@ -592,6 +680,11 @@ public:
         std::string l = Local(path);
         std::vector<BYTE> d;
         bool cache = !tokens.empty() && Ends(Narrow(path), "uix configs\\cache.ini");
+        if (!tokens.empty() && Ends(Narrow(path), "uix configs\\icons.ini"))
+        {
+            out = Icons();
+            return true;
+        }
         if (l.empty() || (!ReadAll(l, d) && !cache))
             return false;
         out.assign(d.begin(), d.end());
@@ -671,6 +764,7 @@ private:
     IDirect3DDevice9* dev_;
     std::string folder_;
     std::map<std::string, Archive*> archives_;
+    std::map<int, IDirect3DTexture9*> iconTextures_;
 };
 
 // A unit sphere, as the preview builds VRML's Sphere (its winding is ours).
@@ -829,7 +923,10 @@ const char kShaders[] =
     "    else if (mode.x < 3.5) o = tex2D(tex, i.uv) * c1;\n"
     "    else if (mode.x < 4.5) o = tex2D(tex, i.uv) * diffuse;\n"
     // 5: a backing's own texture (xboxdash.xbe 56110): alpha clamp((1 - r) * a, 0, b)
-    "    else { o = c1; o.a *= clamp((1 - length(i.uv * 2 - 1)) * c2.x, 0, c2.y); }\n"
+    "    else if (mode.x < 5.5) { o = c1; o.a *= clamp((1 - length(i.uv * 2 - 1)) * c2.x, 0, c2.y); }\n"
+    // 6: a title's icon in its pod, masked to a circle: whole to c2.z from the
+    // middle, clear by c2.x (inside the orb's green rim; SlopDash's, the user's ask)
+    "    else { o = tex2D(tex, i.uv) * c1; o.a *= saturate((c2.x - length(i.uv * 2 - 1)) / (c2.x - c2.z)); }\n"
     "    o.a *= mode.y;\n"
     "    return o;\n"
     "}\n";
@@ -879,7 +976,7 @@ class Painter
 {
 public:
     Painter(IDirect3DDevice9* dev, Files& files, dash::World& world, const Buffer& sphere)
-        : dev_(dev), files_(files), world_(world), sphere_(sphere) {}
+        : now_(0), iconShown_(0), dev_(dev), files_(files), world_(world), sphere_(sphere) {}
 
     std::vector<Item> items;                // this frame's, in the order they're drawn
     std::vector<dash::Node*> layers;        // drawn after, each with its viewpoint
@@ -887,6 +984,7 @@ public:
 
     void Walk(dash::Node* n, const D3DXMATRIX& parent, float alpha, double now)
     {
+        now_ = now;
         if (!n || !n->Visible())
             return;
         const std::wstring& t = n->type;
@@ -1053,8 +1151,29 @@ private:
         else
             return;
         it.mat = Look(mat ? mat->Str(L"name") : L"", context);
+        // SelectedIcon (render 572D0): the title image setSelImage chose, fading
+        // in over 0.25 s (its alpha (now - shown) * 4, to 1).
+        if (mat && mat->Str(L"name") == L"SelectedIcon" && context == kTextured)
+        {
+            if (files_.iconChanged)
+            {
+                files_.iconChanged = false;
+                iconShown_ = now_;
+            }
+            IDirect3DTexture9* icon = files_.IconTexture(files_.selectedIcon);
+            if (icon)
+            {
+                it.texture = icon;
+                it.mat = &kIcon;
+                double fade = (now_ - iconShown_) * 4;
+                it.alpha *= (float)(fade < 1 ? fade : 1);
+            }
+        }
         items.push_back(it);
     }
+
+    static const Material kIcon;
+    double now_, iconShown_;
 
     IDirect3DDevice9* dev_;
     Files& files_;
@@ -1062,6 +1181,9 @@ private:
     const Buffer& sphere_;
     Painter& operator=(const Painter&);
 };
+
+// A title's icon: its texture, masked to a circle (mode 6), see-through, both sides.
+const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.8f, 0, 0.55f, 0 }, 0, 1 };
 
 // The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
 struct Pad
@@ -1266,6 +1388,7 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
             ScanLibrary();
         scanned = true;
         files.MakeTokens();
+        files.MakeIcons();
     }
     dash::World world(&files);
     Made made;
