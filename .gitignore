@@ -9,6 +9,11 @@ __pycache__/
 # they come out (history included): the extracted resources (*.xex, *.xzp,
 # *.xur, *.xma, *.xtt, res/) and Assets/.
 
+# UIX Lite (github.com/OfficialTeamUIX/UIX-Lite), cloned for the Original Xbox
+# theme's UIX look: its own repo, no licence stated, Microsoft-derived XIPs and
+# XBE. Read by tools/xboxscene.py only; never committed here.
+Assets/UIX-Lite/
+
 # Images fetched from the Wayback Machine for choosing (tools/wayback_images.py);
 # the chosen ones go into the theme.
 Assets/xboxcom/

@@ -35,6 +35,7 @@
 #include "platform/xconfig.h"
 #include "theme/blades.h"
 #include "theme/blades1888.h"
+#include "theme/xbox/xbox_dash.h"
 #include "platform/stand_ins.h"
 #include "theme/blades_classes.inc"
 #include "theme/blades1888_classes.inc"
@@ -1173,6 +1174,9 @@ int __cdecl main()
     Mount("usb:", "\\Device\\Mass0");
     Mount("dvd:", "\\Device\\Cdrom0");          // the disc tray
 
+    // The Original Xbox theme draws its own 3D scene, without XUI.
+    if (StartupTheme() == "xbox")
+        return RunXboxDash(ThemeFolder("xbox"));
     g_launch = StartupTheme() == "blades1888";
     if (g_launch)
     {

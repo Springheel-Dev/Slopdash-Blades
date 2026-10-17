@@ -195,11 +195,19 @@ function draw() {
   gl.uniform1f(u.alpha, 1);
   // Opaque first, then translucent without depth writes (the dashboard's falloff surfaces are see-through).
   const items = [];
+  // A Waver (xboxdash.xbe 4EAF0): angle = sin(rpm * t * pi/60) * field * 0.5, about its axis,
+  // t the dashboard's clock in seconds; its children drawn rotated by that (4E8C0).
+  const t = performance.now() / 1000;
+  const waved = (m, w) => {
+    if (w === undefined || !SCENE.wavers || !SCENE.wavers[w]) return m;
+    const W = SCENE.wavers[w], a = Math.sin(W.rpm * t * Math.PI / 60) * W.field * 0.5;
+    return mat4mul(m, axisAngle(W.axis[0], W.axis[1], W.axis[2], a));
+  };
   for (const s of SCENE.spheres) {
-    items.push({ buf: sphere, count: sphere.count, start: 0, m: mat4mul(new Float32Array(s.m), scaleM(s.r)), material: s.material, tex: null });
+    items.push({ buf: sphere, count: sphere.count, start: 0, m: mat4mul(waved(new Float32Array(s.m), s.waver), scaleM(s.r)), material: s.material, tex: null });
   }
   for (const d of SCENE.draws)
-    items.push({ buf: bufs[d.buffer], count: d.count, start: d.start, m: new Float32Array(d.m), material: d.material, tex: d.texture && textures[d.texture] });
+    items.push({ buf: bufs[d.buffer], count: d.count, start: d.start, m: waved(new Float32Array(d.m), d.waver), material: d.material, tex: d.texture && textures[d.texture] });
   // The dashboard's order: the level's contents first, then its shell (the backdrop sphere,
   // then the wall). Depth writes stay on for every material (the device default; no falloff
   // material turns them off), so wherever a menu part is - even its faint, almost clear parts -

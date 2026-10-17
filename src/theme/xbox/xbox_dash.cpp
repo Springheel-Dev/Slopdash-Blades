@@ -1,0 +1,1053 @@
+// The Original Xbox theme: the 5960 dashboard run as it ran, its own scene
+// scripts (.xap) driving it (see xs.h, xs_dash.h and README.md).
+//
+// tools/xboxpak.py turns the user's dashboard files into .xpk files on the
+// console (the theme's folder): one per .xip archive (its scripts, meshes and
+// textures) and dash.xpk (the fonts, the English strings, the materials).
+// This loads them as the scripts ask (an Inline's url, a Level's archive),
+// runs the world (xs_dash.cpp) and draws it as the dashboard does
+// (xboxdash.xbe 5960):
+//   - Transforms (4DBB0, on D3DX's row-vector matrices): scaling, then the
+//     rotation's quaternion (skipped when w is exactly 0), then translation;
+//     center and scaleOrientation unused. Their alpha multiplies the global
+//     fade for everything under it (4E2DF).
+//   - Wavers and Spinners: a turn about their axis (negated: the dashboard
+//     turns them in Direct3D's left-handed space, 4F8B0, where this draws in
+//     the scripts' right-handed one; the other way the shell swayed
+//     backwards: the user, 2026-10-17).
+//   - Levels (5CD80): only the current one and, while a switch lasts, the
+//     one before it, cross-fading; each its shell (the backdrop sphere, then
+//     the cell wall), then its children in the scene's order (no sorting).
+//   - Layers: over the levels, each with its own viewpoint.
+//   - Text (CTextNode): the dashboard's own glyphs, flat triangles; "<clock>"
+//     the date and the time (3CE90).
+//   - The materials (dash.xpk, from the xbe's table): falloff (vertex shader
+//     1, 001754F0: colour 1 at the silhouette to colour 2 face-on, by |N.V|),
+//     solid, texture x colour, the cell wall's texture x falloff, the
+//     backings' own radial texture; the see-through ones write no depth.
+#include "theme/xbox/xbox_dash.h"
+
+#include <xtl.h>
+#include <d3dx9.h>
+#include <math.h>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "platform/log.h"
+#include "platform/themes.h"
+#include "theme/xbox/xs_dash.h"
+
+namespace {
+
+const float kPi = 3.14159265f;
+
+enum { kPlain, kTextured, kSphere, kText };            // a material row's context
+
+struct Material
+{
+    BYTE mode, translucent, cull, kind;
+    float c1[4], c2[4];
+    DWORD rank, known;
+};
+
+struct Glyph
+{
+    float advance;
+    std::vector<float> xy;
+    std::vector<WORD> idx;
+};
+
+struct Buffer
+{
+    IDirect3DVertexBuffer9* vb;
+    IDirect3DIndexBuffer9* ib;
+    DWORD vertices, indices;
+    Buffer() : vb(NULL), ib(NULL), vertices(0), indices(0) {}
+};
+
+struct Mesh
+{
+    int buffer;
+    DWORD start, count;
+};
+
+// An archive's .xpk, loaded.
+struct Archive
+{
+    std::map<std::string, std::string> scripts;
+    std::vector<Buffer> buffers;
+    std::map<std::string, Mesh> meshes;
+    std::map<std::string, IDirect3DTexture9*> textures;
+};
+
+// The file, read on the 360 (big-endian, as written): numbers as they are.
+class Reader
+{
+public:
+    Reader(const std::vector<BYTE>& d) : d_(&d), at_(0), ok_(true) {}
+    bool ok() const { return ok_; }
+    const BYTE* take(size_t n)
+    {
+        if (!ok_ || at_ + n > d_->size())
+        {
+            ok_ = false;
+            return NULL;
+        }
+        const BYTE* p = &(*d_)[at_];
+        at_ += n;
+        return p;
+    }
+    DWORD u32() { const BYTE* p = take(4); return p ? *(const DWORD*)p : 0; }
+    float f32() { const BYTE* p = take(4); return p ? *(const float*)p : 0.0f; }
+    BYTE u8() { const BYTE* p = take(1); return p ? *p : 0; }
+    void pad() { at_ = (at_ + 3) & ~(size_t)3; }
+    std::string name()
+    {
+        const BYTE* p = take(2);
+        WORD n = p ? *(const WORD*)p : 0;
+        const BYTE* s = take(n);
+        pad();
+        return s ? std::string((const char*)s, n) : std::string();
+    }
+    std::wstring text()
+    {
+        const BYTE* p = take(2);
+        WORD n = p ? *(const WORD*)p : 0;
+        const BYTE* s = take(n * 2);
+        pad();
+        return s ? std::wstring((const wchar_t*)s, n) : std::wstring();
+    }
+
+private:
+    const std::vector<BYTE>* d_;
+    size_t at_;
+    bool ok_;
+};
+
+bool ReadAll(const std::string& path, std::vector<BYTE>& out)
+{
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD size = GetFileSize(h, NULL), got = 0;
+    out.resize(size);
+    BOOL r = size ? ReadFile(h, &out[0], size, &got, NULL) : TRUE;
+    CloseHandle(h);
+    return r && got == size;
+}
+
+const DWORD kStride = 32;      // float position[3], normal[3], uv[2]
+
+void Free(Buffer& b)
+{
+    if (b.vb) b.vb->Release();
+    if (b.ib) b.ib->Release();
+    b.vb = NULL;
+    b.ib = NULL;
+    b.vertices = b.indices = 0;
+}
+
+bool MakeBuffer(IDirect3DDevice9* dev, const float* verts, DWORD nv, const WORD* idx, DWORD ni, Buffer& b)
+{
+    b.vertices = nv;
+    b.indices = ni;
+    b.vb = NULL;
+    b.ib = NULL;
+    if (!nv || !ni)
+        return true;
+    if (FAILED(dev->CreateVertexBuffer(nv * kStride, 0, 0, D3DPOOL_DEFAULT, &b.vb, NULL)) ||
+        FAILED(dev->CreateIndexBuffer(ni * 2, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &b.ib, NULL)))
+        return false;
+    void* p = NULL;
+    b.vb->Lock(0, 0, &p, 0);
+    memcpy(p, verts, nv * kStride);
+    b.vb->Unlock();
+    b.ib->Lock(0, 0, &p, 0);
+    memcpy(p, idx, ni * 2);
+    b.ib->Unlock();
+    return true;
+}
+
+std::string Narrow(const std::wstring& w)
+{
+    std::string s;
+    for (size_t i = 0; i < w.size(); i++)
+        s += (char)(w[i] < 128 ? towlower(w[i]) : '?');
+    return s;
+}
+
+// --- the theme's files ------------------------------------------------------------------------
+class Files : public dash::Host
+{
+public:
+    Files(IDirect3DDevice9* dev, const std::string& folder) : dev_(dev), folder_(folder) {}
+
+    // dash.xpk: the fonts, the strings, the materials.
+    bool LoadDash(std::map<std::wstring, std::wstring>& strings)
+    {
+        std::vector<BYTE> d;
+        if (!ReadAll(folder_ + "\\dash.xpk", d))
+        {
+            Log("xbox: no dash.xpk in %s (tools/xboxpak.py makes it from the dashboard's files)", folder_.c_str());
+            return false;
+        }
+        Reader r(d);
+        const BYTE* magic = r.take(4);
+        if (!magic || memcmp(magic, "XPK1", 4) || r.u32() != 2)
+            return false;
+        DWORD n = r.u32();
+        for (DWORD f = 0; f < n && r.ok(); f++)
+        {
+            DWORD count = r.u32();
+            for (DWORD g = 0; g < count && r.ok(); g++)
+            {
+                wchar_t c = (wchar_t)r.u32();
+                Glyph gl;
+                gl.advance = r.f32();
+                DWORD nv = r.u32(), ni = r.u32();
+                const float* xy = (const float*)r.take(nv * 8);
+                const WORD* idx = (const WORD*)r.take(ni * 2);
+                r.pad();
+                if (xy) gl.xy.assign(xy, xy + nv * 2);
+                if (idx) gl.idx.assign(idx, idx + ni);
+                if (f < 2)
+                    fonts[f][c] = gl;
+            }
+        }
+        n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            std::string k = r.name();
+            std::wstring key(k.begin(), k.end());
+            strings[key] = r.text();
+        }
+        n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            std::string name = r.name();
+            std::vector<Material>& rows = materials[std::wstring(name.begin(), name.end())];
+            rows.resize(4);
+            for (int c = 0; c < 4; c++)
+            {
+                Material& m = rows[c];
+                m.mode = r.u8();
+                m.translucent = r.u8();
+                m.cull = r.u8();
+                m.kind = r.u8();
+                for (int k = 0; k < 4; k++) m.c1[k] = r.f32();
+                for (int k = 0; k < 4; k++) m.c2[k] = r.f32();
+                m.rank = r.u32();
+                m.known = r.u32();
+            }
+        }
+        Log("xbox: dash.xpk: %u strings, %u materials", (unsigned)strings.size(), (unsigned)materials.size());
+        return r.ok();
+    }
+
+    Archive* Get(const std::string& name)
+    {
+        std::map<std::string, Archive*>::iterator i = archives_.find(name);
+        if (i != archives_.end())
+            return i->second;
+        Archive* a = new Archive;
+        archives_[name] = a;
+        std::vector<BYTE> d;
+        if (!ReadAll(folder_ + "\\" + name + ".xpk", d))
+        {
+            Log("xbox: no %s.xpk", name.c_str());
+            return a;
+        }
+        Reader r(d);
+        const BYTE* magic = r.take(4);
+        if (!magic || memcmp(magic, "XPK1", 4) || r.u32() != 1)
+            return a;
+        DWORD n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            std::string file = r.name();
+            DWORD len = r.u32();
+            const BYTE* p = r.take(len);
+            r.pad();
+            if (p)
+                a->scripts[file] = std::string((const char*)p, len);
+        }
+        n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            DWORD nv = r.u32();
+            const float* verts = (const float*)r.take(nv * kStride);
+            DWORD ni = r.u32();
+            const WORD* idx = (const WORD*)r.take(ni * 2);
+            r.pad();
+            Buffer b;
+            if (verts && idx)
+                MakeBuffer(dev_, verts, nv, idx, ni, b);
+            a->buffers.push_back(b);
+        }
+        n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            std::string mesh = r.name();
+            Mesh m;
+            m.buffer = (int)r.u32();
+            m.start = r.u32();
+            m.count = r.u32();
+            if (m.buffer < (int)a->buffers.size())
+                a->meshes[mesh] = m;
+        }
+        n = r.u32();
+        for (DWORD i = 0; i < n && r.ok(); i++)
+        {
+            std::string tex = r.name();
+            DWORD w = r.u32(), h = r.u32();
+            const BYTE* px = r.take(w * h * 4);
+            IDirect3DTexture9* t = NULL;
+            if (!px || FAILED(dev_->CreateTexture(w, h, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
+                continue;
+            D3DLOCKED_RECT lr;
+            t->LockRect(0, &lr, NULL, 0);
+            for (DWORD y = 0; y < h; y++)
+                memcpy((BYTE*)lr.pBits + y * lr.Pitch, px + y * w * 4, w * 4);
+            t->UnlockRect(0);
+            a->textures[tex] = t;
+        }
+        Log("xbox: %s.xpk: %u scripts, %u buffers, %u meshes, %u textures%s", name.c_str(),
+            (unsigned)a->scripts.size(), (unsigned)a->buffers.size(), (unsigned)a->meshes.size(),
+            (unsigned)a->textures.size(), r.ok() ? "" : " (cut short)");
+        return a;
+    }
+
+    // A mesh or texture by its file's archive, else the dashboard's own
+    // (default.xip's: the cell wall, the hilite textures), else any loaded.
+    const Mesh* FindMesh(const std::wstring& archive, const std::wstring& url, Archive** in)
+    {
+        std::string key = Narrow(url);
+        size_t slash = key.find_last_of("/\\");
+        if (slash != std::string::npos)
+            key = key.substr(slash + 1);
+        Archive* a = Get(Narrow(archive));
+        std::map<std::string, Mesh>::const_iterator m = a->meshes.find(key);
+        if (m == a->meshes.end())
+        {
+            for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
+                if ((m = i->second->meshes.find(key)) != i->second->meshes.end())
+                {
+                    a = i->second;
+                    break;
+                }
+            if (m == a->meshes.end())
+                return NULL;
+        }
+        *in = a;
+        return &m->second;
+    }
+
+    IDirect3DTexture9* FindTexture(const std::wstring& archive, const std::wstring& url)
+    {
+        std::string key = Narrow(url);
+        size_t slash = key.find_last_of("/\\");
+        if (slash != std::string::npos)
+            key = key.substr(slash + 1);
+        size_t dot = key.rfind('.');
+        if (dot != std::string::npos)
+            key = key.substr(0, dot);
+        Archive* a = Get(Narrow(archive));
+        std::map<std::string, IDirect3DTexture9*>::const_iterator t = a->textures.find(key);
+        if (t != a->textures.end())
+            return t->second;
+        for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
+            if ((t = i->second->textures.find(key)) != i->second->textures.end())
+                return t->second;
+        return NULL;
+    }
+
+    // dash::Host
+    bool ReadScript(const std::wstring& archive, const std::wstring& file, std::string& out)
+    {
+        Archive* a = Get(Narrow(archive));
+        std::map<std::string, std::string>::const_iterator s = a->scripts.find(Narrow(file));
+        if (s == a->scripts.end())
+            return false;
+        out = s->second;
+        return true;
+    }
+    void LoadArchive(const std::wstring& archive) { Get(Narrow(archive)); }
+    int Language()
+    {
+        switch (XGetLanguage())
+        {
+        case XC_LANGUAGE_JAPANESE: return 2;
+        case XC_LANGUAGE_GERMAN: return 3;
+        case XC_LANGUAGE_FRENCH: return 4;
+        case XC_LANGUAGE_SPANISH: return 5;
+        case XC_LANGUAGE_ITALIAN: return 6;
+        case XC_LANGUAGE_KOREAN: return 7;
+        case XC_LANGUAGE_TCHINESE: return 8;
+        case XC_LANGUAGE_PORTUGUESE: return 9;
+        default: return 1;
+        }
+    }
+    int VideoMode()
+    {
+        XVIDEO_MODE mode;
+        XGetVideoMode(&mode);
+        return mode.fIsWideScreen ? 2 : 0;
+    }
+    // (the Xbox Live item: the 5960 dashboard shows it when xodash is there)
+    bool FileExists(const std::wstring& path) { return path.find(L"xonlinedash.xbe") != std::wstring::npos; }
+    void Launch(const std::wstring& what) { Log("xbox: launch %s: not on the 360", Narrow(what).c_str()); }
+
+    std::map<wchar_t, Glyph> fonts[2];
+    std::map<std::wstring, std::vector<Material> > materials;
+
+private:
+    IDirect3DDevice9* dev_;
+    std::string folder_;
+    std::map<std::string, Archive*> archives_;
+};
+
+// A unit sphere, as the preview builds VRML's Sphere (its winding is ours).
+bool MakeSphere(IDirect3DDevice9* dev, Buffer& b)
+{
+    const int S = 24, R = 16;
+    std::vector<float> v;
+    std::vector<WORD> idx;
+    for (int r = 0; r <= R; r++)
+        for (int s = 0; s <= S; s++)
+        {
+            float th = (float)r / R * kPi, ph = (float)s / S * 2 * kPi;
+            float x = sinf(th) * cosf(ph), y = cosf(th), z = sinf(th) * sinf(ph);
+            float vert[8] = { x, y, z, x, y, z, 0, 0 };
+            v.insert(v.end(), vert, vert + 8);
+        }
+    for (int r = 0; r < R; r++)
+        for (int s = 0; s < S; s++)
+        {
+            WORD a = (WORD)(r * (S + 1) + s), c = (WORD)(a + S + 1);
+            WORD tri[6] = { a, c, (WORD)(a + 1), c, (WORD)(c + 1), (WORD)(a + 1) };
+            idx.insert(idx.end(), tri, tri + 6);
+        }
+    return MakeBuffer(dev, &v[0], (DWORD)v.size() / 8, &idx[0], (DWORD)idx.size(), b);
+}
+
+// --- text ---------------------------------------------------------------------------------
+// The words a text node shows: "<clock>" is the date and the time (3CE90, the
+// English regions: "%02d%c%02d%c%d " month/day/year, then "%d:%02d %s").
+std::wstring Shown(const dash::World& w, const dash::Node& t)
+{
+    std::wstring text = t.Str(L"text");
+    if (t.Bool(L"translate"))
+        text = w.Translate(text);
+    if (text != L"<clock>")
+        return text;
+    SYSTEMTIME s;
+    GetLocalTime(&s);
+    int h = s.wHour % 12;
+    wchar_t b[32];
+    _snwprintf_s(b, 32, _TRUNCATE, L"%02d/%02d/%d %d:%02d %s", s.wMonth, s.wDay, s.wYear, h ? h : 12, s.wMinute,
+                 s.wHour < 12 ? L"AM" : L"PM");
+    return b;
+}
+
+// A text node's triangles, rebuilt when its words change (x along the line, y up).
+Buffer* TextMesh(IDirect3DDevice9* dev, const Files& files, const dash::World& w, dash::Node& t)
+{
+    std::wstring shown = Shown(w, t);
+    Buffer* b = (Buffer*)t.cache;
+    if (b && shown == t.cached)
+        return b;
+    if (!b)
+        t.cache = b = new Buffer;
+    t.cached = shown;
+    Free(*b);
+    const std::map<wchar_t, Glyph>& font = files.fonts[Narrow(t.Str(L"font")) == "heading" ? 0 : 1];
+    std::string justify = Narrow(t.Str(L"justify"));
+    float width = 0;
+    for (size_t i = 0; i < shown.size(); i++)
+    {
+        std::map<wchar_t, Glyph>::const_iterator g = font.find(shown[i]);
+        if (g != font.end())
+            width += g->second.advance;
+    }
+    // (the xbe's words: "end", "middle"; anything else from the start)
+    float x = justify == "middle" ? -width / 2 : justify == "end" ? -width : 0;
+    std::vector<float> v;
+    std::vector<WORD> idx;
+    for (size_t i = 0; i < shown.size(); i++)
+    {
+        std::map<wchar_t, Glyph>::const_iterator g = font.find(shown[i]);
+        if (g == font.end())
+            continue;
+        WORD base = (WORD)(v.size() / 8);
+        for (size_t k = 0; k + 1 < g->second.xy.size(); k += 2)
+        {
+            float vert[8] = { x + g->second.xy[k], g->second.xy[k + 1], 0, 0, 0, 1, 0, 0 };
+            v.insert(v.end(), vert, vert + 8);
+        }
+        for (size_t k = 0; k < g->second.idx.size(); k++)
+            idx.push_back((WORD)(base + g->second.idx[k]));
+        x += g->second.advance;
+    }
+    if (!v.empty() && !idx.empty())
+        MakeBuffer(dev, &v[0], (DWORD)v.size() / 8, &idx[0], (DWORD)idx.size(), *b);
+    return b;
+}
+
+// --- the camera -----------------------------------------------------------------------------
+// The view (column-major, column vectors, right-handed: the scripts' own
+// convention, as the preview draws it): the inverse of its placement.
+void ViewMatrix(const float* at, const float* q, float* v)
+{
+    D3DXMATRIX rot;
+    D3DXQUATERNION quat(q[0], q[1], q[2], q[3]);
+    D3DXMatrixRotationQuaternion(&rot, &quat);      // (in memory: the column-vector matrix, column-major)
+    const float* r = (const float*)&rot;
+    // world = T * R; view = R^T * -T
+    float out[16] = { r[0], r[4], r[8], 0,  r[1], r[5], r[9], 0,  r[2], r[6], r[10], 0,  0, 0, 0, 1 };
+    out[12] = -(out[0] * at[0] + out[4] * at[1] + out[8] * at[2]);
+    out[13] = -(out[1] * at[0] + out[5] * at[1] + out[9] * at[2]);
+    out[14] = -(out[2] * at[0] + out[6] * at[1] + out[10] * at[2]);
+    memcpy(v, out, sizeof(out));
+}
+
+// Right-handed perspective, depth 0 to 1 (Direct3D's).
+void Perspective(float fovy, float aspect, float zn, float zf, float* p)
+{
+    float f = 1.0f / tanf(fovy / 2);
+    float m[16] = { f / aspect, 0, 0, 0,  0, f, 0, 0,  0, 0, zf / (zn - zf), -1,  0, 0, zn * zf / (zn - zf), 0 };
+    memcpy(p, m, sizeof(m));
+}
+
+// The dashboard's projection (2D0F0): the bound Viewpoint's fieldOfView as
+// the vertical angle (pi/2 without one); near half the NavigationInfo's
+// avatarSize (0.125 with VRML's 0.25: default.xap gives none), else 0.1; far
+// its visibilityLimit, else 1000. (Its aspect is 1.5, 1.875 widescreen: for
+// 720 x 480; this draws at the screen's own.) Near 1 cut the Music menu's
+// panel, 1.4 in front of its camera.
+void Projection(float fov, float aspect, float* proj)
+{
+    Perspective(fov, aspect, 0.125f, 1000.0f, proj);
+}
+
+// --- shaders ---------------------------------------------------------------------------
+// (A D3DXMATRIX, row-major for row vectors, is in memory the column-major
+// array of the same matrix for column vectors: it goes to M as it is.)
+const char kShaders[] =
+    "float4x4 M : register(c0);\n"
+    "float4x4 V : register(c4);\n"
+    "float4x4 P : register(c8);\n"
+    "struct VOut { float4 pos : POSITION; float3 vn : TEXCOORD0; float3 vp : TEXCOORD1; float2 uv : TEXCOORD2; };\n"
+    "VOut vs(float3 p : POSITION, float3 n : NORMAL, float2 uv : TEXCOORD0)\n"
+    "{\n"
+    "    VOut o;\n"
+    "    float4 w = mul(M, float4(p, 1));\n"
+    "    float4 e = mul(V, w);\n"
+    "    o.vp = e.xyz;\n"
+    "    o.vn = normalize(mul(V, float4(mul((float3x3)M, n), 0)).xyz);\n"
+    "    o.uv = uv;\n"
+    "    o.pos = mul(P, e);\n"
+    "    return o;\n"
+    "}\n"
+    "float4 c1 : register(c0);\n"
+    "float4 c2 : register(c1);\n"
+    "float4 mode : register(c2);\n"         // x: the mode, y: the global fade
+    "sampler tex : register(s0);\n"
+    "float4 ps(VOut i) : COLOR\n"
+    "{\n"
+    "    float d = abs(dot(normalize(i.vn), normalize(-i.vp)));\n"
+    "    float4 diffuse = lerp(c1, c2, d);\n"
+    "    float4 o;\n"
+    "    if (mode.x < 1.5) o = diffuse;\n"
+    "    else if (mode.x < 2.5) o = c1;\n"
+    "    else if (mode.x < 3.5) o = tex2D(tex, i.uv) * c1;\n"
+    "    else if (mode.x < 4.5) o = tex2D(tex, i.uv) * diffuse;\n"
+    // 5: a backing's own texture (xboxdash.xbe 56110): alpha clamp((1 - r) * a, 0, b)
+    "    else { o = c1; o.a *= clamp((1 - length(i.uv * 2 - 1)) * c2.x, 0, c2.y); }\n"
+    "    o.a *= mode.y;\n"
+    "    return o;\n"
+    "}\n";
+
+bool MakeShaders(IDirect3DDevice9* dev, IDirect3DVertexShader9** vs, IDirect3DPixelShader9** ps)
+{
+    ID3DXBuffer* code = NULL;
+    ID3DXBuffer* errors = NULL;
+    const char* entry[2] = { "vs", "ps" };
+    const char* profile[2] = { "vs_3_0", "ps_3_0" };
+    for (int i = 0; i < 2; i++)
+    {
+        HRESULT hr = D3DXCompileShader(kShaders, sizeof(kShaders) - 1, NULL, NULL, entry[i], profile[i], 0, &code,
+                                       &errors, NULL);
+        if (FAILED(hr))
+        {
+            Log("xbox: shader %s: %08X %s", entry[i], (unsigned)hr,
+                errors ? (const char*)errors->GetBufferPointer() : "");
+            return false;
+        }
+        if (i == 0)
+            hr = dev->CreateVertexShader((const DWORD*)code->GetBufferPointer(), vs);
+        else
+            hr = dev->CreatePixelShader((const DWORD*)code->GetBufferPointer(), ps);
+        code->Release();
+        if (FAILED(hr))
+            return false;
+    }
+    return true;
+}
+
+// --- the scene, walked as the dashboard draws it ------------------------------------------------
+struct Item
+{
+    const Buffer* b;
+    DWORD start, count;         // count 0: the whole buffer
+    D3DXMATRIX m;
+    const Material* mat;
+    float alpha;
+    IDirect3DTexture9* texture;
+    double flashed;             // its material's EggGlow flash
+};
+
+const Material kMagenta = { 2, 0, 0, 0, { 1, 0, 1, 1 }, { 0, 0, 0, 0 }, 0, 0 };
+
+class Painter
+{
+public:
+    Painter(IDirect3DDevice9* dev, Files& files, dash::World& world, const Buffer& sphere)
+        : dev_(dev), files_(files), world_(world), sphere_(sphere) {}
+
+    std::vector<Item> items;                // this frame's, in the order they're drawn
+    std::vector<dash::Node*> layers;        // drawn after, each with its viewpoint
+    std::vector<std::wstring> missing;      // (told once)
+
+    void Walk(dash::Node* n, const D3DXMATRIX& parent, float alpha, double now)
+    {
+        if (!n || !n->Visible())
+            return;
+        const std::wstring& t = n->type;
+        D3DXMATRIX m = parent;
+        if (t == L"Transform")
+        {
+            // 4DBB0: scaling, rotation (not when w is exactly 0), translation.
+            dash::Transform* tr = (dash::Transform*)n;
+            D3DXMATRIX local, step;
+            D3DXMatrixIdentity(&local);
+            float v[4];
+            tr->Scale(now, v);
+            if (v[0] != 1 || v[1] != 1 || v[2] != 1)
+            {
+                D3DXMatrixScaling(&step, v[0], v[1], v[2]);
+                local *= step;
+            }
+            tr->Rotation(now, v);
+            if (v[3] != 0)
+            {
+                D3DXQUATERNION q(v[0], v[1], v[2], v[3]);
+                D3DXMatrixRotationQuaternion(&step, &q);
+                local *= step;
+            }
+            tr->Translation(now, v);
+            if (v[0] != 0 || v[1] != 0 || v[2] != 0)
+            {
+                D3DXMatrixTranslation(&step, v[0], v[1], v[2]);
+                local *= step;
+            }
+            m = local * parent;
+            alpha *= tr->Alpha(now);
+        }
+        else if (t == L"Waver" || t == L"Spinner")
+        {
+            D3DXMATRIX step;
+            D3DXVECTOR3 axis(n->Num(L"axis", 0, 0), n->Num(L"axis", 1, 1), n->Num(L"axis", 0, 2));
+            D3DXMatrixRotationAxis(&step, &axis, -((dash::Spinner*)n)->Angle(now));
+            m = step * parent;
+        }
+        else if (t == L"Level")
+        {
+            dash::Level* l = (dash::Level*)n;
+            if (l != world_.current && l != world_.previous)
+                return;
+            alpha *= world_.LevelFade(l);
+            if (alpha <= 0)
+                return;
+            // Its shell first: the backdrop sphere, then the cell wall (the
+            // other way the wall's clear texels' depth kept the sphere's haze
+            // out: compared with an xemu recording, 2026-10-17).
+            size_t first = items.size();
+            Walk(n->Child(L"shell"), m, alpha, now);
+            std::stable_sort(items.begin() + first, items.end(), ByRank);
+        }
+        else if (t == L"Layer")
+        {
+            if (std::find(layers.begin(), layers.end(), n) == layers.end())
+                layers.push_back(n);
+            return;
+        }
+        else if (t == L"Shape")
+        {
+            Shape(n, m, alpha);
+            return;
+        }
+        else if (t == L"Switch")
+        {
+            const std::vector<xs::Ref>* c = n->Children(L"choice");
+            int which = (int)n->Num(L"whichChoice", -1);
+            if (c && which >= 0 && which < (int)c->size())
+                Walk((dash::Node*)(*c)[which].get(), m, alpha, now);
+            return;
+        }
+        else if (t != L"Group" && t != L"Scene" && t != L"Inline" && t != L"HUD" && t != L"Billboard" &&
+                 t != L"Layout" && t != L"PeriodicAudioGroup")
+            return;                         // (no picture: a Viewpoint, a Joystick, a sound...)
+        const std::vector<xs::Ref>* kids = n->Children();
+        if (!kids)
+            return;
+        for (size_t i = 0; i < kids->size(); i++)
+            Walk((dash::Node*)(*kids)[i].get(), m, alpha, now);
+    }
+
+    static bool ByRank(const Item& a, const Item& b)
+    {
+        return a.mat->rank < b.mat->rank;
+    }
+
+private:
+    const Material* Look(const std::wstring& name, int context)
+    {
+        std::map<std::wstring, std::vector<Material> >::const_iterator i = files_.materials.find(name);
+        if (i == files_.materials.end())
+        {
+            if (std::find(missing.begin(), missing.end(), name) == missing.end())
+            {
+                missing.push_back(name);
+                Log("xbox: material %s: not in the xbe's table (drawn magenta)", Narrow(name).c_str());
+            }
+            return &kMagenta;
+        }
+        return &i->second[context];
+    }
+
+    void Shape(dash::Node* n, const D3DXMATRIX& m, float alpha)
+    {
+        if (alpha <= 0)
+            return;
+        dash::Node* geo = n->Child(L"geometry");
+        dash::Node* app = n->Child(L"appearance");
+        if (!geo || !geo->Visible())
+            return;
+        // (an appearance may be the material itself: settings3.xap's TheShell
+        // has "appearance MaxMaterial { name "InnerWall_02" }")
+        bool bare = app && (app->type == L"MaxMaterial" || app->type == L"Material");
+        dash::Node* mat = bare ? app : app ? app->Child(L"material") : NULL;
+        dash::Node* tex = app && !bare ? app->Child(L"texture") : NULL;
+        Item it;
+        it.m = m;
+        it.alpha = alpha;
+        it.start = 0;
+        it.count = 0;
+        it.texture = NULL;
+        it.flashed = mat && mat->type == L"MaxMaterial" ? ((dash::Material*)mat)->flashed : -100;
+        int context;
+        const std::wstring& gt = geo->type;
+        if (gt == L"Mesh")
+        {
+            Archive* in = NULL;
+            const Mesh* mesh = files_.FindMesh(geo->archive, geo->Str(L"url"), &in);
+            if (!mesh)
+            {
+                if (std::find(missing.begin(), missing.end(), geo->Str(L"url")) == missing.end())
+                {
+                    missing.push_back(geo->Str(L"url"));
+                    Log("xbox: mesh %s (%s): not found", Narrow(geo->Str(L"url")).c_str(), Narrow(geo->archive).c_str());
+                }
+                return;
+            }
+            it.b = &in->buffers[mesh->buffer];
+            it.start = mesh->start;
+            it.count = mesh->count;
+            if (tex && !tex->Str(L"url").empty())
+                it.texture = files_.FindTexture(tex->archive, tex->Str(L"url"));
+            context = it.texture ? kTextured : kPlain;
+        }
+        else if (gt == L"Sphere")
+        {
+            float r = geo->Num(L"radius", 1);
+            D3DXMATRIX s;
+            D3DXMatrixScaling(&s, r, r, r);
+            it.m = s * m;
+            it.b = &sphere_;
+            context = kSphere;
+        }
+        else if (gt == L"Text")
+        {
+            it.b = TextMesh(dev_, files_, world_, *geo);
+            if (!it.b->vb)
+                return;
+            context = kText;
+        }
+        else
+            return;
+        it.mat = Look(mat ? mat->Str(L"name") : L"", context);
+        items.push_back(it);
+    }
+
+    IDirect3DDevice9* dev_;
+    Files& files_;
+    dash::World& world_;
+    const Buffer& sphere_;
+    Painter& operator=(const Painter&);
+};
+
+// The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
+struct Pad
+{
+    WORD was;
+    bool quit;
+};
+
+void ReadPad(Pad& p, dash::World& w)
+{
+    XINPUT_STATE in;
+    WORD now = 0;
+    BYTE lt = 0, rt = 0;
+    if (XInputGetState(0, &in) == ERROR_SUCCESS)
+    {
+        now = in.Gamepad.wButtons;
+        if (in.Gamepad.sThumbLY > 16000) now |= XINPUT_GAMEPAD_DPAD_UP;
+        if (in.Gamepad.sThumbLY < -16000) now |= XINPUT_GAMEPAD_DPAD_DOWN;
+        if (in.Gamepad.sThumbLX < -16000) now |= XINPUT_GAMEPAD_DPAD_LEFT;
+        if (in.Gamepad.sThumbLX > 16000) now |= XINPUT_GAMEPAD_DPAD_RIGHT;
+        lt = in.Gamepad.bLeftTrigger;
+        rt = in.Gamepad.bRightTrigger;
+    }
+    (void)lt; (void)rt;
+    WORD pressed = now & ~p.was, released = p.was & ~now;
+    p.was = now;
+    p.quit = (now & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START)) == (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START);
+    if (p.quit)
+        return;
+    // The original pad's: A B X Y, black and white (the shoulders here), the
+    // stick and pad (OnMove...), Back as B (the original dashboard's).
+    struct { WORD bit; const wchar_t* down; const wchar_t* up; } const kButtons[] = {
+        { XINPUT_GAMEPAD_DPAD_UP, L"OnMoveUp", NULL },
+        { XINPUT_GAMEPAD_DPAD_DOWN, L"OnMoveDown", NULL },
+        { XINPUT_GAMEPAD_DPAD_LEFT, L"OnMoveLeft", NULL },
+        { XINPUT_GAMEPAD_DPAD_RIGHT, L"OnMoveRight", NULL },
+        { XINPUT_GAMEPAD_A, L"OnADown", L"OnAUp" },
+        { XINPUT_GAMEPAD_B, L"OnBDown", L"OnBUp" },
+        { XINPUT_GAMEPAD_BACK, L"OnBDown", L"OnBUp" },
+        { XINPUT_GAMEPAD_X, L"OnXDown", L"OnXUp" },
+        { XINPUT_GAMEPAD_Y, L"OnYDown", L"OnYUp" },
+        { XINPUT_GAMEPAD_LEFT_SHOULDER, L"OnWhiteDown", L"OnWhiteUp" },
+        { XINPUT_GAMEPAD_RIGHT_SHOULDER, L"OnBlackDown", L"OnBlackUp" },
+    };
+    for (size_t i = 0; i < ARRAYSIZE(kButtons); i++)
+    {
+        if (pressed & kButtons[i].bit)
+            w.Press(kButtons[i].down);
+        if ((released & kButtons[i].bit) && kButtons[i].up)
+            w.Press(kButtons[i].up);
+    }
+}
+
+}  // namespace
+
+int RunXboxDash(const std::string& folder)
+{
+    XVIDEO_MODE mode;
+    XGetVideoMode(&mode);
+    D3DPRESENT_PARAMETERS pp;
+    ZeroMemory(&pp, sizeof(pp));
+    pp.BackBufferWidth = mode.fIsWideScreen ? 1280 : 640;
+    pp.BackBufferHeight = mode.fIsWideScreen ? 720 : 480;
+    pp.BackBufferFormat = D3DFMT_A8R8G8B8;
+    pp.FrontBufferFormat = D3DFMT_LE_X8R8G8B8;
+    pp.MultiSampleType = D3DMULTISAMPLE_NONE;
+    pp.BackBufferCount = 1;
+    pp.EnableAutoDepthStencil = TRUE;
+    pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    (void)d3d;
+    IDirect3DDevice9* dev = NULL;
+    HRESULT hr = d3d->CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
+    if (FAILED(hr))
+    {
+        Log("xbox: CreateDevice: %08X", (unsigned)hr);
+        return 1;
+    }
+    Files files(dev, folder);
+    dash::World world(&files);
+    Buffer sphere;
+    IDirect3DVertexShader9* vs = NULL;
+    IDirect3DPixelShader9* ps = NULL;
+    D3DVERTEXELEMENT9 elements[] = {
+        { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
+        { 0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0 },
+        { 0, 24, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
+        D3DDECL_END()
+    };
+    IDirect3DVertexDeclaration9* decl = NULL;
+    DWORD started = GetTickCount();
+    bool ready = files.LoadDash(world.strings) && MakeSphere(dev, sphere) && MakeShaders(dev, &vs, &ps) &&
+                 SUCCEEDED(dev->CreateVertexDeclaration(elements, &decl));
+    if (ready)
+    {
+        world.Update(0);
+        ready = world.Start();
+    }
+    Log("xbox: %s (%u ms)", ready ? "the dashboard's scripts running" : "not ready: back to Blades with Back + Start",
+        (unsigned)(GetTickCount() - started));
+
+    float aspect = (float)pp.BackBufferWidth / pp.BackBufferHeight;
+    Painter painter(dev, files, world, sphere);
+    Pad pad = { 0, false };
+    started = GetTickCount();
+    // A test without a pad: an "autotest" file in the theme's folder presses
+    // for it, one step every 1.5 s (u d l r a b; anything else waits), once.
+    std::vector<BYTE> steps;
+    bool autotest = ReadAll(folder + "\\autotest", steps);
+    // A "trace" file there: each GoTo, viewpoint and level's items logged.
+    std::vector<BYTE> none;
+    world.trace = ReadAll(folder + "\\trace", none);
+    std::string plan(steps.begin(), steps.end());
+    double nextStep = 2.0;
+    size_t step = 0;
+    if (autotest)
+        Log("xbox: autotest: %s", plan.c_str());
+    for (;;)
+    {
+        double now = (GetTickCount() - started) / 1000.0;
+        ReadPad(pad, world);
+        // A way back while the theme has no Themes entry yet: Back + Start, to the Blades theme.
+        if (pad.quit)
+        {
+            Log("xbox: Back + Start: to Blades");
+            SwitchTheme("blades1888");
+            return 0;
+        }
+        if (ready && autotest && now >= nextStep && step < plan.size())
+        {
+            char c = plan[step++];
+            const wchar_t* ev = c == 'u' ? L"OnMoveUp" : c == 'd' ? L"OnMoveDown" : c == 'l' ? L"OnMoveLeft" :
+                                c == 'r' ? L"OnMoveRight" : c == 'a' ? L"OnADown" : c == 'b' ? L"OnBDown" : NULL;
+            if (ev)
+                world.Press(ev);
+            nextStep = now + 1.5;
+        }
+        dev->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+        if (ready)
+        {
+            world.Update(now);
+            D3DXMATRIX identity;
+            D3DXMatrixIdentity(&identity);
+            dev->SetVertexDeclaration(decl);
+            dev->SetVertexShader(vs);
+            dev->SetPixelShader(ps);
+            dev->SetRenderState(D3DRS_ZENABLE, TRUE);
+            dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            dev->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+            dev->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+            dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+            dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+            painter.items.clear();
+            painter.layers.clear();
+            painter.Walk(world.root.get(), identity, 1, now);
+            // (a look at what's drawn, 2 s after each level change: for finding what doesn't show)
+            static dash::Level* told = NULL;
+            static double since = 0;
+            if (world.current != told)
+            {
+                told = world.current;
+                since = now;
+            }
+            else if (world.trace && since > 0 && now - since > 2)
+            {
+                since = 0;
+                Log("xbox: %ls: %u items, camera %.1f %.1f %.1f q %.3f %.3f %.3f %.3f",
+                    told ? told->def.c_str() : L"-", (unsigned)painter.items.size(), world.camera.at[0],
+                    world.camera.at[1], world.camera.at[2], world.camera.q[0], world.camera.q[1], world.camera.q[2],
+                    world.camera.q[3]);
+                for (size_t i = 0; i < painter.items.size(); i += 8)
+                    Log("xbox:   %u at %.1f %.1f %.1f alpha %.2f mode %d", (unsigned)i, painter.items[i].m._41,
+                        painter.items[i].m._42, painter.items[i].m._43, painter.items[i].alpha,
+                        (int)painter.items[i].mat->mode);
+            }
+            // The levels with the camera, then each Layer over them with its own viewpoint.
+            for (size_t pass = 0; pass <= painter.layers.size(); pass++)
+            {
+                float view[16], proj[16];
+                if (pass == 0)
+                {
+                    ViewMatrix(world.camera.at, world.camera.q, view);
+                    Projection(world.camera.fov, aspect, proj);
+                }
+                else
+                {
+                    dash::Layer* layer = (dash::Layer*)painter.layers[pass - 1];
+                    float alpha = layer->Alpha(now);
+                    painter.items.clear();
+                    if (alpha <= 0)
+                        continue;
+                    const std::vector<xs::Ref>* kids = layer->Children();
+                    for (size_t i = 0; kids && i < kids->size(); i++)
+                        painter.Walk((dash::Node*)(*kids)[i].get(), identity, alpha, now);
+                    dash::Node* vp = layer->Child(L"viewpoint");
+                    float at[3] = { 0, 0, 10 }, q[4] = { 0, 0, 0, 1 }, fov = 0.785398f;
+                    if (vp)
+                    {
+                        for (int k = 0; k < 3; k++) at[k] = vp->Num(L"position", k == 2 ? 10.0f : 0.0f, k);
+                        D3DXQUATERNION quat;
+                        D3DXVECTOR3 axis(vp->Num(L"orientation", 0, 0), vp->Num(L"orientation", 0, 1),
+                                         vp->Num(L"orientation", 1, 2));
+                        if (D3DXVec3Length(&axis) > 0)
+                            D3DXVec3Normalize(&axis, &axis);
+                        D3DXQuaternionRotationAxis(&quat, &axis, vp->Num(L"orientation", 0, 3));
+                        q[0] = quat.x; q[1] = quat.y; q[2] = quat.z; q[3] = quat.w;
+                        fov = vp->Num(L"fieldOfView", fov);
+                    }
+                    ViewMatrix(at, q, view);
+                    Projection(fov, aspect, proj);
+                    dev->Clear(0, NULL, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+                }
+                dev->SetVertexShaderConstantF(4, view, 4);
+                dev->SetVertexShaderConstantF(8, proj, 4);
+                for (size_t i = 0; i < painter.items.size(); i++)
+                {
+                    const Item& it = painter.items[i];
+                    const Material& m = *it.mat;
+                    float c1[4], c2[4], md[4] = { (float)m.mode, it.alpha, 0, 0 };
+                    memcpy(c1, m.c1, sizeof(c1));
+                    memcpy(c2, m.c2, sizeof(c2));
+                    // EggGlowPulse (render 00056F80): centre alpha (1 - |sin(t * 0.5 * pi)|) * 128 + 64, of 255.
+                    if (m.kind == 2)
+                        c2[3] = (float)(((1 - fabs(sin(now * 0.5 * kPi))) * 128 + 64) / 255.0);
+                    // EggGlow (render 00057000): clear at rest; when chosen its alpha flashes from 1 to 0 over 1.25 s.
+                    if (m.kind == 1)
+                    {
+                        double since = now - it.flashed;
+                        c2[3] = since >= 0 && since < 1.25 ? (float)(1 - since / 1.25) : 0.0f;
+                    }
+                    // The dashboard's own culling is D3DCULL_CCW (as the xbe sets it); the
+                    // spheres' too (their whole glass: the xemu recording, 2026-10-17).
+                    dev->SetRenderState(D3DRS_CULLMODE, m.cull ? D3DCULL_CCW : D3DCULL_NONE);
+                    // See-through materials write no depth, the opaque ones and the shell do.
+                    dev->SetRenderState(D3DRS_ZWRITEENABLE, m.translucent && m.rank == 0 ? FALSE : TRUE);
+                    dev->SetVertexShaderConstantF(0, (const float*)&it.m, 4);
+                    dev->SetPixelShaderConstantF(0, c1, 1);
+                    dev->SetPixelShaderConstantF(1, c2, 1);
+                    dev->SetPixelShaderConstantF(2, md, 1);
+                    dev->SetTexture(0, it.texture);
+                    dev->SetStreamSource(0, it.b->vb, 0, kStride);
+                    dev->SetIndices(it.b->ib);
+                    DWORD count = it.count ? it.count : it.b->indices;
+                    dev->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, it.b->vertices, it.start, count / 3);
+                }
+            }
+        }
+        dev->Present(NULL, NULL, NULL, NULL);
+    }
+}
