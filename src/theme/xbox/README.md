@@ -1,42 +1,74 @@
 # Original Xbox theme
 
 SlopDash's second theme: the original Xbox dashboard as it was after Xbox Live
-arrived (the 5960 era): the green orb on the left, the four pods (Memory,
-Music, Xbox Live, Settings) with their bars, and the green wireframe behind.
-It's selected in System > Themes like Blades.
+arrived (the 5960 era): the green orb, the four pods (Memory, Music, Xbox
+Live, Settings) and the green cell wall behind. It's selected in System >
+Themes like Blades.
 
 ## How it's built
 
-The original dashboard isn't 2D art: it's a real-time 3D scene. The orb, the
-pods, the bars and the backdrop are meshes with textures, animated by the
-dashboard's scene scripts. So this theme doesn't use XUI scenes as Blades does;
-it renders those meshes with Direct3D 9 on the 360, at 720p and above.
+The original dashboard isn't 2D art: it's a real-time 3D scene, and its menus
+are scripts. Each `.xip` archive holds a scene script (`.xap`: VRML97 with
+the dashboard's own node classes, plus JavaScript) and the meshes and
+textures it names. So this theme doesn't use XUI as Blades does, and it
+doesn't re-create the menus by hand: it runs the dashboard's own scripts.
 
-As with Blades, the art is the user's own and is loaded at runtime. It is
-never committed or shipped, and there are no look-alikes.
+As with Blades, the art and the scripts are the user's own. They are never
+committed or shipped, and there are no look-alikes.
 
-## What it needs (not found yet)
+1. **On the PC**, `tools/xboxpak.py` reads the user's 5960 files
+   (`Assets/XboxDashboard5960`: `xboxdash.xbe`, `xboxdashdata.185ead00/*.xip`,
+   `Xbox.xtf`, `XBox Book.xtf`) and writes one `.xpk` per archive (its
+   scripts word for word, its meshes and textures in the 360's form) and
+   `dash.xpk` (the fonts, the xbe's English strings and its material table).
+2. **The upload**: the `.xpk` files go to `hdd:\RetroDash\Themes\xbox\`.
+3. **On the console**:
+   - `xs.cpp`: the scripts' language (the keywords the xbe knows: var function
+     return if else for while do break continue new null this sleep; DEF and
+     USE), with the built-ins the xbe lists (Math, Array, Date, the strings'
+     methods, eval, log, alert).
+   - `xs_dash.cpp`: the dashboard's world: its node classes (fields and
+     defaults from the xbe's own tables at 1743D8-17623C), the Inlines that
+     load other scripts, the Levels and their switch, the camera, the pad's
+     focus, and the dashboard's own objects (`theConfig`, `theTranslator`...)
+     with the 360's answers.
+   - `xbox_dash.cpp`: loads the `.xpk` files as the scripts ask for them and
+     draws the world every frame, as the dashboard does.
 
-The dashboard's files from an original Xbox's C: drive, version 5960 (or
-another 5xxx with the Xbox Live pod):
+`tools/xstest` runs the same world on the PC (MinGW g++), with pad presses,
+for finding faults without the console: `world_test <xpk folder> ddda.b`.
 
-- `C:\xboxdash.xbe`, the dashboard program (for its scene layout and strings).
-- `C:\xodash\`, its `.xip` archives (meshes `.xm`, textures, scene scripts
-  `.xap`): `default.xip`, `mainmenu5.xip`, `memory.xip`, `music.xip`,
-  `settings*.xip`, `xboxlive.xip` and the rest.
-- `C:\fonts\` and `C:\xbox*.xtf` (its fonts).
-- `C:\audio\` (its ambient and menu sounds).
+## Read from xboxdash.xbe (5960)
 
-The xemu image in `Assets/hard-disk-image` doesn't have them: its C: holds
-only a homebrew placeholder `xboxdash.xbe`. `tools/xboxhdd.py` reads such
-images (raw or qcow2, FATX), so the same image with the real dashboard on C:
-would do.
+- **Transform** (matrix 4DBB0): scaling, then the rotation's quaternion
+  (skipped when w is exactly 0), then translation, on D3DX's row-vector
+  matrices; `center` and `scaleOrientation` never used. SetScale (4DF30),
+  SetTranslation (4E010), SetRotation (4E0F0, slerped) and SetAlpha (4E200)
+  move over its `fade`; SetCenter (4E0C0) at once; DisappearAfter (4E250).
+- **Waver** (4EAF0): angle = sin(rpm × t × π/60) × field × 0.5; **Spinner**
+  (4E980): angle += rpm / 60 × 2π per second.
+- **Level**: GoTo (5CF90) clears the pad's focus, makes the level current and
+  the one before it previous for 0.5 s (5CE90), binds its path Viewpoint and
+  fires OnActivate; when the switch ends (5D120) the previous one gets
+  OnDeactivate and the level's `control` Joystick the focus, then
+  OnArrival. They cross-fade (5CD80). An Inline under a Level loads only
+  once the Level is drawn.
+- **Joystick** focus (17E73C, 40790, 40830): one at a time; `isBound = true`
+  takes it, `false` gives it back; events only with `enableGamepad`.
+- **Viewpoint** bind (4F8B0): one bound at a time, a flight of 1 s (or none
+  with `jump`); binding the bound one again does nothing.
+- **Projection** (2D0F0): the Viewpoint's fieldOfView, near 0.125, far 1000.
+- **Text** "<clock>" (3CE90): the date and the time.
 
-## Plan
+## Status
 
-1. Read the `.xip` archives and the `.xm` meshes and textures on the PC
-   (tools/), then in `src/core`.
-2. A Direct3D scene: the backdrop, the orb, the pods and bars, and the camera,
-   placed as the dashboard's scripts place them.
-3. Navigation and the four menus, wired to SlopDash's own features (the games
-   library, settings and profiles), offline first, as Blades is.
+- Running from the scripts: the main menu, Music (its collection and player),
+  Memory, Settings and its sub-menus.
+- Not yet: the sounds; the memory units', soundtracks' and time zones' data
+  (the dashboard's objects answer "none" for now); the Themes entry in its
+  Settings. Until then, Back + Start returns to Blades.
+- Testing without a pad: an `autotest` file in the theme folder presses for
+  it (u d l r a b, one every 1.5 s); a `trace` file logs each GoTo, viewpoint
+  and what each level draws.
+- Fonts: the `fonts\` copies are a newer "XTF1" layout; not read yet, so the
+  root XTF0 copies are used.
