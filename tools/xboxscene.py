@@ -147,6 +147,12 @@ def look(m, has_tex):
         rgba = m["rgba"] or [1, 1, 1, 1]
         a, b = (1.0, 1.0) if m["flags"] & 4 else (10.0, 0.8)
         return 5, rgba, [a, b, 0, 0], True, 0
+    # 28BEC (render 56C70: GameHilite, highlight, button...): its colour (x its
+    # texture when it has one), alpha pulsing: a * ((1 - |sin(t * pi / 2)|) *
+    # 0.25 + 0.75) (t from when what it's on changed). Kind 3.
+    if k == "00028BEC":
+        rgba = m["rgba"] or [1, 1, 1, 1]
+        return (3 if has_tex else 2), rgba, [0, 0, 0, 0], True, 3
     if k in ("00028BF4", "00028BF8"):
         rgba = m["rgba"] or [1, 1, 1, 1]
         return 2, rgba, [0, 0, 0, 0], rgba[3] < 1, 0

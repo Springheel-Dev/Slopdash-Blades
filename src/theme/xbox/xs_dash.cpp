@@ -513,6 +513,18 @@ void MoveTo(Moving& m, float fade, double now, const float* to, int n)
     m.started = now;
 }
 
+// A script setting the field itself (c.thing.translation = ...): there at once.
+void Transform::Changed(const std::wstring& name)
+{
+    Moving* m = name == L"translation" ? &t : name == L"scale" ? &s : name == L"alpha" ? &a : NULL;
+    if (!m)
+        return;
+    const std::vector<float>& f = fields[name].f;
+    for (size_t k = 0; k < 3 && k < f.size(); k++)
+        m->from[k] = m->to[k] = f[k];
+    m->started = -1e9;
+}
+
 bool Transform::Method(const std::wstring& name, Args& args, Value& out)
 {
     (void)out;
@@ -521,12 +533,23 @@ bool Transform::Method(const std::wstring& name, Args& args, Value& out)
         v[k] = k < (int)args.size() ? (float)args[k].ToNumber() : 0;
     double now = world->Now();
     float fade = Fade();
+    // (the field too: a script reading .translation gets where it's going, as
+    // the xbe's +8C is: UIX Lite's Launcher reads its rows' back to move them)
     if (name == L"SetTranslation")
+    {
         MoveTo(t, fade, now, v, 3);
+        fields[L"translation"].f.assign(v, v + 3);
+    }
     else if (name == L"SetScale")
+    {
         MoveTo(s, fade, now, v, 3);
+        fields[L"scale"].f.assign(v, v + 3);
+    }
     else if (name == L"SetAlpha")
+    {
         MoveTo(a, fade, now, v, 1);
+        fields[L"alpha"].f.assign(v, v + 1);
+    }
     else if (name == L"SetRotation")
     {
         float cur[4];
@@ -756,7 +779,9 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
     }
     if (c == L"SavedGameGrid")
     {
-        if (name.compare(0, 3, L"Get") == 0 && name.find(L"Count") != std::wstring::npos) out = Value::Number(0);
+        // (the drive is there: UIX Lite's Launcher asks its icon grid first)
+        if (name == L"IsDevUnitReady") out = Value::Bool(true);
+        else if (name.compare(0, 3, L"Get") == 0 && name.find(L"Count") != std::wstring::npos) out = Value::Number(0);
         else if (name.compare(0, 2, L"Is") == 0 || name.compare(0, 4, L"Does") == 0 || name == L"CanCopy" ||
                  name == L"CanDetachIcon") out = Value::Bool(false);
         else if (name.compare(0, 6, L"Format") == 0 || name.compare(0, 3, L"Get") == 0) out = Value::String(L"");
