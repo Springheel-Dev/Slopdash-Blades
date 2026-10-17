@@ -586,6 +586,21 @@ public:
                 icons.push_back(i);
     }
     int IconCount() { return (int)icons.size(); }
+    int TimeZoneBias()
+    {
+        TIME_ZONE_INFORMATION tz;
+        return GetTimeZoneInformation(&tz) == TIME_ZONE_ID_INVALID ? 0 : (int)tz.Bias;
+    }
+    // The hard disk (unit 8): the 360's own, in the original's 16 KB blocks.
+    bool Disk(int unit, double& totalBlocks, double& freeBlocks)
+    {
+        ULARGE_INTEGER avail, total, free;
+        if (unit != 8 || !GetDiskFreeSpaceExA("hdd:\\", &avail, &total, &free))
+            return false;
+        totalBlocks = (double)(total.QuadPart / (16 * 1024));
+        freeBlocks = (double)(avail.QuadPart / (16 * 1024));
+        return true;
+    }
     std::wstring IconTitle(int i)
     {
         wchar_t b[12] = L"";
@@ -1186,7 +1201,7 @@ private:
 };
 
 // A title's icon: its texture, masked to a circle (mode 6), see-through, both sides.
-const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.5f, 0, 0.3f, 0.55f }, 0, 1 };
+const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.62f, 0, 0.42f, 0.68f }, 0, 1 };
 
 // The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
 struct Pad
