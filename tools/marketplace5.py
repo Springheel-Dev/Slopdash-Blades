@@ -72,10 +72,12 @@ def main():
     link_ids = [l[0] for l in LINKS]
     first_beside = 3                            # the tile level with the first link
     # Right from the tiles goes on to the next blade, as on every other blade
-    # (the thumbstick stopped at the links instead: the user, 2026-10-17); the
-    # links come after the last tile going down.
+    # (the thumbstick stopped at the links instead: the user, 2026-10-17),
+    # except from the tile level with the first link (SlopDash Themes): right
+    # crosses to it (the user, the same day). The links also come after the
+    # last tile going down.
     for i, (shelf, text) in enumerate(TILES):
-        nav = {}
+        nav = {"NavRight": link_ids[0]} if i == first_beside else {}
         if i:
             nav["NavUp"] = tile_ids[i - 1]
         nav["NavDown"] = tile_ids[i + 1] if i < len(TILES) - 1 else link_ids[0]
