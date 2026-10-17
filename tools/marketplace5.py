@@ -71,12 +71,14 @@ def main():
     tile_ids = ["btnTile%d" % shelf for shelf, _ in TILES]
     link_ids = [l[0] for l in LINKS]
     first_beside = 3                            # the tile level with the first link
+    # Right from the tiles goes on to the next blade, as on every other blade
+    # (the thumbstick stopped at the links instead: the user, 2026-10-17); the
+    # links come after the last tile going down.
     for i, (shelf, text) in enumerate(TILES):
-        nav = {"NavRight": link_ids[max(0, min(i - first_beside, len(LINKS) - 1))]}   # (the banner takes no focus)
+        nav = {}
         if i:
             nav["NavUp"] = tile_ids[i - 1]
-        if i < len(TILES) - 1:
-            nav["NavDown"] = tile_ids[i + 1]
+        nav["NavDown"] = tile_ids[i + 1] if i < len(TILES) - 1 else link_ids[0]
         kids.append(node("XuiNavButton", tile_ids[i], 0, i * TILE_STEP, COL, TILE_H,
                          Visual=PREFIX + "btn_BannerBtnToplevel", Text=text, **nav))
     # Each tile's highlight: 6717's banner button shows focus by brightening
@@ -92,8 +94,7 @@ def main():
                      ))
     for i, (id_, text, icon) in enumerate(LINKS):
         nav = {"NavLeft": tile_ids[min(first_beside + i, len(TILES) - 1)]}
-        if i:
-            nav["NavUp"] = link_ids[i - 1]
+        nav["NavUp"] = link_ids[i - 1] if i else tile_ids[-1]
         if i < len(LINKS) - 1:
             nav["NavDown"] = link_ids[i + 1]
         kids.append(node("XuiNavButton", id_, COL + GAP, BANNER_H + GAP + i * LINK_H, COL, LINK_H,
