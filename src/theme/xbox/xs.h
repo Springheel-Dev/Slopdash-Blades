@@ -195,6 +195,12 @@ public:
     // is for the built-in functions, e.g. launch): false if none.
     virtual bool HostGlobal(const std::wstring& name, Value& out) { (void)name; (void)out; return false; }
     virtual double Now() const = 0;
+    // The console's clock set to a local date and time (Date.SetSystemClock): false if it can't be.
+    virtual bool SetClock(int year, int month, int day, int hour, int minute)
+    {
+        (void)year; (void)month; (void)day; (void)hour; (void)minute;
+        return false;
+    }
     virtual void Print(const char* what, const std::wstring& text);
 
     // Parses a file's text (Latin-1, as the dashboard's are). The program
