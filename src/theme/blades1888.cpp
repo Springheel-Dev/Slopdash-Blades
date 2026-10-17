@@ -16,6 +16,7 @@
 #include "platform/net.h"
 #include "platform/achievements.h"
 #include "platform/console.h"
+#include "platform/music.h"
 #include "platform/pictures.h"
 #include "platform/launcher.h"
 #include "platform/log.h"
@@ -4049,15 +4050,160 @@ HRESULT PhotoViewerProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
 
 #include "theme/settings1888.inc"
 
+// --- Music (Media > Music) --------------------------------------------------------
+// Its sources did nothing (the user, 2026-10-15). Now Hard Drive, Current Disc
+// and Portable Device find the songs there (platform/music.h) and open 1888's
+// own device screen (music#1048_IndividualDeviceMain.xur, FileViewScene): Play
+// All on the left, the songs on the right (FileViewList, 1888's song icon),
+// the count under them. A on a song plays from it, Play All and Y from the
+// first, by the console's own player (the Guide's player shows it). Computer
+// streams nothing here.
+struct MusicRoot { const wchar_t* button; const wchar_t* name; const char* root; int depth; };
+const MusicRoot kMusicRoots[] = {
+    { L"navOption1", L"Hard Drive", "hdd:", 4 },
+    { L"navOption3", L"Current Disc", "dvd:", 4 },
+    { L"navOption4", L"Portable Device", "usb:", 4 },
+};
+std::wstring g_musicSource;
+const DWORD kMusicTimer = 0x4D555331;           // "MUS1": once a music screen's parts exist
+
+HRESULT MusicMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    if (msg->dwMessage != XM_NOTIFY || ((XUINotify*)msg->pvData)->dwNotify != XN_PRESS || HudOpen())
+        return S_OK;
+    std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
+    if (id == L"navOption2")
+    {
+        SayBox(L"Computer", L"Cannot Connect. Not Supported");
+        msg->bHandled = TRUE;
+    }
+    for (size_t i = 0; i < ARRAYSIZE(kMusicRoots); i++)
+        if (id == kMusicRoots[i].button)
+        {
+            music::Find(kMusicRoots[i].root, kMusicRoots[i].depth);
+            g_musicSource = kMusicRoots[i].name;
+            OpenOver(obj, L"music", L"1048_IndividualDeviceMain.xur");
+            msg->bHandled = TRUE;
+        }
+    return S_OK;
+}
+
+void PlayMusic(HXUIOBJ scene, size_t from)
+{
+    if (!music::Play(from))
+        SayBox(g_musicSource.c_str(), L"Cannot Play");
+    else
+        SetText(scene, L"labelItemCount", (L"Playing " + music::Title(from)).c_str());
+}
+
+HRESULT MusicDeviceProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    HXUIOBJ list = Child(obj, L"listItems");
+    if (msg->dwMessage == XM_INIT)
+        XuiSetTimer(obj, kMusicTimer, 30);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMusicTimer)
+    {
+        XuiKillTimer(obj, kMusicTimer);
+        size_t n = music::Count();
+        SetText(obj, L"labelHeader", g_musicSource.c_str());
+        Show(obj, L"labelAsyncWorkText", false);
+        Show(obj, L"labelAsyncWorkAnimation", false);
+        Show(obj, L"labelNoResultsText", n == 0);
+        if (HXUIOBJ controls = Child(obj, L"sceneControlContainer"))
+        {
+            XuiElementSetShow(controls, n > 0);
+            Show(controls, L"btnQueue", false);         // (one playlist at a time here)
+        }
+        Show(obj, L"btnY", n > 0);
+        wchar_t count[32];
+        _snwprintf_s(count, 32, _TRUNCATE, n == 1 ? L"%u song" : L"%u songs", (unsigned)n);
+        SetText(obj, L"labelItemCount", n ? count : L"");
+        if (list)
+        {
+            XuiElementSetShow(list, n > 0);
+            if (n)
+            {
+                XuiListSetCurSel(list, 0);
+                XuiElementSetFocus(list);
+            }
+        }
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_Y && music::Count() &&
+             !HudOpen())
+    {
+        PlayMusic(obj, 0);
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
+    {
+        HXUIOBJ source = ((XUINotify*)msg->pvData)->hObjSource;
+        std::wstring id = ElementId(source);
+        bool fromList = false;
+        for (HXUIOBJ o = source; o && list && !fromList; XuiElementGetParent(o, &o))
+            fromList = o == list;
+        if (fromList && music::Count())
+        {
+            int at = XuiListGetCurSel(list, NULL);
+            PlayMusic(obj, at < 0 ? 0 : (size_t)at);
+            msg->bHandled = TRUE;
+        }
+        else if ((id == L"btnPlay" || id == L"btnY") && music::Count())
+        {
+            PlayMusic(obj, 0);
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
+HRESULT MusicListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const bool*)
+{
+    int count = (int)music::Count();
+    if (msg->dwMessage == XM_GET_ITEMCOUNT)
+    {
+        XUIMessageGetItemCount* d = (XUIMessageGetItemCount*)msg->pvData;
+        if (d->nType == XUI_ITEMCOUNT_ALL)
+        {
+            d->cItems = count;
+            msg->bHandled = TRUE;
+        }
+    }
+    else if (msg->dwMessage == XM_GET_SOURCE_TEXT)
+    {
+        static std::wstring held;           // XUI copies the text before the next ask
+        XUIMessageGetSourceText* d = (XUIMessageGetSourceText*)msg->pvData;
+        if (d->bItemData)
+        {
+            held = d->iItem >= 0 && d->iItem < count ? (d->iData == 0 ? music::Title(d->iItem) : music::Artist(d->iItem))
+                                                     : std::wstring();
+            d->szText = held.c_str();
+            msg->bHandled = TRUE;
+        }
+    }
+    else if (msg->dwMessage == XM_GET_SOURCE_IMAGE)
+    {
+        XUIMessageGetSourceImage* d = (XUIMessageGetSourceImage*)msg->pvData;
+        if (d->bItemData)
+        {
+            d->szPath = d->iData == 0 && d->iItem >= 0 && d->iItem < count ? L"section://0,music#ico_32x_SongFile.png"
+                                                                           : NULL;
+            msg->bHandled = TRUE;
+        }
+    }
+    return S_OK;
+}
+
 const StandInInfo kListClasses[] = {
     { L"CGameShowcaseListList", L"XuiList", 0, { 0 } },
     { L"DeviceSelectorList", L"XuiList", 0, { 0 } },
     { L"CAchievementsGridTitleList", L"XuiList", 0, { 0 } },
     { L"CAchievementsGridList", L"XuiList", 0, { 0 } },
     { L"GridList", L"XuiList", 0, { 0 } },
+    { L"FileViewList", L"XuiList", 0, { 0 } },
 };
 const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitleListProc, AchGridListProc,
-                                    PictureGridProc };
+                                    PictureGridProc, MusicListProc };
 // The Marketplace hub (tools/marketplace5.py): the focused tile's highlight.
 // 6717's banner buttons show focus by brightening their picture, and the
 // tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
@@ -4297,10 +4443,13 @@ void FillEmptyVideos(HXUIOBJ obj)
 
 void FillNowPlaying(HXUIOBJ obj)
 {
-    SetText(obj, L"labelSongTitle", L"");
-    SetText(obj, L"labelArtistName", L"");
+    // The song the console's player is playing (Media > Music's sources), if any.
+    std::wstring title, artist;
+    bool playing = music::NowPlaying(title, artist);
+    SetText(obj, L"labelSongTitle", playing ? title.c_str() : L"");
+    SetText(obj, L"labelArtistName", playing ? artist.c_str() : L"");
     SetText(obj, L"labelSongCount", L"");
-    SetText(obj, L"labelAsyncWorkText", L"To play music, select a music source.");
+    SetText(obj, L"labelAsyncWorkText", playing ? L"" : L"To play music, select a music source.");
     if (HXUIOBJ c = Find(obj, L"labelAsyncWorkAnimation"))
         XuiElementSetShow(c, FALSE);
     if (HXUIOBJ c = Find(obj, L"btnRipOrEdit"))
@@ -4473,11 +4622,14 @@ const StandInInfo kSceneClasses[] = {
     { L"PhotoAreaMainScene", L"DashScene", 0, { 0 } },
     { L"DeviceMainScene", L"XuiScene", 0, { 0 } },
     { L"FullScreenPhotoScene", L"XuiScene", 0, { 0 } },
+    { L"MusicAreaMainScene", L"DashScene", 0, { 0 } },
+    { L"FileViewScene", L"XuiScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { GamerProfileProc, KeyboardProc, PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
                                      MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
                                      MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
-                                     FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc };
+                                     FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc,
+                                     MusicMainProc, MusicDeviceProc };
 
 }  // namespace launch
 
