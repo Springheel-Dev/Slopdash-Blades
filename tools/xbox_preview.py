@@ -116,25 +116,47 @@ def unpack_normal(v):
     return sx(v & 0x7FF, 11), sx((v >> 11) & 0x7FF, 11), sx((v >> 22) & 0x3FF, 10)
 
 
+def read_vertices(d, at, count, fvf, stride):
+    """Vertices by their FVF: position, then the normal (D3DFVF_NORMAL 0x10:
+    three floats; 0x20000000, the Xbox's NORMPACKED3: one packed word), then
+    a uv with D3DFVF_TEX1 (0x100). The dashboard's buffers use 0x20000002
+    (16 bytes), 0x20000102 (24), 0x12 (24) and 0x112 (32)."""
+    pos, nrm, uv = [], [], []
+    for i in range(count):
+        o = at + i * stride
+        pos += struct.unpack("<fff", d[o:o + 12])
+        o += 12
+        if fvf & 0x10:
+            nrm += struct.unpack("<fff", d[o:o + 12])
+            o += 12
+        elif fvf & 0x20000000:
+            nrm += unpack_normal(struct.unpack("<I", d[o:o + 4])[0])
+            o += 4
+        else:
+            nrm += [0, 0, 1]
+        uv += struct.unpack("<ff", d[o:o + 8]) if fvf & 0x100 else (0, 0)
+    return pos, nrm, uv
+
+
 def read_buffers(arc, n):
     vb = arc.blob("~%d.vb" % n)
     ib = arc.blob("~%d.ib" % n)
     count, fvf = struct.unpack("<II", vb[:8])
     stride = (len(vb) - 8) // count
-    pos, nrm, uv = [], [], []
-    for i in range(count):
-        o = 8 + i * stride
-        x, y, z = struct.unpack("<fff", vb[o:o + 12])
-        pos += [x, y, z]
-        if stride >= 16:
-            nrm += unpack_normal(struct.unpack("<I", vb[o + 12:o + 16])[0])
-        else:
-            nrm += [0, 0, 1]
-        if stride >= 24:
-            uv += struct.unpack("<ff", vb[o + 16:o + 24])
-        else:
-            uv += [0, 0]
+    pos, nrm, uv = read_vertices(vb, 8, count, fvf, stride)
     idx = list(struct.unpack("<%dH" % (len(ib) // 2), ib))
+    return {"count": count, "fvf": fvf, "stride": stride, "pos": pos, "nrm": nrm, "uv": uv, "idx": idx}
+
+
+def read_loose_mesh(d):
+    """A mesh file of its own (UIX Lite's .xm files, outside the archives'
+    shared buffers): u32 4, u32 triangles, u32 FVF, u32 stride, u32 vertices,
+    u32 indices, the vertices, then u16 indices (a triangle list)."""
+    _, tris, fvf, stride, count, ni = struct.unpack("<6I", d[:24])
+    if 24 + count * stride + ni * 2 != len(d):
+        raise ValueError("not a loose mesh")
+    pos, nrm, uv = read_vertices(d, 24, count, fvf, stride)
+    idx = list(struct.unpack("<%dH" % ni, d[24 + count * stride:]))
     return {"count": count, "fvf": fvf, "stride": stride, "pos": pos, "nrm": nrm, "uv": uv, "idx": idx}
 
 

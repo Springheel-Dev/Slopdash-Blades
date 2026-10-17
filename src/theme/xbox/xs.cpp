@@ -168,22 +168,51 @@ std::wstring Value::ToString() const
     case kNumber: return NumberText(n);
     case kString: return s;
     default:
+        return o ? o->Text() : std::wstring(L"null");
+    }
+}
+
+std::wstring Obj::Text() const
+{
+    return std::wstring(L"[object ") + Class() + L"]";
+}
+
+std::wstring Array::Text() const
+{
+    std::wstring out;
+    for (size_t i = 0; i < items.size(); i++)
     {
-        Array* a = o && wcscmp(o->Class(), L"Array") == 0 ? (Array*)o.get() : NULL;
-        if (a)
-        {
-            std::wstring out;
-            for (size_t i = 0; i < a->items.size(); i++)
-            {
-                if (i) out += L",";
-                if (a->items[i].type != kUndefined && a->items[i].type != kNull)
-                    out += a->items[i].ToString();
-            }
-            return out;
-        }
-        return std::wstring(L"[object ") + (o ? o->Class() : L"null") + L"]";
+        if (i) out += L",";
+        if (items[i].type != Value::kUndefined && items[i].type != Value::kNull)
+            out += items[i].ToString();
     }
+    return out;
+}
+
+std::wstring Vector3::Text() const
+{
+    return Value::Number(v[0]).ToString() + L" " + Value::Number(v[1]).ToString() + L" " +
+           Value::Number(v[2]).ToString();
+}
+
+bool Vector3::Get(Engine& e, const std::wstring& name, Value& out)
+{
+    if (name == L"x" || name == L"y" || name == L"z")
+    {
+        out = Value::Number(v[name[0] - L'x']);
+        return true;
     }
+    return Obj::Get(e, name, out);
+}
+
+bool Vector3::Put(Engine& e, const std::wstring& name, const Value& val)
+{
+    if (name == L"x" || name == L"y" || name == L"z")
+    {
+        v[name[0] - L'x'] = val.ToNumber();
+        return true;
+    }
+    return Obj::Put(e, name, val);
 }
 
 bool Obj::Get(Engine& e, const std::wstring& name, Value& out)
@@ -333,7 +362,7 @@ bool Array::Call(Engine& e, const std::wstring& name, Args& args, Value& out)
         a->items = items;
         for (size_t i = 0; i < args.size(); i++)
         {
-            Array* b = args[i].IsObject() && wcscmp(args[i].o->Class(), L"Array") == 0 ? (Array*)args[i].o.get() : NULL;
+            Array* b = args[i].IsObject() ? args[i].o->AsArray() : NULL;
             if (b)
                 a->items.insert(a->items.end(), b->items.begin(), b->items.end());
             else
@@ -1410,11 +1439,11 @@ struct Interp
 
     bool Member(const Value& obj, const std::wstring& name, int line, Value& out)
     {
-        if (obj.type == Value::kString)
+        if (obj.type == Value::kString || obj.type == Value::kNumber || obj.type == Value::kBool)
         {
             if (name == L"length")
             {
-                out = Value::Number((double)obj.s.size());
+                out = Value::Number((double)obj.ToString().size());
                 return true;
             }
             out = Value();
@@ -1465,9 +1494,11 @@ struct Interp
         if (method)
         {
             const std::wstring& name = callee->str;
-            if (self.type == Value::kString)
+            // (a number or a bool as its text: UIX Lite's StringToNumber calls
+            // charCodeAt on numbers too)
+            if (self.type == Value::kString || self.type == Value::kNumber || self.type == Value::kBool)
             {
-                if (StringCall(self.s, name, args, out))
+                if (StringCall(self.ToString(), name, args, out))
                     return true;
                 return Fail(x->line, L"unknown function: %s", name);
             }

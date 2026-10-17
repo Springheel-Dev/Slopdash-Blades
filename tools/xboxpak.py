@@ -2,13 +2,19 @@
 the console's own script engine (src/theme/xbox/xs_*.cpp), which runs the
 dashboard's scene scripts as they are:
 
-    python tools/xboxpak.py <xboxdashdata folder> <out folder>
+    python tools/xboxpak.py <xboxdashdata folder> <out folder> [--look <Xip Source folder>]
 
 It writes one .xpk per .xip archive (the scripts word for word, the meshes and
 textures in the 360's form) and dash.xpk (the fonts, the English strings and
 the materials, from xboxdash.xbe). They are made from the user's own files,
 uploaded to their console (hdd:\\RetroDash\\Themes\\xbox) and never committed
 or shipped: they hold Microsoft's meshes, textures, glyphs and scripts.
+
+--look: a look made over the dashboard, as UIX Lite is (its "Xip Source"
+folder: xboxdash.xbe, and xboxdashdata.185ead00 with a folder per archive it
+changes, named as the archive, holding the files it replaces or adds: its
+scripts, its own meshes as loose .xm files, its textures; and whole .xip
+files for the archives it adds). Its xbe gives dash.xpk.
 
 Layout ("XPK1", every number big-endian, every block 4-byte aligned; a name is
 u16 length, bytes, padded; a text is u16 length, UTF-16, padded):
@@ -44,50 +50,83 @@ import xpr  # noqa: E402
 SCRIPT_TYPES = (".xap",)
 
 
-def archive(path):
-    a = xbox_preview.Archive(path)
-    o = xboxscene.Out()
-    o.b += b"XPK1"
-    o.u32(1)
-    scripts = sorted(n for n in a.entries if os.path.splitext(n)[1] in SCRIPT_TYPES)
-    o.u32(len(scripts))
-    for n in scripts:
-        data = a.blob(n)
-        o.name(n)
-        o.u32(len(data))
-        o.b += data
-        o.pad()
-    buffers = sorted(int(n[1:-3]) for n in a.entries if n.startswith("~") and n.endswith(".vb"))
-    o.u32(len(buffers))
-    for k in buffers:
-        b = xbox_preview.read_buffers(a, k)
-        o.u32(b["count"])
-        flat = []
-        for i in range(b["count"]):
-            flat += list(b["pos"][3 * i:3 * i + 3]) + list(b["nrm"][3 * i:3 * i + 3]) + list(b["uv"][2 * i:2 * i + 2])
-        o.f32(*flat)
-        o.u32(len(b["idx"]))
-        o.b += struct.pack(">%dH" % len(b["idx"]), *b["idx"])
-        o.pad()
-    meshes = sorted(n for n in a.raw if n.endswith(".xm"))
-    o.u32(len(meshes))
-    for n in meshes:
-        off, prims, typ, _ = a.raw[n]
-        o.name(n)
-        o.u32(buffers.index(off >> 24), off & 0xFFFFFF, prims * 3)
-    textures = sorted(n for n in a.entries if n.endswith(".xbx"))
-    o.u32(len(textures))
-    for n in textures:
-        w, h, rgba = xpr.decode(a.blob(n))
-        o.name(os.path.splitext(n)[0])
-        o.u32(w, h)
-        argb = bytearray(len(rgba))
-        argb[0::4], argb[1::4], argb[2::4], argb[3::4] = rgba[3::4], rgba[0::4], rgba[1::4], rgba[2::4]
-        o.b += argb
-    return o.b, len(scripts), len(buffers), len(meshes), len(textures)
+class Pack:
+    """An archive as the console reads it: scripts, buffers, meshes, textures."""
+
+    def __init__(self):
+        self.scripts = {}           # name -> bytes
+        self.buffers = []           # read_buffers' dicts
+        self.meshes = {}            # name -> (buffer, start, count)
+        self.textures = {}          # name (no extension) -> (w, h, rgba)
+
+    def add_xip(self, path):
+        a = xbox_preview.Archive(path)
+        for n in a.entries:
+            if os.path.splitext(n)[1] in SCRIPT_TYPES:
+                self.scripts[n] = a.blob(n)
+        numbers = sorted(int(n[1:-3]) for n in a.entries if n.startswith("~") and n.endswith(".vb"))
+        first = len(self.buffers)
+        for k in numbers:
+            self.buffers.append(xbox_preview.read_buffers(a, k))
+        for n in a.raw:
+            if n.endswith(".xm"):
+                off, prims, typ, _ = a.raw[n]
+                self.meshes[n] = (first + numbers.index(off >> 24), off & 0xFFFFFF, prims * 3)
+        for n in a.entries:
+            if n.endswith(".xbx"):
+                self.textures[os.path.splitext(n)[0]] = xpr.decode(a.blob(n))
+
+    def add_folder(self, folder):
+        """A look's files for this archive: they replace the archive's own."""
+        for path in sorted(glob.glob(os.path.join(folder, "*"))):
+            n = os.path.basename(path).lower()
+            ext = os.path.splitext(n)[1]
+            d = open(path, "rb").read()
+            if ext in SCRIPT_TYPES:
+                self.scripts[n] = d
+            elif ext == ".xm":
+                b = xbox_preview.read_loose_mesh(d)
+                self.buffers.append(b)
+                self.meshes[n] = (len(self.buffers) - 1, 0, len(b["idx"]))
+            elif ext == ".xbx":
+                self.textures[os.path.splitext(n)[0]] = xpr.decode(d)
+
+    def write(self):
+        o = xboxscene.Out()
+        o.b += b"XPK1"
+        o.u32(1)
+        o.u32(len(self.scripts))
+        for n in sorted(self.scripts):
+            o.name(n)
+            o.u32(len(self.scripts[n]))
+            o.b += self.scripts[n]
+            o.pad()
+        o.u32(len(self.buffers))
+        for b in self.buffers:
+            o.u32(b["count"])
+            flat = []
+            for i in range(b["count"]):
+                flat += list(b["pos"][3 * i:3 * i + 3]) + list(b["nrm"][3 * i:3 * i + 3]) + list(b["uv"][2 * i:2 * i + 2])
+            o.f32(*flat)
+            o.u32(len(b["idx"]))
+            o.b += struct.pack(">%dH" % len(b["idx"]), *b["idx"])
+            o.pad()
+        o.u32(len(self.meshes))
+        for n in sorted(self.meshes):
+            o.name(n)
+            o.u32(*self.meshes[n])
+        o.u32(len(self.textures))
+        for n in sorted(self.textures):
+            w, h, rgba = self.textures[n]
+            o.name(n)
+            o.u32(w, h)
+            argb = bytearray(len(rgba))
+            argb[0::4], argb[1::4], argb[2::4], argb[3::4] = rgba[3::4], rgba[0::4], rgba[1::4], rgba[2::4]
+            o.b += argb
+        return o.b
 
 
-def dash(folder):
+def dash(folder, xbe_folder):
     root = os.path.dirname(os.path.abspath(folder))
     o = xboxscene.Out()
     o.b += b"XPK1"
@@ -105,12 +144,12 @@ def dash(folder):
             o.f32(*v)
             o.b += struct.pack(">%dH" % len(ix), *ix)
             o.pad()
-    strings = xbox_preview.english_strings(folder)
+    strings = xbox_preview.english_strings(xbe_folder)
     o.u32(len(strings))
     for k, v in sorted(strings.items()):
         o.name(k)
         o.text(v)
-    mats = xbox_preview.materials(folder)
+    mats = xbox_preview.materials(xbe_folder)
     o.u32(len(mats))
     for n in sorted(mats):
         m = mats[n]
@@ -132,21 +171,44 @@ def dash(folder):
     return o.b, len(fonts), len(strings), len(mats)
 
 
-def main(folder, out):
+def main(folder, out, look=None):
     os.makedirs(out, exist_ok=True)
-    b, nf, ns, nm = dash(folder)
+    # (xbox_preview reads "<folder>\..\xboxdash.xbe": a look's own, if it has one)
+    look_data = os.path.join(look, "xboxdashdata.185ead00") if look else None
+    xbe_folder = look_data if look and os.path.exists(os.path.join(look, "xboxdash.xbe")) else folder
+    b, nf, ns, nm = dash(folder, xbe_folder)
     open(os.path.join(out, "dash.xpk"), "wb").write(bytes(b))
     print("dash.xpk: %d bytes: %d fonts, %d strings, %d materials" % (len(b), nf, ns, nm))
-    for path in sorted(glob.glob(os.path.join(folder, "*.xip"))):
-        name = os.path.splitext(os.path.basename(path))[0].lower() + ".xpk"
+    names = {}
+    for path in glob.glob(os.path.join(folder, "*.xip")):
+        names.setdefault(os.path.splitext(os.path.basename(path))[0].lower(), []).append(("xip", path))
+    if look_data:
+        for path in glob.glob(os.path.join(look_data, "*.xip")):
+            key = os.path.splitext(os.path.basename(path))[0].lower()
+            names.setdefault(key, []).append(("folder" if os.path.isdir(path) else "xip", path))
+    for key in sorted(names):
+        p = Pack()
         try:
-            b, nsc, nb, nme, nt = archive(path)
+            for kind, path in names[key]:
+                if kind == "xip":
+                    p.add_xip(path)
+                else:
+                    p.add_folder(path)
         except AssertionError:
-            print("%s: not an XIP archive, skipped" % os.path.basename(path))
+            print("%s: not an XIP archive, skipped" % key)
             continue
-        open(os.path.join(out, name), "wb").write(bytes(b))
-        print("%s: %d bytes: %d scripts, %d buffers, %d meshes, %d textures" % (name, len(b), nsc, nb, nme, nt))
+        b = p.write()
+        open(os.path.join(out, key + ".xpk"), "wb").write(bytes(b))
+        print("%s.xpk: %d bytes: %d scripts, %d buffers, %d meshes, %d textures%s" % (
+            key, len(b), len(p.scripts), len(p.buffers), len(p.meshes), len(p.textures),
+            " (+ the look's)" if len(names[key]) > 1 or names[key][0][0] == "folder" else ""))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    args = sys.argv[1:]
+    look = None
+    if "--look" in args:
+        i = args.index("--look")
+        look = args[i + 1]
+        del args[i:i + 2]
+    main(args[0], args[1], look)
