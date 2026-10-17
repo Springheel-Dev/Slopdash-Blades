@@ -924,9 +924,12 @@ const char kShaders[] =
     "    else if (mode.x < 4.5) o = tex2D(tex, i.uv) * diffuse;\n"
     // 5: a backing's own texture (xboxdash.xbe 56110): alpha clamp((1 - r) * a, 0, b)
     "    else if (mode.x < 5.5) { o = c1; o.a *= clamp((1 - length(i.uv * 2 - 1)) * c2.x, 0, c2.y); }\n"
-    // 6: a title's icon in its pod, masked to a circle: whole to c2.z from the
-    // middle, clear by c2.x (inside the orb's green rim; SlopDash's, the user's ask)
-    "    else { o = tex2D(tex, i.uv) * c1; o.a *= saturate((c2.x - length(i.uv * 2 - 1)) / (c2.x - c2.z)); }\n"
+    // 6: a title's icon in its pod (SlopDash's, the user's ask): the whole
+    // icon shrunk to c2.w of the pod, in the middle of the orb's clear glass,
+    // masked to a circle (whole to c2.z from the middle, clear by c2.x) so the
+    // orb's green rim, drawn over it, is its edge
+    "    else { float2 q = (i.uv - 0.5) / c2.w + 0.5; o = tex2D(tex, q) * c1;\n"
+    "           o.a *= saturate((c2.x - length(i.uv * 2 - 1)) / (c2.x - c2.z)) * all(saturate(q) == q); }\n"
     "    o.a *= mode.y;\n"
     "    return o;\n"
     "}\n";
@@ -1183,7 +1186,7 @@ private:
 };
 
 // A title's icon: its texture, masked to a circle (mode 6), see-through, both sides.
-const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.8f, 0, 0.55f, 0 }, 0, 1 };
+const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.5f, 0, 0.3f, 0.55f }, 0, 1 };
 
 // The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
 struct Pad
