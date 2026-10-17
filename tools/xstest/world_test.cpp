@@ -119,6 +119,11 @@ struct PcHost : dash::Host
         return true;
     }
     void Launch(const std::wstring& what) { printf("  [launch %s]\n", Narrow(what).c_str()); }
+    // (the looks: the xpk folder's name ending "_uix" is UIX Lite's)
+    std::wstring Look() { return folder.size() > 4 && folder.compare(folder.size() - 4, 4, "_uix") == 0 ? L"uix" : L""; }
+    bool HasLook(const std::wstring& look) { return look == L"uix"; }
+    void SetLook(const std::wstring& look) { printf("  [look %s]\n", Narrow(look).c_str()); }
+    void SwitchTheme(const std::wstring& id) { printf("  [theme %s]\n", Narrow(id).c_str()); }
 };
 
 void Show(dash::World& w, double now)

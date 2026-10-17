@@ -184,7 +184,19 @@ std::string Narrow(const std::wstring& w)
 class Files : public dash::Host
 {
 public:
-    Files(IDirect3DDevice9* dev, const std::string& folder) : dev_(dev), folder_(folder) {}
+    Files(IDirect3DDevice9* dev, const std::string& folder) : lookChanged(false), dev_(dev), folder_(folder) {}
+    ~Files()
+    {
+        for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
+        {
+            for (size_t b = 0; b < i->second->buffers.size(); b++)
+                Free(i->second->buffers[b]);
+            for (std::map<std::string, IDirect3DTexture9*>::iterator t = i->second->textures.begin();
+                 t != i->second->textures.end(); ++t)
+                t->second->Release();
+            delete i->second;
+        }
+    }
 
     // dash.xpk: the fonts, the strings, the materials.
     bool LoadDash(std::map<std::wstring, std::wstring>& strings)
@@ -471,6 +483,21 @@ public:
         FindClose(h);
     }
     void Launch(const std::wstring& what) { Log("xbox: launch %s: not on the 360", Narrow(what).c_str()); }
+    // SlopDash's Settings items (settings3.slopdash.xap): the look running,
+    // whether one is imported (its folder's dash.xpk), and the changes, made
+    // by the frame loop (the theme restarts, or another runs).
+    std::wstring Look() { return std::wstring(look.begin(), look.end()); }
+    bool HasLook(const std::wstring& name)
+    {
+        std::string n = Narrow(name);
+        return !n.empty() && GetFileAttributesA((root + "\\" + n + "\\dash.xpk").c_str()) != kNoFile;
+    }
+    void SetLook(const std::wstring& name) { newLook = Narrow(name); lookChanged = true; }
+    void SwitchTheme(const std::wstring& id) { newTheme = Narrow(id); }
+
+    std::string root, look;             // the theme's folder, the look running ("" the original)
+    std::string newLook, newTheme;
+    bool lookChanged;
 
     std::map<wchar_t, Glyph> fonts[2];
     std::map<std::wstring, std::vector<Material> > materials;
@@ -923,18 +950,21 @@ void ReadPad(Pad& p, dash::World& w)
     }
 }
 
-int Run(const std::string& folder);
+// The theme's run; "after" says what then: another theme ("blades1888").
+int Run(const std::string& folder, std::string& after);
+int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::string& folder, std::string& after,
+            bool& reload);
 
 struct RunArgs
 {
-    std::string folder;
+    std::string folder, after;
     int result;
 };
 
 DWORD WINAPI RunThread(LPVOID p)
 {
     RunArgs* a = (RunArgs*)p;
-    a->result = Run(a->folder);
+    a->result = Run(a->folder, a->after);
     return 0;
 }
 
@@ -943,6 +973,9 @@ DWORD WINAPI RunThread(LPVOID p)
 // The scripts' interpreter recurses (a call, an expression, a statement each
 // a frame): on a thread of its own with a stack to match. On the title's own
 // stack UIX Lite's scripts (deeper than 5960's) ended SlopDash without a word.
+// (Another theme is the main thread's relaunch, after this one has let its
+// device go. Under XBDM's magicboot, the tools' way of starting a test, the
+// relaunch never comes back; from a normal start it does.)
 int RunXboxDash(const std::string& folder)
 {
     RunArgs a;
@@ -950,15 +983,20 @@ int RunXboxDash(const std::string& folder)
     a.result = 1;
     HANDLE h = CreateThread(NULL, 2 * 1024 * 1024, RunThread, &a, 0, NULL);
     if (!h)
-        return Run(folder);
-    WaitForSingleObject(h, INFINITE);
-    CloseHandle(h);
+        a.result = Run(folder, a.after);
+    else
+    {
+        WaitForSingleObject(h, INFINITE);
+        CloseHandle(h);
+    }
+    if (!a.after.empty())
+        SwitchTheme(a.after);
     return a.result;
 }
 
 namespace {
 
-int Run(const std::string& folder)
+int Run(const std::string& folder, std::string& after)
 {
     XVIDEO_MODE mode;
     XGetVideoMode(&mode);
@@ -983,6 +1021,54 @@ int Run(const std::string& folder)
         Log("xbox: CreateDevice: %08X", (unsigned)hr);
         return 1;
     }
+    for (;;)
+    {
+        bool reload = false;
+        int r = RunLook(dev, pp, folder, after, reload);
+        if (!reload)
+        {
+            // (the GPU idle and the device let go before another title runs:
+            // with it held, the relaunch never came)
+            dev->BlockUntilIdle();
+            dev->Release();
+            return r;
+        }
+        Log("xbox: the look changed: its world made again");
+    }
+}
+
+// What a look's run made on the GPU, let go when it ends.
+struct Made
+{
+    Buffer sphere;
+    IDirect3DVertexShader9* vs;
+    IDirect3DPixelShader9* ps;
+    IDirect3DVertexDeclaration9* decl;
+    dash::World* world;
+    Made() : vs(NULL), ps(NULL), decl(NULL), world(NULL) {}
+    ~Made()
+    {
+        Free(sphere);
+        if (vs) vs->Release();
+        if (ps) ps->Release();
+        if (decl) decl->Release();
+        // the text nodes' own buffers (TextMesh)
+        for (size_t i = 0; world && i < world->all.size(); i++)
+            if (world->all[i]->type == L"Text" && world->all[i]->cache)
+            {
+                Buffer* b = (Buffer*)world->all[i]->cache;
+                Free(*b);
+                delete b;
+                world->all[i]->cache = NULL;
+            }
+    }
+};
+
+// One look's run on the device: its files, its world, its frames. "reload":
+// its look changed (Settings > Look), to run again with the new one.
+int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::string& folder, std::string& after,
+            bool& reload)
+{
     // Its look: the dashboard as it was (the theme's folder), or one made over
     // it (RetroDash.ini xbox.look=uix: UIX Lite, imported into its own
     // subfolder by tools/xboxpak.py --look; its config.ini in files\c\UIX Configs).
@@ -990,20 +1076,27 @@ int Run(const std::string& folder)
     if (!look.empty() && GetFileAttributesA((folder + "\\" + look + "\\dash.xpk").c_str()) != kNoFile)
         from = folder + "\\" + look;
     else if (!look.empty())
+    {
         Log("xbox: look %s: not imported (tools/xboxpak.py --look); the original", look.c_str());
+        look.clear();
+    }
     Log("xbox: from %s", from.c_str());
     Files files(dev, from);
+    files.root = folder;
+    files.look = look;
     dash::World world(&files);
-    Buffer sphere;
-    IDirect3DVertexShader9* vs = NULL;
-    IDirect3DPixelShader9* ps = NULL;
+    Made made;
+    made.world = &world;
+    Buffer& sphere = made.sphere;
+    IDirect3DVertexShader9*& vs = made.vs;
+    IDirect3DPixelShader9*& ps = made.ps;
     D3DVERTEXELEMENT9 elements[] = {
         { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
         { 0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0 },
         { 0, 24, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
         D3DDECL_END()
     };
-    IDirect3DVertexDeclaration9* decl = NULL;
+    IDirect3DVertexDeclaration9*& decl = made.decl;
     DWORD started = GetTickCount();
     bool ready = files.LoadDash(world.strings) && MakeSphere(dev, sphere) && MakeShaders(dev, &vs, &ps) &&
                  SUCCEEDED(dev->CreateVertexDeclaration(elements, &decl));
@@ -1035,12 +1128,31 @@ int Run(const std::string& folder)
     {
         double now = (GetTickCount() - started) / 1000.0;
         ReadPad(pad, world);
-        // A way back while the theme has no Themes entry yet: Back + Start, to the Blades theme.
+        // Back + Start: to the Blades theme (as Settings > Themes does). The
+        // relaunch is the title's main thread's (RunXboxDash), once this run
+        // has let its device go.
         if (pad.quit)
         {
             Log("xbox: Back + Start: to Blades");
-            SwitchTheme("blades1888");
+            after = "blades1888";
             return 0;
+        }
+        // Settings > Themes and Look (SlopDash's items, settings3.slopdash.xap).
+        if (!files.newTheme.empty())
+        {
+            Log("xbox: Settings: to %s", files.newTheme.c_str());
+            after = files.newTheme;
+            return 0;
+        }
+        if (files.lookChanged)
+        {
+            files.lookChanged = false;
+            Log("xbox: Settings: the look %s", files.newLook.empty() ? "original" : files.newLook.c_str());
+            if (SetSetting("xbox.look", files.newLook))
+            {
+                reload = true;
+                return 0;
+            }
         }
         if (ready && autotest && now >= nextStep && step < plan.size())
         {

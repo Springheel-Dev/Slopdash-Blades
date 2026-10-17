@@ -59,6 +59,7 @@ struct Obj : std::enable_shared_from_this<Obj>
     // As text ("" + obj): "[object Class]", an array's items, a vector's "x y z".
     virtual std::wstring Text() const;
     virtual struct Array* AsArray() { return NULL; }
+    virtual struct Function* AsFunction() { return NULL; }
     // obj.name: false if it has no such property.
     virtual bool Get(Engine& e, const std::wstring& name, Value& out);
     // obj.name = v: false if it can't take it (the engine then keeps it as
@@ -132,6 +133,7 @@ struct Function : Obj
     Scope* scope;               // where it was written: its file's
     Function(const Func* fn, Scope* s) : f(fn), scope(s) {}
     const wchar_t* Class() const { return L"Function"; }
+    Function* AsFunction() { return this; }
     bool Invoke(Engine& e, const Value& self, Args& args, Value& out);
 };
 
