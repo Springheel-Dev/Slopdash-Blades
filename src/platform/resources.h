@@ -36,6 +36,12 @@ unsigned char* PackageFileForEdit(const wchar_t* package, const wchar_t* file, u
 // Returns false when the locator is fine as it is.
 bool ResolveLocator(const wchar_t* locator, std::wstring& out);
 
+// The dashboards' XMA1 sounds as XMA2, so they play (resources.cpp: on, with a
+// guard against a start that dies). SoundTestArm at start-up, SoundsSettled once
+// it has run a while.
+void SoundTestArm();
+void SoundsSettled();
+
 // The bytes of the file a resolved "memory://<package>#<file>" locator names,
 // or false if it isn't one of the dashboard's packages / files.
 bool LocatorBytes(const wchar_t* locator, const unsigned char** data, unsigned* size);
