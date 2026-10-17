@@ -294,16 +294,33 @@ namespace {
 bool ResolveInPackages(const wchar_t* locator, std::wstring& out);
 
 // Sounds converted to XMA2 (core/xma.h): each as a one-file package of its own,
-// made the first time XUI asks for it. Source file's bytes -> that package.
-std::map<const unsigned char*, std::vector<unsigned char> > g_soundPackages;
+// made the first time XUI asks for it. Source file's bytes -> that package, in
+// physical memory, 2048-aligned with the file placed so its packets are too
+// (the XMA hardware decoder reads whole aligned packets; ToXma2 starts them
+// 2048 bytes into the file).
+struct SoundPackage
+{
+    unsigned char* data;
+    unsigned size;
+};
+std::map<const unsigned char*, SoundPackage> g_soundPackages;
+const unsigned kSoundAlign = 2048;
 
 bool IsOurSound(unsigned addr)
 {
-    for (std::map<const unsigned char*, std::vector<unsigned char> >::const_iterator i = g_soundPackages.begin();
+    for (std::map<const unsigned char*, SoundPackage>::const_iterator i = g_soundPackages.begin();
          i != g_soundPackages.end(); ++i)
-        if ((unsigned)(UINT_PTR)&i->second[0] == addr)
+        if ((unsigned)(UINT_PTR)i->second.data == addr)
             return true;
     return false;
+}
+
+// A four-character tag. (Not insert("RIFF", "RIFF" + 4): the XDK's compiler
+// keeps each literal its own copy, so that range ran backwards and asked
+// for 4 GB - 0.0.111's sound test died there.)
+void PutTag(std::vector<unsigned char>& o, const char* tag)
+{
+    o.insert(o.end(), (const unsigned char*)tag, (const unsigned char*)tag + 4);
 }
 
 void PutBe(std::vector<unsigned char>& o, unsigned v, int bytes)
@@ -336,7 +353,7 @@ bool SoundLocator(const wchar_t* locator, std::wstring& out)
         return false;
     if (!xma::IsXma1(data, size))
         return false;
-    std::map<const unsigned char*, std::vector<unsigned char> >::iterator have = g_soundPackages.find(data);
+    std::map<const unsigned char*, SoundPackage>::iterator have = g_soundPackages.find(data);
     if (have == g_soundPackages.end())
     {
         std::vector<unsigned char> sound;
@@ -346,35 +363,79 @@ bool SoundLocator(const wchar_t* locator, std::wstring& out)
             return false;
         }
         // A version 1 XUIZ package (as tools/xzp.py builds): header, one
-        // directory entry {size, offset, name length, UTF-16 name}, the file.
+        // directory entry {size, offset, name length, UTF-16 name}, then the
+        // file at the next 2048 boundary (its offset in the entry counts from
+        // the directory's end).
+        unsigned dirSize = 4 + 4 + 1 + 2 * (unsigned)file.size();
+        unsigned start = (22 + dirSize + kSoundAlign - 1) / kSoundAlign * kSoundAlign;
         std::vector<unsigned char> dir;
         PutBe(dir, (unsigned)sound.size(), 4);
-        PutBe(dir, 0, 4);
+        PutBe(dir, start - 22 - dirSize, 4);
         PutBe(dir, (unsigned)file.size(), 1);
         for (size_t i = 0; i < file.size(); i++)
             PutBe(dir, file[i], 2);
         std::vector<unsigned char> pkg;
-        pkg.insert(pkg.end(), (const unsigned char*)"XUIZ", (const unsigned char*)"XUIZ" + 4);
+        PutTag(pkg, "XUIZ");
         PutBe(pkg, 1, 4);
-        PutBe(pkg, (unsigned)(22 + dir.size() + sound.size()), 4);
+        PutBe(pkg, start + (unsigned)sound.size(), 4);
         PutBe(pkg, 0, 4);
         PutBe(pkg, (unsigned)dir.size(), 4);
         PutBe(pkg, 1, 2);
         pkg.insert(pkg.end(), dir.begin(), dir.end());
+        pkg.resize(start, 0);
         pkg.insert(pkg.end(), sound.begin(), sound.end());
-        have = g_soundPackages.insert(std::make_pair(data, pkg)).first;
-        Log("sound %S: XMA1 -> XMA2 (%u -> %u bytes)", file.c_str(), size, (unsigned)sound.size());
+        SoundPackage sp;
+        sp.size = (unsigned)pkg.size();
+        sp.data = (unsigned char*)XPhysicalAlloc(sp.size, MAXULONG_PTR, kSoundAlign, PAGE_READWRITE);
+        if (!sp.data)
+        {
+            Log("sound %S: no memory", file.c_str());
+            return false;
+        }
+        memcpy(sp.data, &pkg[0], sp.size);
+        have = g_soundPackages.insert(std::make_pair(data, sp)).first;
+        Log("sound %S: XMA1 -> XMA2 (%u -> %u bytes) at %08X", file.c_str(), size, (unsigned)sound.size(),
+            (unsigned)(UINT_PTR)sp.data);
     }
     wchar_t buf[64];
-    _snwprintf_s(buf, 64, _TRUNCATE, L"memory://%X,%X#", (unsigned)(UINT_PTR)&have->second[0],
-                 (unsigned)have->second.size());
+    _snwprintf_s(buf, 64, _TRUNCATE, L"memory://%X,%X#", (unsigned)(UINT_PTR)have->second.data, have->second.size);
     out = std::wstring(buf) + file;
     return true;
 }
 }  // namespace
 
-// Off: the first converted sound played turned the console off (0.0.113 test).
+// On (heard right on the console, 2026-10-17), with a guard: the first tests
+// died (0.0.111: ToXma2 asked for 4 GB; 0.0.113 turned the console off), and a
+// start that dies plays its blade sounds at once, so it would again at every
+// start. Each start leaves game:\sounds.starting until SoundsSettled (30 s in);
+// a start that finds it there runs one time without converted sounds.
+// game:\sounds.off: off.
 static volatile bool kConvertSounds = false;
+const char* const kSoundsMarker = "game:\\sounds.starting";
+
+void SoundTestArm()
+{
+    if (GetFileAttributesA("game:\\sounds.off") != (DWORD)-1)
+        Log("sounds: off (sounds.off)");
+    else if (GetFileAttributesA(kSoundsMarker) != (DWORD)-1)
+    {
+        DeleteFileA(kSoundsMarker);
+        Log("sounds: the last start ended within 30 s: converted sounds off this time");
+    }
+    else
+    {
+        HANDLE h = CreateFileA(kSoundsMarker, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h != INVALID_HANDLE_VALUE)
+            CloseHandle(h);
+        kConvertSounds = true;
+        Log("sounds: converted sounds on");
+    }
+}
+
+void SoundsSettled()
+{
+    DeleteFileA(kSoundsMarker);
+}
 
 bool ResolveLocator(const wchar_t* locator, std::wstring& out)
 {

@@ -4244,6 +4244,57 @@ void AddTileIcons(HXUIOBJ hub)
     }
 }
 
+// The hub's buttons play 1888's focus sound (btn_Focus) as 1888's own do. But a
+// blade lands with its first button focused, and on 1888's blades that's the
+// gamer card, which has none: landing is silent. The Marketplace has no card,
+// so landing played its first tile's "boop" (the user, 2026-10-17). While the
+// focus is outside the hub its buttons' sounds are muted; a moment after it
+// lands inside they're back, for moving between them.
+const DWORD kHubSoundTimer = 0x48554253;        // "HUBS"
+const DWORD kHubSoundTick = 60, kHubUnmuteAfter = 300;
+
+void MuteHubSounds(HXUIOBJ hub, bool mute)
+{
+    int found = 0;
+    HXUIOBJ c = NULL;
+    if (FAILED(XuiElementGetFirstChild(hub, &c)))
+        c = NULL;
+    // (the first child once: the first try asked for it in the loop's
+    // condition, every pass, and never left it - the dashboard hung)
+    for (int guard = 0; c && guard < 256; guard++)
+    {
+        HXUIOBJ visual = NULL;
+        if (SUCCEEDED(XuiControlGetVisual(c, &visual)) && visual)
+            if (HXUIOBJ sound = Find(visual, L"Xaudio_Sound01"))
+                XuiSoundMute(sound, mute ? TRUE : FALSE), found++;
+        HXUIOBJ next = NULL;
+        if (FAILED(XuiElementGetNext(c, &next)))
+            next = NULL;
+        c = next;
+    }
+    Log("1888 marketplace: %d button sounds %s", found, mute ? "muted" : "back");
+}
+
+void HubSoundTick(HXUIOBJ hub)
+{
+    static bool muted = false;
+    static DWORD inSince = 0;
+    bool inside = false;
+    for (HXUIOBJ f = XuiElementGetFocus(); f && !inside; XuiElementGetParent(f, &f))
+        inside = f == hub;
+    if (!inside)
+    {
+        inSince = 0;
+        if (!muted)
+            MuteHubSounds(hub, true), muted = true;
+        return;
+    }
+    if (!inSince)
+        inSince = GetTickCount();
+    if (muted && GetTickCount() - inSince >= kHubUnmuteAfter)
+        MuteHubSounds(hub, false), muted = false;
+}
+
 // The Xbox Live blade's billboard (botdBillboard, 345 x 240, under the Xbox Live
 // logo: 1888's promotions from Xbox Live were shown there): a slideshow of
 // xbox.com's own promotional tiles of 2006-08, the ones the user chose
@@ -4376,10 +4427,17 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
 {
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, kHubTimer, 20);
+    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kHubSoundTimer)
+    {
+        HubSoundTick(obj);
+        msg->bHandled = TRUE;
+    }
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kHubTimer)
     {
         XuiKillTimer(obj, kHubTimer);
         AddTileIcons(obj);
+        HubSoundTick(obj);
+        XuiSetTimer(obj, kHubSoundTimer, kHubSoundTick);
         msg->bHandled = TRUE;
     }
     if (msg->dwMessage != XM_NOTIFY)
