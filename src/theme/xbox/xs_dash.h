@@ -112,6 +112,7 @@ struct Transform : Node
     double qStarted;
     Transform() : qStarted(-1e9) {}
     void Made();
+    void Changed(const std::wstring& name);
     bool Method(const std::wstring& name, xs::Args& args, xs::Value& out);
     // Now, for the renderer.
     void Translation(double now, float* out) const;

@@ -197,6 +197,13 @@ void Where(dash::World& w, dash::Node* n, double now, const M4& parent, int dept
         t->Rotation(now, v);
         if (v[3] != 0) local = Mul(local, FromQuat(v));
         t->Translation(now, v);
+        {
+            const std::vector<xs::Ref>* k = n->Children();
+            dash::Node* first = k && !k->empty() ? (dash::Node*)(*k)[0].get() : NULL;
+            dash::Node* g = first && first->type == L"Shape" ? first->Child(L"geometry") : NULL;
+            if (g && g->type == L"Text")
+                printf("    row \"%s\" local %.3f %.3f %.3f\n", Narrow(g->Str(L"text")).c_str(), v[0], v[1], v[2]);
+        }
         M4 tr = Ident(); tr.m[12] = v[0]; tr.m[13] = v[1]; tr.m[14] = v[2];
         local = Mul(local, tr);
         m = Mul(local, parent);
@@ -209,8 +216,10 @@ void Where(dash::World& w, dash::Node* n, double now, const M4& parent, int dept
     if (n->type == L"Shape")
     {
         dash::Node* g = n->Child(L"geometry");
-        printf("    %-34s at %7.1f %7.1f %7.1f  scale %.3f\n", g ? Narrow(g->Str(L"url").empty() ? g->type : g->Str(L"url")).c_str() : "?",
-               m.m[12], m.m[13], m.m[14], m.m[0]);
+        std::string what = g ? Narrow(g->Str(L"url").empty() ? g->type : g->Str(L"url")) : "?";
+        if (g && g->type == L"Text")
+            what = "Text \"" + Narrow(g->Str(L"text")) + "\"";
+        printf("    %-34s at %7.2f %7.2f %7.2f  scale %.3f\n", what.c_str(), m.m[12], m.m[13], m.m[14], m.m[0]);
         return;
     }
     const std::vector<xs::Ref>* k = n->Children();
