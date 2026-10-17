@@ -1,0 +1,86 @@
+//
+// SlopDash's own, not the dashboard's: two items at the end of the dashboard's
+// Settings list (settings3.xap), for SlopDash's themes and this theme's looks.
+// tools/xboxpak.py packs it into default.xpk as "+settings3.xap"; the engine
+// runs it in settings3.xap's own scope just after that file (xs_dash.cpp
+// LoadInline), and it wraps the file's functions, which the rest of the file
+// then calls by their names:
+//   Themes   (meta "Original Xbox"): A asks to switch to Blades.
+//   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
+//            A asks to switch to the other look, which reloads the theme.
+// The words are SlopDash's (the dashboard's table has none for them), its
+// questions the dashboard's own (default.xap AskQuestion), its icons too.
+//
+
+var SlopDashStart = StartSettingsMenu;
+var SlopDashMeta = UpdateRootMeta;
+var SlopDashIcon = MenuIcon;
+var SlopDashSelect = theSettingsJoystick.OnADown;
+
+StartSettingsMenu = SlopDashStartSettingsMenu;
+UpdateRootMeta = SlopDashUpdateRootMeta;
+MenuIcon = SlopDashMenuIcon;
+theSettingsJoystick.OnADown = SlopDashOnADown;
+
+function SlopDashItem()
+{
+    return sSettingsElements[nCurSettingsMenuItem];
+}
+
+function SlopDashStartSettingsMenu()
+{
+    SlopDashStart();
+    sSettingsElements[nSettingsItemCount] = "Themes";
+    nSettingsItemCount = nSettingsItemCount + 1;
+    if (SlopDashHasLook("uix"))
+    {
+        sSettingsElements[nSettingsItemCount] = "Look";
+        nSettingsItemCount = nSettingsItemCount + 1;
+    }
+    UpdateSettingsMenu();
+}
+
+function SlopDashUpdateRootMeta()
+{
+    SlopDashMeta();
+    var c = theSettingsMenu.children[0].children[0];
+    if (SlopDashItem() == "Themes")
+        c.metaPanel.children[0].geometry.text = "Original Xbox";
+    else if (SlopDashItem() == "Look")
+    {
+        if (SlopDashLook() == "uix")
+            c.metaPanel.children[0].geometry.text = "UIX Lite";
+        else
+            c.metaPanel.children[0].geometry.text = "Original";
+    }
+}
+
+function SlopDashMenuIcon()
+{
+    var c = theSettingsMenu.children[0].children[0];
+    if (SlopDashItem() == "Themes")
+        ShowIcon(c.ConsoleIcon);
+    else if (SlopDashItem() == "Look")
+        ShowIcon(c.GlobeIcon);
+    else
+        SlopDashIcon();
+}
+
+function SlopDashOnADown()
+{
+    if (SlopDashItem() == "Themes")
+    {
+        PlaySoundA();
+        AskQuestion("Switch to Blades?", "SlopDashTheme(\"blades1888\")", "", 1);
+    }
+    else if (SlopDashItem() == "Look")
+    {
+        PlaySoundA();
+        if (SlopDashLook() == "uix")
+            AskQuestion("Use the original look?", "SlopDashSetLook(\"\")", "", 1);
+        else
+            AskQuestion("Use the UIX Lite look?", "SlopDashSetLook(\"uix\")", "", 1);
+    }
+    else
+        SlopDashSelect();
+}

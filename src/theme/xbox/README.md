@@ -49,8 +49,22 @@ archives (its scripts and textures replace theirs; its loose `.xm` meshes,
 each its own vertex and index list, are added), adds its own archives
 (controlpanel, uix_settings, skin) and takes dash.xpk from its xbe. It goes to
 `hdd:\RetroDash\Themes\xbox\uix\`, its `UIX Configs` (config.ini, xlate.ini)
-under `uix\files\c\`. `RetroDash.ini` `xbox.look=uix` picks it; the original
-is the default.
+under `uix\files\c\`. It's picked in the theme's own Settings (below), kept as
+`RetroDash.ini` `xbox.look=uix`; the original is the default.
+
+## SlopDash's items in Settings
+
+`settings3.slopdash.xap` is SlopDash's own script, not the dashboard's: the
+importer packs it into default.xpk as `+settings3.xap`, and the engine runs it
+in settings3.xap's scope right after that file, where it wraps the file's
+functions (StartSettingsMenu, UpdateRootMeta, MenuIcon, the Settings
+joystick's OnADown). It adds two items at the end of the list, in either look:
+
+- **Themes** (meta "Original Xbox"): "Switch to Blades?" (the dashboard's own
+  question); yes relaunches SlopDash into Blades. Back + Start does the same.
+- **Look** (meta "Original" or "UIX Lite", only when UIX Lite is imported):
+  "Use the UIX Lite look?"; yes saves it and makes the theme's world again with
+  that look, on the same device (no relaunch).
 
 It needs a few of the xbe's classes the original menus barely use:
 `Settings` (an ini file: `file`, `section`, GetValue, SetValue), `Folder` and
@@ -89,8 +103,7 @@ UIX Lite's deeper scripts ended SlopDash.
 - Running from the scripts: the main menu, Music (its collection and player),
   Memory, Settings and its sub-menus.
 - Not yet: the sounds; the memory units', soundtracks' and time zones' data
-  (the dashboard's objects answer "none" for now); the Themes entry in its
-  Settings. Until then, Back + Start returns to Blades.
+  (the dashboard's objects answer "none" for now).
 - Testing without a pad: an `autotest` file in the theme folder presses for
   it (u d l r a b, one every 1.5 s); a `trace` file logs each GoTo, viewpoint
   and what each level draws.

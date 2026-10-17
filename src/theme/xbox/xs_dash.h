@@ -203,6 +203,13 @@ struct Host
         (void)path; (void)folders; (void)files;
     }
     virtual void Launch(const std::wstring& what) { (void)what; }
+    // SlopDash's own (its Settings items, settings3.slopdash.xap): this
+    // theme's look ("" the original, "uix"), whether one is imported, to
+    // change it (the theme reloads), and to switch to another theme.
+    virtual std::wstring Look() { return L""; }
+    virtual bool HasLook(const std::wstring& look) { (void)look; return false; }
+    virtual void SetLook(const std::wstring& look) { (void)look; }
+    virtual void SwitchTheme(const std::wstring& id) { (void)id; }
 };
 
 // A dashboard path as a file of the look's own (its "files" folder): its C
@@ -261,6 +268,8 @@ public:
     bool inputEnabled;          // EnableInput
     int frames;
     bool trace;                 // log each GoTo and viewpoint (the PC test)
+    Node* bound_;               // the Viewpoint bound (4F8B0)
+    bool firstBind_;            // (the first: the camera starts there)
 
     // (for MakeNode and the loads)
     Scene* loading;             // the file being run: its top nodes
