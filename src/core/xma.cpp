@@ -9,6 +9,7 @@ namespace {
 const unsigned kPacket = 2048;                      // XMA_BYTES_PER_PACKET
 const unsigned kPayloadBits = (kPacket - 4) * 8;    // a packet less its 32-bit header
 const unsigned kSamplesPerFrame = 512;
+const unsigned kDataAlign = 2048;                   // where the packets start in the file
 
 unsigned Le16(const unsigned char* p) { return p[0] | (p[1] << 8); }
 unsigned Le32(const unsigned char* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24); }
@@ -20,6 +21,14 @@ void PutLe32(std::vector<unsigned char>& o, unsigned v)
     for (int i = 0; i < 4; i++)
         o.push_back((v >> (8 * i)) & 0xFF);
 }
+// A four-character tag. (Not insert("RIFF", "RIFF" + 4): the XDK's compiler
+// keeps each literal its own copy, so that range ran backwards and asked
+// for 4 GB - 0.0.111's sound test died there.)
+void PutTag(std::vector<unsigned char>& o, const char* tag)
+{
+    o.insert(o.end(), (const unsigned char*)tag, (const unsigned char*)tag + 4);
+}
+
 void PutBe32(std::vector<unsigned char>& o, unsigned v)
 {
     for (int i = 3; i >= 0; i--)
@@ -85,7 +94,9 @@ bool ToXma2(const unsigned char* d, size_t size, std::vector<unsigned char>& out
     // version, then per stream {pseudo bytes/s, rate, loop start, loop end,
     // subframe, channels, channel mask} (20 bytes each).
     unsigned streams = Le16(fmt.data + 8);
-    if (streams == 0 || fmt.size < 12 + 20 * streams)
+    // One stream only (mono or stereo: every dashboard sound is): several
+    // streams' packets interleave, and their headers would need skip counts.
+    if (streams != 1 || fmt.size < 12 + 20 * streams)
         return false;
     unsigned channels = 0, rate = 48000, avg = 0;
     for (unsigned s = 0; s < streams; s++)
@@ -127,13 +138,17 @@ bool ToXma2(const unsigned char* d, size_t size, std::vector<unsigned char>& out
     }
     if (!frames)
         return false;
-    // XMA2 packet headers: the top 6 bits count the frames starting in it
-    // (XMA1: a sequence number there).
+    // XMA2 packet headers (xma2defs.h XMA2PACKET): frames starting in it (6
+    // bits; XMA1 has a sequence number there), the first frame's offset (15,
+    // kept), metadata (3: always 1 for XMA2) and the packets of other streams
+    // to skip (8: none, one stream). XMA1 leaves those 11 low bits 0, which as
+    // XMA2 is metadata 0: the 0.0.113 test's converted sound turned the
+    // console off.
     for (unsigned p = 0; p < packets; p++)
     {
         unsigned h = Be32(&data[p * kPacket]);
         unsigned n = count[p] > 63 ? 63 : count[p];
-        h = (h & 0x03FFFFFF) | (n << 26);
+        h = (n << 26) | (h & 0x03FFF800) | (1u << 8);
         for (int i = 0; i < 4; i++)
             data[p * kPacket + i] = (unsigned char)((h >> (24 - 8 * i)) & 0xFF);
     }
@@ -162,17 +177,25 @@ bool ToXma2(const unsigned char* d, size_t size, std::vector<unsigned char>& out
     std::vector<unsigned char> seek;
     PutBe32(seek, samples);
 
+    // A JUNK chunk before the data, so the packets start 2048 bytes into the
+    // file (kDataAlign): the hardware decoder reads whole aligned packets.
+    const unsigned head = 12 + 8 + (unsigned)f.size() + 8 + (unsigned)seek.size();
+    unsigned junk = (kDataAlign - (head + 8 + 8) % kDataAlign) % kDataAlign;
+
     out.clear();
-    out.insert(out.end(), (const unsigned char*)"RIFF", (const unsigned char*)"RIFF" + 4);
-    PutLe32(out, (unsigned)(4 + 8 + f.size() + 8 + seek.size() + 8 + data.size()));
-    out.insert(out.end(), (const unsigned char*)"WAVE", (const unsigned char*)"WAVE" + 4);
-    out.insert(out.end(), (const unsigned char*)"fmt ", (const unsigned char*)"fmt " + 4);
+    PutTag(out, "RIFF");
+    PutLe32(out, (unsigned)(4 + 8 + f.size() + 8 + seek.size() + 8 + junk + 8 + data.size()));
+    PutTag(out, "WAVE");
+    PutTag(out, "fmt ");
     PutLe32(out, (unsigned)f.size());
     out.insert(out.end(), f.begin(), f.end());
-    out.insert(out.end(), (const unsigned char*)"seek", (const unsigned char*)"seek" + 4);
+    PutTag(out, "seek");
     PutLe32(out, (unsigned)seek.size());
     out.insert(out.end(), seek.begin(), seek.end());
-    out.insert(out.end(), (const unsigned char*)"data", (const unsigned char*)"data" + 4);
+    PutTag(out, "JUNK");
+    PutLe32(out, junk);
+    out.insert(out.end(), junk, 0);
+    PutTag(out, "data");
     PutLe32(out, (unsigned)data.size());
     out.insert(out.end(), data.begin(), data.end());
     return true;

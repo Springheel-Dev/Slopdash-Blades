@@ -934,6 +934,8 @@ public:
         if (detail || now - m_lastBeat >= 1000)
         {
             Log("frame %u: alive, %u s", m_frame, (unsigned)((now - m_started) / 1000));
+            if (now - m_started >= 30000 && now - m_started < 32000)
+                SoundsSettled();             // (the start went well: resources.cpp)
             // Sounds: are XUI's voices made and playing? (changes only)
             if (g_audio)
             {
@@ -1184,6 +1186,7 @@ int __cdecl main()
             c.types.assign(s.types, s.types + s.count);
             custom.push_back(c);
         }
+        SoundTestArm();
         if (!LoadDashboard1888(ThemeFolder("blades1888"), custom, kDashPath))
             return 1;
     }
