@@ -48,6 +48,7 @@ import xboxscene  # noqa: E402
 import xpr  # noqa: E402
 
 SCRIPT_TYPES = (".xap",)
+ADDONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "theme", "xbox")
 
 
 class Pack:
@@ -197,6 +198,11 @@ def main(folder, out, look=None):
         except AssertionError:
             print("%s: not an XIP archive, skipped" % key)
             continue
+        if key == "default":
+            # SlopDash's own add-ons (src/theme/xbox/<file>.slopdash.xap): the
+            # engine runs "+<file>.xap" in that file's scope after it.
+            for path in glob.glob(os.path.join(ADDONS, "*.slopdash.xap")):
+                p.scripts["+" + os.path.basename(path).replace(".slopdash", "").lower()] = open(path, "rb").read()
         b = p.write()
         open(os.path.join(out, key + ".xpk"), "wb").write(bytes(b))
         print("%s.xpk: %d bytes: %d scripts, %d buffers, %d meshes, %d textures%s" % (

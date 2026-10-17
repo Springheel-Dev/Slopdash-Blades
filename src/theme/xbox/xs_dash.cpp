@@ -399,7 +399,18 @@ bool Node::Put(xs::Engine& e, const std::wstring& name, const Value& v)
     (void)e;
     std::map<std::wstring, Field>::iterator i = fields.find(name);
     if (i == fields.end())
+    {
+        // A handler given another function (SlopDash's add-ons wrap the
+        // dashboard's: theSettingsJoystick.OnADown = SlopDashOnADown).
+        std::map<std::wstring, const xs::Func*>::iterator h = handlers.find(name);
+        xs::Function* fn = v.IsObject() ? v.o->AsFunction() : NULL;
+        if (h != handlers.end() && fn)
+        {
+            h->second = fn->f;
+            return true;
+        }
         return false;                   // (the engine keeps it as a property)
+    }
     Field& f = i->second;
     switch (f.kind)
     {
@@ -974,6 +985,34 @@ bool EnableInput_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+bool SlopDashLook_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)args;
+    out = Value::String(((World&)e).host->Look());
+    return true;
+}
+
+bool SlopDashHasLook_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::Bool(((World&)e).host->HasLook(args.empty() ? L"" : args[0].ToString()));
+    return true;
+}
+
+bool SlopDashSetLook_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    ((World&)e).host->SetLook(args.empty() ? L"" : args[0].ToString());
+    return true;
+}
+
+bool SlopDashTheme_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    ((World&)e).host->SwitchTheme(args.empty() ? L"" : args[0].ToString());
+    return true;
+}
+
 bool Launch_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -997,10 +1036,14 @@ std::wstring Lower(const std::wstring& s)
 
 World::World(Host* h)
     : host(h), current(NULL), previous(NULL), switchEnds(0), focus(NULL), focusBefore(NULL), inputEnabled(false),
-      frames(0), trace(false), loading(NULL), building(0), now_(0), last_(0)
+      frames(0), trace(false), bound_(NULL), firstBind_(true), loading(NULL), building(0), now_(0), last_(0)
 {
     globals.vars[L"EnableInput"] = Value::Object(Ref(new xs::Native(EnableInput_)));
     globals.vars[L"launch"] = Value::Object(Ref(new xs::Native(Launch_)));
+    globals.vars[L"SlopDashLook"] = Value::Object(Ref(new xs::Native(SlopDashLook_)));
+    globals.vars[L"SlopDashHasLook"] = Value::Object(Ref(new xs::Native(SlopDashHasLook_)));
+    globals.vars[L"SlopDashSetLook"] = Value::Object(Ref(new xs::Native(SlopDashSetLook_)));
+    globals.vars[L"SlopDashTheme"] = Value::Object(Ref(new xs::Native(SlopDashTheme_)));
 }
 
 World::~World()
@@ -1239,6 +1282,15 @@ bool World::LoadInline(Inline* in)
     loadingArchive = archive;
     building = 0;
     Run(p, sc->own.get());
+    // SlopDash's add-on for the file, if it has one ("+settings3.xap" beside
+    // settings3.xap): run in the file's own scope, before its initialize.
+    std::string extra;
+    if (host->ReadScript(archive, L"+" + file, extra))
+    {
+        xs::Program* add = Parse(L"+" + file, extra);
+        if (add->ok)
+            Run(add, sc->own.get());
+    }
     loading = was;
     loadingArchive = wasArchive;
     building = wasBuilding;
@@ -1411,10 +1463,10 @@ float World::LevelFade(const Level* l) const
 
 void World::BindViewpoint(Node* vp)
 {
-    static bool first = true;
+    bool& first = firstBind_;
     // 4F8B0: the one already bound stays as it is (no new flight); the one
     // before it unbound.
-    static Node* bound = NULL;
+    Node*& bound = bound_;
     if (vp == bound)
         return;
     if (bound)
