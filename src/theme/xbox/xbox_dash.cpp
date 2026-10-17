@@ -986,6 +986,7 @@ struct Item
     float alpha;
     IDirect3DTexture9* texture;
     double flashed;             // its material's EggGlow flash
+    bool text;                  // words (drawn a hair nearer: on the panel they're printed on)
 };
 
 const Material kMagenta = { 2, 0, 0, 0, { 1, 0, 1, 1 }, { 0, 0, 0, 0 }, 0, 0 };
@@ -1128,6 +1129,7 @@ private:
         it.count = 0;
         it.texture = NULL;
         it.flashed = mat && mat->type == L"MaxMaterial" ? ((dash::Material*)mat)->flashed : -100;
+        it.text = geo->type == L"Text";
         int context;
         const std::wstring& gt = geo->type;
         if (gt == L"Mesh")
@@ -1598,6 +1600,12 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
                     dev->SetRenderState(D3DRS_CULLMODE, m.cull ? D3DCULL_CCW : D3DCULL_NONE);
                     // See-through materials write no depth, the opaque ones and the shell do.
                     dev->SetRenderState(D3DRS_ZWRITEENABLE, m.translucent && m.rank == 0 ? FALSE : TRUE);
+                    // Words lie on (or a hair behind) the panels they're printed on: drawn a
+                    // little nearer, or a sloped panel hid part of them (Memory's "Xbox
+                    // Hard Disk" header showed "ISK").
+                    float bias = it.text ? -0.00002f : 0.0f, slope = it.text ? -1.0f : 0.0f;
+                    dev->SetRenderState(D3DRS_DEPTHBIAS, *(DWORD*)&bias);
+                    dev->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, *(DWORD*)&slope);
                     dev->SetVertexShaderConstantF(0, (const float*)&it.m, 4);
                     dev->SetPixelShaderConstantF(0, c1, 1);
                     dev->SetPixelShaderConstantF(1, c2, 1);
