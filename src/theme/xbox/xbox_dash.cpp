@@ -36,6 +36,8 @@
 #include <vector>
 
 #include "platform/log.h"
+#include "platform/launcher.h"
+#include "platform/scanner.h"
 #include "platform/settings.h"
 #include "platform/themes.h"
 #include "theme/xbox/xs_dash.h"
@@ -184,7 +186,8 @@ std::string Narrow(const std::wstring& w)
 class Files : public dash::Host
 {
 public:
-    Files(IDirect3DDevice9* dev, const std::string& folder) : lookChanged(false), dev_(dev), folder_(folder) {}
+    Files(IDirect3DDevice9* dev, const std::string& folder)
+        : launchGame(-1), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
@@ -423,9 +426,158 @@ public:
             r += rel[i] < 128 ? (char)rel[i] : '_';
         return r;
     }
+    // --- SlopDash's library in UIX Lite's Launcher -----------------------------
+    // UIX Lite lists a Launcher menu's titles from cache.ini's [Cache] (its own
+    // scan of folders on the original's drives: none of them on the 360): the
+    // key is the menu's name, the value "folder;drive;path|..." in parts of 25
+    // ("Games", "Games-1", ...; harddrive.xap GetTitleList). Here that section
+    // is SlopDash's library, each menu by its paths in config.ini's
+    // [LauncherMenu]: one naming Games lists the games (Xbox 360, Arcade and
+    // original Xbox), Apps the applications, Emulators the emulators. A title's
+    // folder is the game's own name, on drive 0 (Y:, Partition2) under the
+    // menu's first path; UIX's check for <that folder>\default.xbe and its
+    // launch find the game by the name (LaunchItem, theLaunchGameLevel).
+    void MakeTokens()
+    {
+        tokens.clear();
+        const std::vector<library::Game>& all = AllGames();
+        for (size_t i = 0; i < all.size(); i++)
+        {
+            std::wstring t;
+            for (size_t k = 0; k < all[i].name.size(); k++)
+            {
+                wchar_t c = all[i].name[k];
+                if (c >= 32 && c < 256 && !wcschr(L";|\\/=[]\"", c))
+                    t += c;
+            }
+            while (!t.empty() && (t[t.size() - 1] == L' ' || t[t.size() - 1] == L'.'))
+                t.erase(t.size() - 1);
+            if (t.empty())
+                t = L"Untitled";
+            std::wstring base = t;
+            for (int n = 2; std::find(tokens.begin(), tokens.end(), t) != tokens.end(); n++)
+            {
+                wchar_t b[16];
+                _snwprintf_s(b, 16, _TRUNCATE, L" (%d)", n);
+                t = base + b;
+            }
+            tokens.push_back(t);
+        }
+        unsigned kinds[4] = { 0, 0, 0, 0 };
+        for (size_t i = 0; i < all.size(); i++)
+            kinds[all[i].kind & 3]++;
+        Log("xbox: the Launcher: %u titles from the library (%u Xbox 360, %u Arcade, %u original Xbox, %u other)",
+            (unsigned)tokens.size(), kinds[library::kXbox360], kinds[library::kArcade], kinds[library::kXboxOriginal],
+            kinds[library::kUnknown]);
+    }
+
+    static bool Ends(const std::string& s, const char* tail)
+    {
+        size_t n = strlen(tail);
+        return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+    }
+
+    // cache.ini with its [Cache] made from the library.
+    std::string Cache(const std::string& real)
+    {
+        // The menus: config.ini [LauncherMenu] TitleN, PathN.
+        std::vector<BYTE> cfg;
+        ReadAll(Local(L"Y:\\UIX Configs\\config.ini"), cfg);
+        std::string c(cfg.begin(), cfg.end()), section, out;
+        std::map<std::string, std::string> titles, paths;
+        size_t at = 0;
+        while (at < c.size())
+        {
+            size_t end = c.find('\n', at);
+            std::string line = c.substr(at, end == std::string::npos ? std::string::npos : end - at);
+            at = end == std::string::npos ? c.size() : end + 1;
+            while (!line.empty() && (line[line.size() - 1] == '\r' || line[line.size() - 1] == ' '))
+                line.erase(line.size() - 1);
+            if (!line.empty() && line[0] == '[')
+                section = line;
+            else if (section == "[LauncherMenu]" && line.find('=') != std::string::npos)
+            {
+                std::string k = line.substr(0, line.find('=')), v = line.substr(line.find('=') + 1);
+                if (k.compare(0, 5, "Title") == 0) titles[k.substr(5)] = v;
+                if (k.compare(0, 4, "Path") == 0) paths[k.substr(4)] = v;
+            }
+        }
+        // The real file without its [Cache] (UIX keeps its own there too).
+        bool skip = false;
+        at = 0;
+        while (at < real.size())
+        {
+            size_t end = real.find('\n', at);
+            std::string line = real.substr(at, end == std::string::npos ? std::string::npos : end - at + 1);
+            at = end == std::string::npos ? real.size() : end + 1;
+            if (!line.empty() && line[0] == '[')
+                skip = line.compare(0, 7, "[Cache]") == 0;
+            if (!skip)
+                out += line;
+        }
+        if (!out.empty() && out[out.size() - 1] != '\n')
+            out += "\r\n";
+        out += "[Cache]\r\n";
+        const std::vector<library::Game>& all = AllGames();
+        for (std::map<std::string, std::string>::iterator m = titles.begin(); m != titles.end(); ++m)
+        {
+            if (m->second.empty())
+                continue;
+            std::string p = paths[m->first];
+            for (size_t i = 0; i < p.size(); i++)
+                p[i] = (char)tolower(p[i]);
+            int place = p.find("game") != std::string::npos ? kPlaceGames :
+                        p.find("app") != std::string::npos ? kPlaceApps :
+                        p.find("emu") != std::string::npos ? kPlaceEmulators : -1;
+            std::vector<std::string> entries;
+            for (size_t i = 0; place >= 0 && i < all.size() && i < tokens.size(); i++)
+                if (all[i].place == place)
+                {
+                    std::string e;
+                    for (size_t k = 0; k < tokens[i].size(); k++)
+                        e += (char)tokens[i][k];
+                    entries.push_back(e + ";0;0");
+                }
+            for (size_t part = 0; part * 25 <= entries.size(); part++)
+            {
+                char key[16] = "";
+                if (part)
+                    _snprintf_s(key, sizeof(key), _TRUNCATE, "-%u", (unsigned)part);
+                out += m->second + key + "=";
+                for (size_t i = part * 25; i < entries.size() && i < part * 25 + 25; i++)
+                    out += (i > part * 25 ? "|" : "") + entries[i];
+                out += "\r\n";
+            }
+        }
+        return out;
+    }
+
+    // The library's game a Launcher path names (\Device\Harddisk0\Partition2\
+    // <menu path>\<its name>[\default.xbe]), or -1.
+    int GameAt(const std::wstring& path)
+    {
+        std::wstring p = path;
+        static const wchar_t kXbe[] = L"\\default.xbe";
+        if (p.size() > 12 && _wcsicmp(p.c_str() + p.size() - 12, kXbe) == 0)
+            p.erase(p.size() - 12);
+        if (_wcsnicmp(p.c_str(), L"\\Device\\Harddisk0\\Partition2\\", 29) != 0)
+            return -1;
+        size_t slash = p.find_last_of(L'\\');
+        std::wstring name = p.substr(slash + 1);
+        for (size_t i = 0; i < tokens.size(); i++)
+            if (_wcsicmp(tokens[i].c_str(), name.c_str()) == 0)
+                return (int)i;
+        return -1;
+    }
+
+    std::vector<std::wstring> tokens;   // each AllGames() entry's Launcher name
+    int launchGame;                     // the Launcher's choice (-1: none), for the main thread
+
     bool FileExists(const std::wstring& path)
     {
         if (path.find(L"xonlinedash.xbe") != std::wstring::npos)
+            return true;
+        if (!tokens.empty() && GameAt(path) >= 0)
             return true;
         std::string low = Narrow(path);
         size_t x = low.find("xboxdashdata.185ead00\\");
@@ -439,9 +591,12 @@ public:
     {
         std::string l = Local(path);
         std::vector<BYTE> d;
-        if (l.empty() || !ReadAll(l, d))
+        bool cache = !tokens.empty() && Ends(Narrow(path), "uix configs\\cache.ini");
+        if (l.empty() || (!ReadAll(l, d) && !cache))
             return false;
         out.assign(d.begin(), d.end());
+        if (cache)
+            out = Cache(out);
         return true;
     }
     bool WriteFile(const std::wstring& path, const std::string& data)
@@ -482,7 +637,17 @@ public:
         } while (FindNextFileA(h, &f));
         FindClose(h);
     }
-    void Launch(const std::wstring& what) { Log("xbox: launch %s: not on the 360", Narrow(what).c_str()); }
+    void Launch(const std::wstring& what)
+    {
+        int g = tokens.empty() ? -1 : GameAt(what);
+        if (g >= 0)
+        {
+            Log("xbox: the Launcher: %s", Narrow(tokens[g]).c_str());
+            launchGame = g;
+        }
+        else
+            Log("xbox: launch %s: not on the 360", Narrow(what).c_str());
+    }
     // SlopDash's Settings items (settings3.slopdash.xap): the look running,
     // whether one is imported (its folder's dash.xpk), and the changes, made
     // by the frame loop (the theme restarts, or another runs).
@@ -989,7 +1154,15 @@ int RunXboxDash(const std::string& folder)
         WaitForSingleObject(h, INFINITE);
         CloseHandle(h);
     }
-    if (!a.after.empty())
+    if (a.after.compare(0, 5, "game:") == 0)
+    {
+        size_t g = (size_t)atoi(a.after.c_str() + 5);
+        if (g < AllGames().size())
+            LaunchGame(AllGames()[g]);      // (returns only if it failed)
+        Log("xbox: the game didn't start: back to Blades");
+        SwitchTheme("blades1888");
+    }
+    else if (!a.after.empty())
         SwitchTheme(a.after);
     return a.result;
 }
@@ -1084,6 +1257,16 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
     Files files(dev, from);
     files.root = folder;
     files.look = look;
+    // UIX Lite's Launcher lists SlopDash's library (scanned once, as Blades
+    // does at its start).
+    if (look == "uix")
+    {
+        static bool scanned = false;
+        if (!scanned)
+            ScanLibrary();
+        scanned = true;
+        files.MakeTokens();
+    }
     dash::World world(&files);
     Made made;
     made.world = &world;
@@ -1135,6 +1318,14 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
         {
             Log("xbox: Back + Start: to Blades");
             after = "blades1888";
+            return 0;
+        }
+        // A game from UIX Lite's Launcher: the main thread launches it.
+        if (files.launchGame >= 0)
+        {
+            char b[24];
+            _snprintf_s(b, sizeof(b), _TRUNCATE, "game:%d", files.launchGame);
+            after = b;
             return 0;
         }
         // Settings > Themes and Look (SlopDash's items, settings3.slopdash.xap).
@@ -1258,6 +1449,9 @@ int RunLook(IDirect3DDevice9* dev, const D3DPRESENT_PARAMETERS& pp, const std::s
                         double since = now - it.flashed;
                         c2[3] = since >= 0 && since < 1.25 ? (float)(1 - since / 1.25) : 0.0f;
                     }
+                    // The hilites (render 00056C70: GameHilite...): alpha a * ((1 - |sin(t * pi / 2)|) * 0.25 + 0.75).
+                    if (m.kind == 3)
+                        c1[3] *= (float)((1 - fabs(sin(now * 0.5 * kPi))) * 0.25 + 0.75);
                     // The dashboard's own culling is D3DCULL_CCW (as the xbe sets it); the
                     // spheres' too (their whole glass: the xemu recording, 2026-10-17).
                     dev->SetRenderState(D3DRS_CULLMODE, m.cull ? D3DCULL_CCW : D3DCULL_NONE);
