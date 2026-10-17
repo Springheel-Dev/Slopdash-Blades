@@ -124,6 +124,30 @@ struct PcHost : dash::Host
     bool HasLook(const std::wstring& look) { return look == L"uix"; }
     void SetLook(const std::wstring& look) { printf("  [look %s]\n", Narrow(look).c_str()); }
     void SwitchTheme(const std::wstring& id) { printf("  [theme %s]\n", Narrow(id).c_str()); }
+    // (the console's settings, kept here: what the Settings screens change)
+    std::map<std::wstring, int> settings;
+    int Setting(const std::wstring& name)
+    {
+        if (settings.empty())
+        {
+            settings[L"language"] = 1; settings[L"timezone"] = 25; settings[L"dst"] = 1; settings[L"dstallowed"] = 1;
+            settings[L"24hour"] = 0; settings[L"audio"] = 1; settings[L"dolby"] = 1; settings[L"autooff"] = 1;
+            settings[L"screensaver"] = 1; settings[L"remote"] = 0;
+        }
+        return settings.count(name) ? settings[name] : -1;
+    }
+    bool ChangeSetting(const std::wstring& name, int value)
+    {
+        printf("  [setting %s = %d]\n", Narrow(name).c_str(), value);
+        settings[name] = value;
+        return true;
+    }
+    bool SetClock(int y, int mo, int d, int h, int mi)
+    {
+        printf("  [clock %04d-%02d-%02d %02d:%02d]\n", y, mo, d, h, mi);
+        return true;
+    }
+    std::wstring ConsoleText(const std::wstring& what) { return what == L"network" ? L"IP Address: 10.0.0.5" : L""; }
 };
 
 void Show(dash::World& w, double now)

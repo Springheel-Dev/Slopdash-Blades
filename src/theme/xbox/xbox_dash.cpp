@@ -38,10 +38,12 @@
 
 #include "core/png.h"
 #include "platform/log.h"
+#include "platform/console.h"
 #include "platform/launcher.h"
 #include "platform/scanner.h"
 #include "platform/settings.h"
 #include "platform/themes.h"
+#include "platform/xconfig.h"
 #include "theme/xbox/xs_dash.h"
 
 namespace {
@@ -607,6 +609,80 @@ public:
     {
         TIME_ZONE_INFORMATION tz;
         return GetTimeZoneInformation(&tz) == TIME_ZONE_ID_INVALID ? 0 : (int)tz.Bias;
+    }
+    // The console's settings (dash::Host::Setting), read and written as
+    // Blades' Console Settings do (platform/xconfig).
+    int Setting(const std::wstring& name)
+    {
+        using namespace xconfig;
+        if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
+        if (name == L"timezone") return CurrentZone();
+        if (name == L"dst") return IsDaylightSaving() ? 1 : 0;
+        if (name == L"dstallowed") return ReadU32(kUser, kTimeZoneDltBias) != 0 ? 1 : 0;
+        if (name == L"24hour") return Is24HourClock() ? 1 : 0;
+        if (name == L"audio")
+        {
+            // XC_AUDIO_FLAGS' analog part: 2 mono, 1 Dolby Surround (Pro Logic), 0 stereo
+            DWORD a = ReadU32(kUser, kAudioFlags) & kAudioAnalogMask;
+            return a == kAudioAnalogMono ? 0 : a == kAudioDolbyProLogic ? 2 : 1;
+        }
+        if (name == L"dolby") return DigitalAudioIndex() > 0 ? 1 : 0;
+        if (name == L"autooff") return IsAutoOffOn() ? 1 : 0;
+        if (name == L"screensaver") return IsScreensaverOn() ? 1 : 0;
+        if (name == L"remote") return RemoteIndex();
+        return -1;
+    }
+    bool ChangeSetting(const std::wstring& name, int value)
+    {
+        using namespace xconfig;
+        bool ok = false;
+        if (name == L"language") ok = value >= 1 && value <= 9 && SetLanguage((DWORD)value);
+        else if (name == L"timezone") ok = SetZone(value);
+        else if (name == L"dst") ok = RetailFlag(kRetailDstOff, value == 0);
+        else if (name == L"24hour") ok = RetailFlag(kRetail24HourClock, value != 0);
+        else if (name == L"audio")
+        {
+            DWORD f = ReadU32(kUser, kAudioFlags);
+            f = (f & ~kAudioAnalogMask) | (value == 0 ? kAudioAnalogMono : value == 2 ? kAudioDolbyProLogic : 0);
+            ok = Write(kUser, kAudioFlags, &f, sizeof(f));
+        }
+        // (on: Dolby Digital, or the WMA Pro one it may be already)
+        else if (name == L"dolby") ok = value ? DigitalAudioIndex() > 0 || SetDigitalAudio(1) : SetDigitalAudio(0);
+        else if (name == L"autooff") ok = SetAutoOff(value != 0);
+        else if (name == L"screensaver") ok = SetScreensaver(value != 0);
+        else if (name == L"remote") ok = SetRemote(value);
+        Log("xbox: setting %ls %d: %s", name.c_str(), value, ok ? "written" : "FAILED");
+        return ok;
+    }
+    static bool RetailFlag(DWORD bit, bool set)
+    {
+        DWORD f = xconfig::ReadU32(xconfig::kUser, xconfig::kRetailFlags);
+        DWORD changed = set ? (f | bit) : (f & ~bit);
+        return changed == f || xconfig::Write(xconfig::kUser, xconfig::kRetailFlags, &changed, sizeof(changed));
+    }
+    bool SetClock(int year, int month, int day, int hour, int minute)
+    {
+        SYSTEMTIME t;
+        ZeroMemory(&t, sizeof(t));
+        t.wYear = (WORD)year;
+        t.wMonth = (WORD)month;
+        t.wDay = (WORD)day;
+        t.wHour = (WORD)hour;
+        t.wMinute = (WORD)minute;
+        bool ok = xconfig::SetLocalTime(t);
+        Log("xbox: clock %04d-%02d-%02d %02d:%02d: %s", year, month, day, hour, minute, ok ? "set" : "FAILED");
+        return ok;
+    }
+    std::wstring ConsoleText(const std::wstring& what)
+    {
+        if (what == L"kernel")
+            return console::KernelVersion();
+        if (what == L"network")
+        {
+            std::wstring ip = console::IpAddress();
+            return ip.empty() ? L"Not Connected" : L"IP Address: " + ip;
+        }
+        return L"";
     }
     // The hard disk (unit 8): the 360's own, in the original's 16 KB blocks.
     bool Disk(int unit, double& totalBlocks, double& freeBlocks)

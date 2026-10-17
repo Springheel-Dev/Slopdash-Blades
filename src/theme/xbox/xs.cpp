@@ -420,7 +420,6 @@ int DaysInMonth(int y, int m)            // m 1..12
 
 bool Date::Call(Engine& e, const std::wstring& name, Args& args, Value& out)
 {
-    (void)e;
     std::wstring n = name;
     if (n.compare(0, 6, L"getUTC") == 0)
         n = L"get" + n.substr(6);
@@ -445,8 +444,8 @@ bool Date::Call(Engine& e, const std::wstring& name, Args& args, Value& out)
     }
     else if (n == L"SetSystemClock")
     {
-        (void)args;                     // the console keeps its own clock
-        out = Value::Bool(false);
+        (void)args;
+        out = Value::Bool(e.SetClock(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute));
     }
     else
         return false;

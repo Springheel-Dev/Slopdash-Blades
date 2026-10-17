@@ -709,33 +709,60 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
     std::wstring a0 = args.empty() ? std::wstring() : args[0].ToString();
     if (c == L"Config")
     {
-        if (name == L"GetLanguage") out = Value::Number(h->Language());
+        // The console's own where it has one (Host::Setting; -1: the
+        // dashboard's defaults, as the PC test runs).
+        int set = -1;
+        if (name == L"GetLanguage")
+            out = Value::Number((set = h->Setting(L"language")) >= 1 && set <= 9 ? set : h->Language());
         else if (name == L"GetVideoMode") out = Value::Number(h->VideoMode());
         else if (name == L"GetAVPackType") out = Value::String(h->AVPack());
         else if (name == L"GetAVRegion") out = Value::String(h->AVRegion());
         else if (name == L"GetGameRegion") out = Value::String(h->GameRegion());
-        else if (name == L"GetAudioMode") out = Value::Number(1);           // stereo
+        else if (name == L"GetAudioMode") out = Value::Number((set = h->Setting(L"audio")) >= 0 ? set : 1);
+        else if (name == L"GetDolbyDigitalSupport") out = Value::Bool(h->Setting(L"dolby") > 0);
+        else if (name == L"GetAutoOff") out = Value::Number(h->Setting(L"autooff") > 0 ? 1 : 0);
+        else if (name == L"GetDST") out = Value::Bool(h->Setting(L"dst") != 0);
+        else if (name == L"GetDSTAllowed") out = Value::Bool(h->Setting(L"dstallowed") != 0);
         else if (name == L"GetMoviePCFlags" || name == L"GetGamePCFlags") out = Value::Number(0);
-        else if (name == L"GetTimeZone") out = Value::Number(TimeZoneIndex(h->TimeZoneBias()));
-        else if (name == L"GetLiveToday" || name == L"GetEthernetLinkStatus" || name == L"GetAutoOff" ||
+        else if (name == L"GetTimeZone")
+        {
+            set = h->Setting(L"timezone");
+            out = Value::Number(set >= 0 && set < kTimeZones ? set : TimeZoneIndex(h->TimeZoneBias()));
+        }
+        else if (name == L"GetLiveToday" || name == L"GetEthernetLinkStatus" ||
                  name == L"GetFontVersion" || name == L"GetLaunchParameter1" ||
                  name == L"GetLaunchParameter2") out = Value::Number(0);
         else if (name == L"GetLaunchReason" || name == L"GetLaunchContext" || name == L"GetRecoveryKey")
             out = Value::String(L"");
         else if (name == L"GetXdashVersion") out = Value::String(L"5960");
-        else if (name == L"GetROMVersion") out = Value::String(L"1.0.5838.1");
+        else if (name == L"GetROMVersion")
+        {
+            // (System Info's "K:": the console's system version)
+            std::wstring k = h->ConsoleText(L"kernel");
+            out = Value::String(k.empty() ? L"1.0.5838.1" : k);
+        }
         else if (name == L"GetAcceptedLegalInfo" || name == L"Get480Support" || name == L"Get720Support" ||
-                 name == L"Get1080Support" || name == L"GetDSTAllowed" || name == L"GetDST")
+                 name == L"Get1080Support")
             out = Value::Bool(true);
-        else if (name == L"GetPAL60Support" || name == L"GetDolbyDigitalSupport" || name == L"GetDTSSupport" ||
+        else if (name == L"GetPAL60Support" || name == L"GetDTSSupport" ||
                  name == L"ForceSetLanguage" || name == L"ForceSetTimeZone" || name == L"ForceSetClock" ||
                  name == L"CheckParentPassword" || name == L"CanDriveBeCleanup")
             out = Value::Bool(false);
         else if (name == L"NtFileExists" || name == L"FileExists") out = Value::Bool(h->FileExists(a0));
         else if (name == L"BackToLauncher" || name == L"BackToLauncher2" || name == L"GoToXOnlineDash")
             h->Launch(name);
+        // The changes the console has a setting for, made there (as Blades'
+        // Console Settings make them); the rest (video, DTS, Live Today,
+        // parental control) it keeps its own way.
+        else if (name == L"SetLanguage") h->ChangeSetting(L"language", args.empty() ? 1 : args[0].ToInt());
+        else if (name == L"SetTimeZone") h->ChangeSetting(L"timezone", args.empty() ? 0 : args[0].ToInt());
+        else if (name == L"SetDST") h->ChangeSetting(L"dst", !args.empty() && args[0].Truthy() ? 1 : 0);
+        else if (name == L"SetAudioMode") h->ChangeSetting(L"audio", args.empty() ? 1 : args[0].ToInt());
+        else if (name == L"SetDolbyDigitalSupport")
+            h->ChangeSetting(L"dolby", !args.empty() && args[0].Truthy() ? 1 : 0);
+        else if (name == L"SetAutoOff") h->ChangeSetting(L"autooff", !args.empty() && args[0].Truthy() ? 1 : 0);
         else if (name.compare(0, 3, L"Set") == 0 || name == L"ToggleNoisyCamera")
-            {}                                  // (the 360 keeps its own settings)
+            {}
         else goto unknown;
         return true;
     }
@@ -1114,6 +1141,28 @@ bool SlopDashTheme_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+// The console's settings (Host::Setting) for SlopDash's Settings items.
+bool SlopDashSetting_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::Number(((World&)e).host->Setting(args.empty() ? L"" : args[0].ToString()));
+    return true;
+}
+
+bool SlopDashChange_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::Bool(args.size() > 1 && ((World&)e).host->ChangeSetting(args[0].ToString(), args[1].ToInt()));
+    return true;
+}
+
+bool SlopDashText_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::String(((World&)e).host->ConsoleText(args.empty() ? L"" : args[0].ToString()));
+    return true;
+}
+
 bool Launch_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -1145,6 +1194,9 @@ World::World(Host* h)
     globals.vars[L"SlopDashHasLook"] = Value::Object(Ref(new xs::Native(SlopDashHasLook_)));
     globals.vars[L"SlopDashSetLook"] = Value::Object(Ref(new xs::Native(SlopDashSetLook_)));
     globals.vars[L"SlopDashTheme"] = Value::Object(Ref(new xs::Native(SlopDashTheme_)));
+    globals.vars[L"SlopDashSetting"] = Value::Object(Ref(new xs::Native(SlopDashSetting_)));
+    globals.vars[L"SlopDashChange"] = Value::Object(Ref(new xs::Native(SlopDashChange_)));
+    globals.vars[L"SlopDashText"] = Value::Object(Ref(new xs::Native(SlopDashText_)));
 }
 
 World::~World()
