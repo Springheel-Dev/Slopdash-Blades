@@ -162,14 +162,19 @@ void Free(Buffer& b)
 IDirect3DTexture9* MakeTexture(IDirect3DDevice9* dev, const BYTE* argb, DWORD w, DWORD h)
 {
     IDirect3DTexture9* t = NULL;
-    if (!w || !h || FAILED(dev->CreateTexture(w, h, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL)))
+    HRESULT hr = !w || !h ? E_INVALIDARG : dev->CreateTexture(w, h, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, NULL);
+    if (FAILED(hr))
+    {
+        Log("xbox: texture %ux%u: CreateTexture %08X", (unsigned)w, (unsigned)h, (unsigned)hr);
         return NULL;
+    }
     IDirect3DSurface9* s = NULL;
     RECT r = { 0, 0, (LONG)w, (LONG)h };
-    if (FAILED(t->GetSurfaceLevel(0, &s)) ||
-        FAILED(D3DXLoadSurfaceFromMemory(s, NULL, NULL, argb, D3DFMT_LIN_A8R8G8B8, w * 4, NULL, &r, FALSE, 0, 0,
-                                         D3DX_FILTER_NONE, 0)))
+    if (FAILED(hr = t->GetSurfaceLevel(0, &s)) ||
+        FAILED(hr = D3DXLoadSurfaceFromMemory(s, NULL, NULL, argb, D3DFMT_LIN_A8R8G8B8, w * 4, NULL, &r, FALSE, 0, 0,
+                                              D3DX_FILTER_NONE, 0)))
     {
+        Log("xbox: texture %ux%u: loading it %08X", (unsigned)w, (unsigned)h, (unsigned)hr);
         if (s) s->Release();
         t->Release();
         return NULL;
@@ -213,7 +218,7 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
+        : gridView(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
@@ -623,6 +628,7 @@ public:
     }
     void MakeGames()
     {
+        gridView = GetSetting("xbox.libraryview") == "grid";
         const std::vector<library::Game>& all = AllGames();
         std::vector<std::pair<std::wstring, size_t> > named;
         for (size_t i = 0; i < all.size(); i++)
@@ -651,7 +657,10 @@ public:
         }
         Log("xbox: the Games screen: %u games, %u kinds", (unsigned)games.size(), (unsigned)kinds.size());
     }
-    static bool GridView() { return GetSetting("xbox.libraryview") == "grid"; }
+    // (read once: GetSetting reads the whole file, and the grid asks for it
+    // many times a frame; the file kept open, the console's own couldn't write it)
+    bool gridView;
+    bool GridView() const { return gridView; }
     int GridTitleCount(int unit)
     {
         if (unit != dash::kGamesUnit)
@@ -719,7 +728,12 @@ public:
     {
         using namespace xconfig;
         bool ok = false;
-        if (name == L"libraryview") ok = SetSetting("xbox.libraryview", value ? "grid" : "");
+        if (name == L"libraryview")
+        {
+            ok = SetSetting("xbox.libraryview", value ? "grid" : "");
+            if (ok)
+                gridView = value != 0;
+        }
         else if (name == L"language") ok = value >= 1 && value <= 9 && SetLanguage((DWORD)value);
         else if (name == L"timezone") ok = SetZone(value);
         else if (name == L"dst") ok = RetailFlag(kRetailDstOff, value == 0);
@@ -835,7 +849,8 @@ public:
             t = MakeTexture(dev_, &argb[0], im.width, im.height);
         }
         if (!t)
-            Log("xbox: icon of %s: %s", Narrow(AllGames()[game].name).c_str(), error.c_str());
+            Log("xbox: icon of %s: %u bytes, %ux%u %s", Narrow(AllGames()[game].name).c_str(), (unsigned)data.size(),
+                im.width, im.height, error.c_str());
         iconTextures_[game] = t;
         return t;
     }
@@ -1014,6 +1029,34 @@ Buffer* TextMesh(IDirect3DDevice9* dev, const Files& files, const dash::World& w
         std::map<wchar_t, Glyph>::const_iterator g = font.find(shown[i]);
         if (g != font.end())
             width += g->second.advance;
+    }
+    // A line of its own (a negative width: 54440 doesn't wrap it) wider than
+    // its width: the xbe draws it all, past its panel; SlopDash cuts it to
+    // fit, "..." at the end (nothing over a panel's edge, the user's rule).
+    float limit = -t.Num(L"width");
+    if (limit > 0 && width > limit)
+    {
+        std::map<wchar_t, Glyph>::const_iterator dot = font.find(L'.');
+        float dots = dot != font.end() ? 3 * dot->second.advance : 0;
+        while (!shown.empty() && width + dots > limit)
+        {
+            std::map<wchar_t, Glyph>::const_iterator g = font.find(shown[shown.size() - 1]);
+            if (g != font.end())
+                width -= g->second.advance;
+            shown.erase(shown.size() - 1);
+        }
+        while (!shown.empty() && shown[shown.size() - 1] == L' ')
+        {
+            std::map<wchar_t, Glyph>::const_iterator g = font.find(L' ');
+            if (g != font.end())
+                width -= g->second.advance;
+            shown.erase(shown.size() - 1);
+        }
+        if (dot != font.end())
+        {
+            shown += L"...";
+            width += dots;
+        }
     }
     // (the xbe's words: "end", "middle"; anything else from the start)
     float x = justify == "middle" ? -width / 2 : justify == "end" ? -width : 0;
@@ -1448,6 +1491,7 @@ private:
             t->type = L"Text";
             t->world = &world_;
             t->SetStr(L"text", name);
+            t->SetNum(L"width", -11.2f);     // (55F60's)
             i = names_.insert(std::make_pair(name, xs::Ref(t))).first;
         }
         dash::Node* t = (dash::Node*)i->second.get();
@@ -1508,6 +1552,7 @@ private:
         it.texture = NULL;
         it.flashed = mat && mat->type == L"MaxMaterial" ? ((dash::Material*)mat)->flashed : -100;
         it.text = geo->type == L"Text";
+        IDirect3DTexture9* image = NULL;
         int context;
         const std::wstring& gt = geo->type;
         if (gt == L"Mesh")
@@ -1530,7 +1575,7 @@ private:
                 it.texture = files_.FindTexture(tex->archive, tex->Str(L"url"));
             // (a grid's title or item image, on its icon's material)
             if (override_ && mat && (mat->Str(L"name") == L"TitleIcon" || mat->Str(L"name") == L"SavedGameIcon"))
-                it.texture = override_;
+                it.texture = image = override_;
             context = it.texture ? kTextured : kPlain;
         }
         else if (gt == L"Sphere")
@@ -1552,6 +1597,13 @@ private:
         else
             return;
         it.mat = Look(mat ? mat->Str(L"name") : L"", context);
+        // TitleIcon, SavedGameIcon: the image class (28BD8, as SelectedIcon),
+        // the image as it is (its table row's bytes are its sizes and flags,
+        // not a colour)
+        // (a title's on its round pod masked to the circle in it: its square's
+        // corners stood out past the pod's ring)
+        if (image)
+            it.mat = mat->Str(L"name") == L"TitleIcon" ? &kPodImage : &kImage;
         // SelectedIcon (render 572D0): the title image setSelImage chose, fading
         // in over 0.25 s (its alpha (now - shown) * 4, to 1).
         if (mat && mat->Str(L"name") == L"SelectedIcon" && context == kTextured)
@@ -1573,7 +1625,7 @@ private:
         items.push_back(it);
     }
 
-    static const Material kIcon;
+    static const Material kIcon, kImage, kPodImage;
     double now_, iconShown_;
     IDirect3DTexture9* override_;               // (Piece's image)
     std::map<std::wstring, xs::Ref> names_;     // the grid's titles' names, as text nodes
@@ -1588,6 +1640,10 @@ private:
 
 // A title's icon: its texture, masked to a circle (mode 6), see-through, both sides.
 const Material Painter::kIcon = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 0.62f, 0, 0.42f, 0.68f }, 0, 1 };
+// A grid's title or item image (TitleIcon, SavedGameIcon): its texture as it is, see-through.
+const Material Painter::kImage = { 3, 1, 0, 0, { 1, 1, 1, 1 }, { 0, 0, 0, 0 }, 0, 1 };
+// A title's image on its pod: the whole of it, masked to the circle in its square (mode 6).
+const Material Painter::kPodImage = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 1.0f, 0, 0.94f, 1.0f }, 0, 1 };
 
 // The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
 struct Pad
