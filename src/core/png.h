@@ -21,6 +21,10 @@ struct Image
 bool IsPng(const unsigned char* data, size_t size);
 bool Decode(const unsigned char* data, size_t size, Image& out, std::string& error);
 
+// RGBA (width * height * 4) as a PNG: 8-bit RGBA, stored (uncompressed)
+// DEFLATE blocks. For images SlopDash makes itself (an XBE's title image).
+void Encode(unsigned width, unsigned height, const unsigned char* rgba, std::vector<unsigned char>& out);
+
 // zlib-wrapped DEFLATE (exposed for tests).
 bool Inflate(const unsigned char* in, size_t inSize, std::vector<unsigned char>& out, std::string& error);
 
