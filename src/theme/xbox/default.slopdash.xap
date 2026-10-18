@@ -44,6 +44,11 @@ function SlopDashMainADown()
 
 function SlopDashGoToGames()
 {
+    if (SlopDashSetting("libraryview") == 2)
+    {
+        theSlopDashCarousel.GoTo();
+        return;
+    }
     if (SlopDashSetting("libraryview") != 1)
     {
         theSlopDashList.GoTo();
@@ -289,4 +294,166 @@ function SlopDashListUpdate()
     }
     c.metaPanel.children[0].geometry.text = SlopDashGameKind(nSlopDashListItem);
     SlopDashShowGame(nSlopDashListItem);
+}
+
+////////////////////////////////////////////////////////////////////////////
+// The Carousel: the main menu with games for its items. Its scene is the
+// main menu's with 20 copies of its Xbox Live item round the ring, 18 degrees
+// apart (tools/xboxpak.py carousel(): MainMenu5/slopdash_carousel.xap); the
+// ring turns 18 degrees a game (the menu's theMenuItems.SetRotation over its
+// fade). The chosen game is where the menu's Music is, the one before it
+// where its Memory is, the next two where Games and Settings are: those four
+// whole, one more at either end faint, the rest clear. A slot shows the game
+// the turn brings it to (its pod the game's icon, its panel its name).
+
+var nSlopDashCarouselItem = 0;      // the game chosen
+var kSlopDashSlots = 20;
+var kSlopDashStep = 0.3141593;      // 18 degrees
+
+DEF theSlopDashCarousel Level
+{
+    archive "MainMenu5.xip"
+
+    children
+    [
+        Inline
+        {
+            url "MainMenu5/slopdash_carousel.xap"
+
+            function onLoad()
+            {
+                SlopDashCarouselUpdate();
+            }
+        }
+    ]
+
+    // (theMainMenu's)
+    shell Transform
+    {
+        scale 150 150 150
+        translation 0 -20 80
+        children
+        [
+            Waver
+            {
+                rpm 0.75
+                children
+                [
+                    Shape
+                    {
+                        appearance Appearance
+                        {
+                            material MaxMaterial { name "InnerWall_01" }
+                            texture ImageTexture { alpha true url "cellwall.bmp" }
+                        }
+                        geometry Mesh { url "Inner_cell-FACES.xm" }
+                    }
+                    Shape
+                    {
+                        appearance Appearance { material MaxMaterial { name "InnerWall_02" } }
+                        geometry Sphere { radius 1 }
+                    }
+                ]
+            }
+        ]
+    }
+
+    path Viewpoint
+    {
+        fieldOfView 1.300000
+        orientation -0.177400 -0.983500 -0.036250 -0.045440
+        position 11.180000 -32.299999 174.300003
+        jump false
+    }
+
+    control Joystick
+    {
+        function OnADown()
+        {
+            if (SlopDashGameCount() == 0)
+            {
+                PlaySoundError();
+                return;
+            }
+            theSlopDashCarousel.children[0].children[0].select_pod_HL.children[0].appearance.material.param = 1;
+            PlaySoundA();
+            SlopDashPlayGame(nSlopDashCarouselItem);
+        }
+
+        function OnBDown()
+        {
+            PlaySoundB();
+            theMainMenu.GoBackTo();
+        }
+
+        function OnMoveUp()
+        {
+            if (nSlopDashCarouselItem <= 0)
+                return;
+            nSlopDashCarouselItem = nSlopDashCarouselItem - 1;
+            theMainMenuBackward.Play();
+            SlopDashCarouselUpdate();
+        }
+
+        function OnMoveDown()
+        {
+            if (nSlopDashCarouselItem >= SlopDashGameCount() - 1)
+                return;
+            nSlopDashCarouselItem = nSlopDashCarouselItem + 1;
+            theMainMenuForward.Play();
+            SlopDashCarouselUpdate();
+        }
+    }
+
+    function OnActivate()
+    {
+        EnableAmbientAudio();
+        if (children[0].children.length() > 0)
+            SlopDashCarouselUpdate();
+    }
+}
+
+// Each slot: the game the ring brings to it (its offset from the chosen
+// one, -9 to 10), shown by that offset; the ring turned to the chosen one.
+function SlopDashCarouselUpdate()
+{
+    var c = theSlopDashCarousel.children[0].children[0];
+    var nCount = SlopDashGameCount();
+    if (nSlopDashCarouselItem >= nCount)
+        nSlopDashCarouselItem = 0;
+    c.theMenuItems.SetRotation(0, 0, 1, nSlopDashCarouselItem * kSlopDashStep);
+    for (var k = 0; k < kSlopDashSlots; k = k + 1)
+    {
+        var d = (k - nSlopDashCarouselItem) % kSlopDashSlots;
+        if (d < 0)
+            d = d + kSlopDashSlots;
+        if (d > 10)
+            d = d - kSlopDashSlots;
+        var nGame = nSlopDashCarouselItem + d;
+        var slot = c["SlopDashSlot_" + k];
+        var fAlpha = 0;
+        if ((nGame >= 0) && (nGame < nCount))
+        {
+            if ((d >= -1) && (d <= 2))
+                fAlpha = 1;
+            else if ((d == -2) || (d == 3))
+                fAlpha = 0.3;
+            SlopDashSlotGame(k, nGame);
+            var t = c["music_text_s" + k].children[0].children[0].geometry;
+            t.width = -9.6;         // (a panel's room, on the screen)
+            t.text = SlopDashGameName(nGame);
+        }
+        slot.SetAlpha(fAlpha);
+        if (d == 0)
+        {
+            c["OnlinePanelMaterial_s" + k].name = "GameHilite";
+            c["OnlineTextMaterial_s" + k].name = "HilightedType";
+        }
+        else
+        {
+            c["OnlinePanelMaterial_s" + k].name = "FlatSurfaces2sided";
+            c["OnlineTextMaterial_s" + k].name = "NavType";
+        }
+        c["game_select_pod_inner04_s" + k].visible = d == 0;
+    }
 }

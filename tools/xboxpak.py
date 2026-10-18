@@ -172,6 +172,71 @@ def dash(folder, xbe_folder):
     return o.b, len(fonts), len(strings), len(mats)
 
 
+def _block(t, start):
+    """The span of the { ... } that follows start."""
+    i = t.index("{", start)
+    depth = 0
+    for j in range(i, len(t)):
+        if t[j] == "{":
+            depth += 1
+        elif t[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return i, j + 1
+    raise ValueError("unbalanced")
+
+
+def carousel(src, slots=20):
+    """SlopDash's Carousel (src/theme/xbox/default.slopdash.xap): the main
+    menu's scene (MainMenu5/default.xap) with its four items swapped for
+    `slots` copies of its Xbox Live item, evenly round the ring: 18 degrees
+    apart, as the original's are (its pins, default.xap's onLoad: Memory 30.4,
+    Music 12.5, Xbox Live -5.5, Settings -23 degrees, radius 63 to 66), at
+    radius 64, slot k at 12.5 - 18k degrees. Each copy's DEFs (and USEs) end
+    "_s<k>", its pod's X ("xbox4.tga") is the image "slopdash:slot:<k>" (the
+    game the script gives the slot), its words one line of the body font,
+    untranslated, for the game's name; each is wrapped in "SlopDashSlot_<k>"
+    (its fade). Made at import: the scene is the dashboard's, not ours."""
+    import math
+    import re
+    t = src.decode("latin-1").replace("\r\n", "\n")
+    a, b = _block(t, t.index("DEF theMenuItems Transform"))
+    inner = t[a + 1:b - 1]
+    lb = inner.index("[", inner.index("children"))
+    depth = 0
+    for j in range(lb, len(inner)):
+        if inner[j] in "[{":
+            depth += 1
+        elif inner[j] in "]}":
+            depth -= 1
+            if depth == 0:
+                rb = j
+                break
+    kids = inner[lb + 1:rb]
+    blocks = {}
+    pos = 0
+    while True:
+        m = re.search(r"DEF (\S+) Transform", kids[pos:])
+        if not m:
+            break
+        s = pos + m.start()
+        x, y = _block(kids, s)
+        blocks[m.group(1)] = kids[s:y]
+        pos = y
+    online = blocks["Main_Online_ringpin"]
+    assert 'url "xbox4.tga"' in online and 'text "XONLINE"' in online
+    out = [blocks["pod_rotate_structure"]]
+    for k in range(slots):
+        c = re.sub(r"\b(DEF|USE) ([^\s{]+)", lambda m: "%s %s_s%d" % (m.group(1), m.group(2), k), online)
+        c = c.replace('url "xbox4.tga"', 'url "slopdash:slot:%d"' % k)
+        c = c.replace('font "Heading" translate true text "XONLINE"', 'font "Body" translate false text ""')
+        angle = math.radians(12.5 - 18.0 * k)
+        c = c[:c.rindex("}")] + "\ntranslation %.4f %.4f 102.0\n}" % (64 * math.cos(angle), 64 * math.sin(angle))
+        out.append("DEF SlopDashSlot_%d Transform\n{\nfade 0.25\nchildren\n[\n%s\n]\n}" % (k, c))
+    inner = inner[:lb + 1] + "\n".join(out) + inner[rb:]
+    return (t[:a + 1] + inner + t[b - 1:]).encode("latin-1")
+
+
 def main(folder, out, look=None):
     os.makedirs(out, exist_ok=True)
     # (xbox_preview reads "<folder>\..\xboxdash.xbe": a look's own, if it has one)
@@ -198,6 +263,8 @@ def main(folder, out, look=None):
         except AssertionError:
             print("%s: not an XIP archive, skipped" % key)
             continue
+        if key == "mainmenu5" and "default.xap" in p.scripts:
+            p.scripts["slopdash_carousel.xap"] = carousel(p.scripts["default.xap"])
         if key == "default":
             # SlopDash's own add-ons (src/theme/xbox/<file>.slopdash.xap): the
             # engine runs "+<file>.xap" in that file's scope after it.
