@@ -41,6 +41,18 @@ struct Game
     Game() : kind(kUnknown), titleId(0), contentType(0), place(0) {}
 };
 
+// Any STFS package's header (a saved game's, content type 1): its type, title
+// ID, display name, title name, and its two images (the content's thumbnail
+// and the title's), mended as ReadStfs's are.
+struct ContentHeader
+{
+    unsigned contentType, titleId;
+    std::wstring name, titleName;
+    std::vector<unsigned char> icon, titleIcon;
+    ContentHeader() : contentType(0), titleId(0) {}
+};
+bool ReadContentHeader(const unsigned char* data, size_t size, ContentHeader& out);
+
 // STFS content types that are games (others are saves, profiles, caches...).
 bool IsGameContentType(unsigned contentType);
 

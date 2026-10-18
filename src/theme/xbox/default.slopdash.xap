@@ -62,6 +62,16 @@ function SlopDashGoToGames()
         theMemoryInline.visible = true;     // (it loads: SlopDashMemoryLoad)
 }
 
+// A game started, or (Settings > Confirm Launch) asked about first: "Play
+// <its name>?", no the default (the dashboard's AskQuestion).
+function SlopDashLaunch(nGame)
+{
+    if (SlopDashSetting("confirmlaunch") == 1)
+        AskQuestion("Play " + SlopDashGameName(nGame) + "?", "SlopDashPlayGame(" + nGame + ")", "", 1);
+    else
+        SlopDashPlayGame(nGame);
+}
+
 function SlopDashMemoryLoad()
 {
     if (g_bSlopDashGames)
@@ -184,7 +194,7 @@ DEF theSlopDashList Level
             }
             theSlopDashList.children[0].children[0].MU_select_pod_HL.children[0].appearance.material.param = 1;
             PlaySoundA();
-            SlopDashPlayGame(nSlopDashListItem);
+            SlopDashLaunch(nSlopDashListItem);
         }
 
         function OnBDown()
@@ -377,7 +387,7 @@ DEF theSlopDashCarousel Level
             }
             theSlopDashCarousel.children[0].children[0].select_pod_HL.children[0].appearance.material.param = 1;
             PlaySoundA();
-            SlopDashPlayGame(nSlopDashCarouselItem);
+            SlopDashLaunch(nSlopDashCarouselItem);
         }
 
         function OnBDown()
