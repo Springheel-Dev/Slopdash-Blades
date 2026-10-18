@@ -218,7 +218,7 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : gridView(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
+        : libraryView(0), shownGame(-1), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
@@ -628,7 +628,8 @@ public:
     }
     void MakeGames()
     {
-        gridView = GetSetting("xbox.libraryview") == "grid";
+        std::string view = GetSetting("xbox.libraryview");
+        libraryView = view == "grid" ? 1 : view == "carousel" ? 2 : 0;
         const std::vector<library::Game>& all = AllGames();
         std::vector<std::pair<std::wstring, size_t> > named;
         for (size_t i = 0; i < all.size(); i++)
@@ -659,8 +660,8 @@ public:
     }
     // (read once: GetSetting reads the whole file, and the grid asks for it
     // many times a frame; the file kept open, the console's own couldn't write it)
-    bool gridView;
-    bool GridView() const { return gridView; }
+    int libraryView;                    // 0 List, 1 Categories (the grid), 2 Carousel
+    bool GridView() const { return libraryView == 1; }
     int GridTitleCount(int unit)
     {
         if (unit != dash::kGamesUnit)
@@ -701,12 +702,34 @@ public:
         }
     }
 
+    // The library by name, for the List and Carousel (dash::Host::GameCount).
+    int shownGame;                      // the "slopdash:shown" image's (an AllGames() index)
+    int GameCount() { return (int)games.size(); }
+    std::wstring GameName(int i) { return i >= 0 && i < (int)games.size() ? AllGames()[games[i]].name : L""; }
+    std::wstring GameKind(int i)
+    {
+        if (i < 0 || i >= (int)games.size())
+            return L"";
+        library::Kind k = AllGames()[games[i]].kind;
+        return k == library::kXbox360 ? L"Xbox 360" : k == library::kArcade ? L"Xbox Live Arcade" :
+               k == library::kXboxOriginal ? L"Xbox" : L"";
+    }
+    void ShowGame(int i) { shownGame = i >= 0 && i < (int)games.size() ? (int)games[i] : -1; }
+    void PlayGame(int i)
+    {
+        if (i >= 0 && i < (int)games.size())
+        {
+            Log("xbox: Games: %s", Narrow(AllGames()[games[i]].name).c_str());
+            launchGame = (int)games[i];
+        }
+    }
+
     // The console's settings (dash::Host::Setting), read and written as
     // Blades' Console Settings do (platform/xconfig).
     int Setting(const std::wstring& name)
     {
         using namespace xconfig;
-        if (name == L"libraryview") return GridView() ? 1 : 0;
+        if (name == L"libraryview") return libraryView;
         if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
         if (name == L"timezone") return CurrentZone();
         if (name == L"dst") return IsDaylightSaving() ? 1 : 0;
@@ -730,9 +753,9 @@ public:
         bool ok = false;
         if (name == L"libraryview")
         {
-            ok = SetSetting("xbox.libraryview", value ? "grid" : "");
+            ok = SetSetting("xbox.libraryview", value == 1 ? "grid" : value == 2 ? "carousel" : "");
             if (ok)
-                gridView = value != 0;
+                libraryView = value == 1 || value == 2 ? value : 0;
         }
         else if (name == L"language") ok = value >= 1 && value <= 9 && SetLanguage((DWORD)value);
         else if (name == L"timezone") ok = SetZone(value);
@@ -966,6 +989,38 @@ private:
     std::map<std::string, Archive*> archives_;
     std::map<int, IDirect3DTexture9*> iconTextures_;
 };
+
+// A unit box (VRML's Box: -0.5 to 0.5 each way), each face the whole of its
+// texture (u along x, v down y on the front, +z).
+bool MakeBox(IDirect3DDevice9* dev, Buffer& b)
+{
+    static const float kFaces[6][3][3] = {
+        // normal, u axis, v axis
+        { { 0, 0, 1 }, { 1, 0, 0 }, { 0, -1, 0 } },  { { 0, 0, -1 }, { -1, 0, 0 }, { 0, -1, 0 } },
+        { { 1, 0, 0 }, { 0, 0, -1 }, { 0, -1, 0 } }, { { -1, 0, 0 }, { 0, 0, 1 }, { 0, -1, 0 } },
+        { { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } },   { { 0, -1, 0 }, { 1, 0, 0 }, { 0, 0, -1 } },
+    };
+    std::vector<float> v;
+    std::vector<WORD> idx;
+    for (int f = 0; f < 6; f++)
+    {
+        const float* n = kFaces[f][0];
+        const float* u = kFaces[f][1];
+        const float* w = kFaces[f][2];
+        WORD base = (WORD)(v.size() / 8);
+        for (int k = 0; k < 4; k++)
+        {
+            float su = k == 1 || k == 2 ? 0.5f : -0.5f, sv = k >= 2 ? 0.5f : -0.5f;
+            float vert[8] = { n[0] * 0.5f + u[0] * su + w[0] * sv, n[1] * 0.5f + u[1] * su + w[1] * sv,
+                              n[2] * 0.5f + u[2] * su + w[2] * sv, n[0], n[1], n[2], su + 0.5f, sv + 0.5f };
+            v.insert(v.end(), vert, vert + 8);
+        }
+        static const WORD kQuad[6] = { 0, 1, 2, 0, 2, 3 };
+        for (int k = 0; k < 6; k++)
+            idx.push_back((WORD)(base + kQuad[k]));
+    }
+    return MakeBuffer(dev, &v[0], (DWORD)v.size() / 8, &idx[0], (DWORD)idx.size(), b);
+}
 
 // A unit sphere, as the preview builds VRML's Sphere (its winding is ours).
 bool MakeSphere(IDirect3DDevice9* dev, Buffer& b)
@@ -1216,9 +1271,15 @@ class Painter
 {
 public:
     Painter(IDirect3DDevice9* dev, Files& files, dash::World& world, const Buffer& sphere)
-        : now_(0), iconShown_(0), override_(NULL), dev_(dev), files_(files), world_(world), sphere_(sphere) {}
+        : now_(0), iconShown_(0), override_(NULL), dev_(dev), files_(files), world_(world), sphere_(sphere)
+    {
+        box_.vb = NULL;
+        box_.ib = NULL;
+        box_.vertices = box_.indices = 0;
+    }
     ~Painter()
     {
+        Free(box_);
         // (the grid's names' buffers)
         for (std::map<std::wstring, xs::Ref>::iterator i = names_.begin(); i != names_.end(); ++i)
         {
@@ -1578,6 +1639,27 @@ private:
                 it.texture = image = override_;
             context = it.texture ? kTextured : kPlain;
         }
+        else if (gt == L"Box")
+        {
+            if (!box_.vb && !MakeBox(dev_, box_))
+                return;
+            D3DXMATRIX s;
+            D3DXMatrixScaling(&s, geo->Num(L"size", 2, 0), geo->Num(L"size", 2, 1), geo->Num(L"size", 2, 2));
+            it.m = s * m;
+            it.b = &box_;
+            // (SlopDash's "slopdash:shown": the game the List or Carousel has chosen)
+            if (tex && tex->Str(L"url") == L"slopdash:shown")
+            {
+                it.texture = image = files_.IconTexture(files_.shownGame);
+                if (!image && files_.shownGame >= 0)
+                    it.texture = image = files_.FindTexture(L"default", L"xboxlogo128.xbx");
+            }
+            else if (tex && !tex->Str(L"url").empty())
+                it.texture = files_.FindTexture(tex->archive, tex->Str(L"url"));
+            context = it.texture ? kTextured : kPlain;
+            if (tex && tex->Str(L"url") == L"slopdash:shown" && !image)
+                return;
+        }
         else if (gt == L"Sphere")
         {
             float r = geo->Num(L"radius", 1);
@@ -1603,7 +1685,7 @@ private:
         // (a title's on its round pod masked to the circle in it: its square's
         // corners stood out past the pod's ring)
         if (image)
-            it.mat = mat->Str(L"name") == L"TitleIcon" ? &kPodImage : &kImage;
+            it.mat = mat && mat->Str(L"name") == L"TitleIcon" && gt != L"Box" ? &kPodImage : &kImage;
         // SelectedIcon (render 572D0): the title image setSelImage chose, fading
         // in over 0.25 s (its alpha (now - shown) * 4, to 1).
         if (mat && mat->Str(L"name") == L"SelectedIcon" && context == kTextured)
@@ -1628,6 +1710,7 @@ private:
     static const Material kIcon, kImage, kPodImage;
     double now_, iconShown_;
     IDirect3DTexture9* override_;               // (Piece's image)
+    Buffer box_;                                // VRML's Box (MakeBox), made when one's drawn
     std::map<std::wstring, xs::Ref> names_;     // the grid's titles' names, as text nodes
     Material nameLook_[3];
 

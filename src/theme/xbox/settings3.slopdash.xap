@@ -16,8 +16,8 @@
 //   Screen Saver    (meta Enabled or Disabled)
 //   Remote Control  (meta All Channels or Media Remote)
 //   Clock Format    (meta 12-Hour or 24-Hour; the clock screens follow it)
-//   Library View    (meta List or Grid: how the main menu's Games shows the
-//                   library, memory3.slopdash.xap)
+//   Library View    (meta List, Categories or Carousel: how the main menu's
+//                   Games shows the library, default.slopdash.xap; A the next)
 // and SlopDash's:
 //   Themes   (meta "Original Xbox"): A asks to switch to Blades.
 //   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
@@ -99,7 +99,9 @@ function SlopDashUpdateRootMeta()
     else if (strItem == "Library View")
     {
         if (SlopDashSetting("libraryview") == 1)
-            strMeta = "Grid";
+            strMeta = "Categories";
+        else if (SlopDashSetting("libraryview") == 2)
+            strMeta = "Carousel";
         else
             strMeta = "List";
     }
@@ -177,11 +179,10 @@ function SlopDashOnADown()
     }
     else if (strItem == "Library View")
     {
+        // the next view (List, Categories), shown at once
         PlaySoundA();
-        if (SlopDashSetting("libraryview") == 1)
-            AskQuestion("Show games in a list?", "theSettingsInline.children[0].SlopDashToggle(\"libraryview\")", "", 1);
-        else
-            AskQuestion("Show games in a grid?", "theSettingsInline.children[0].SlopDashToggle(\"libraryview\")", "", 1);
+        SlopDashChange("libraryview", 1 - SlopDashSetting("libraryview"));
+        UpdateRootMeta();
     }
     else if (strItem == "Themes")
     {

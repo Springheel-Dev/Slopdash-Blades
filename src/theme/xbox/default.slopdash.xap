@@ -1,10 +1,17 @@
 //
 // SlopDash's own, not the dashboard's: the main menu's Xbox Live (no service
-// for it on a 360) is Games, the library on Memory's files screen
-// (memory3.slopdash.xap; its grid xs_dash.h SavedGrid, unit 16). tools/
-// xboxpak.py packs it into default.xpk as "+default.xap"; the engine runs it
-// in default.xap's own scope just after that file (xs_dash.cpp World::Start),
-// before its initialize.
+// for it on a 360) is Games, the library in one of three views (Settings >
+// Library View, RetroDash.ini xbox.libraryview):
+//   List        (the default) the Settings screen's own list (its scene,
+//               Settings3/default.xap, a copy of its own), the games by name,
+//               the chosen one's icon where Settings shows its clock or globe.
+//   Categories  Memory's files screen (memory3.slopdash.xap; its grid
+//               xs_dash.h SavedGrid, unit 16): each kind of game a title, its
+//               games the icons under it.
+//   Carousel    (to come) the main menu's turning items.
+// tools/xboxpak.py packs it into default.xpk as "+default.xap"; the engine
+// runs it in default.xap's own scope just after that file (xs_dash.cpp
+// World::Start), before its initialize.
 //
 
 var g_bSlopDashGames = false;       // the files screen is the Games screen
@@ -37,6 +44,11 @@ function SlopDashMainADown()
 
 function SlopDashGoToGames()
 {
+    if (SlopDashSetting("libraryview") != 1)
+    {
+        theSlopDashList.GoTo();
+        return;
+    }
     g_bSlopDashGames = true;
     theMemoryMonitor.curDevUnit = 16;
     if (theMemoryInline.visible)
@@ -61,4 +73,220 @@ function SlopDashGoToMemory()
         theMemoryMonitor.curDevUnit = 8;
     }
     SlopDashMemory();
+}
+
+////////////////////////////////////////////////////////////////////////////
+// The List: six rows of names at a time (UpdateSettingsMenu's way: the
+// chosen row lit, the arrows when there are more above or below), the game's
+// kind on the meta panel.
+
+var nSlopDashListItem = 0;          // the game chosen
+var nSlopDashListButton = 0;        // its row
+var nSlopDashListScroll = 0;        // the first row's game
+
+DEF theSlopDashList Level
+{
+    archive "Settings3.xip"
+
+    children
+    [
+        Inline
+        {
+            url "Settings3/default.xap"
+
+            function onLoad()
+            {
+                SlopDashListStart();
+            }
+        }
+
+        // the chosen game's icon, where Settings shows its clock (its place
+        // and sway: Settings3/default.xap ClockIcon)
+        Transform
+        {
+            translation 105 0.6806 -183.176
+            children
+            [
+                Waver
+                {
+                    axis 0 1 0
+                    rpm 5
+                    field 0.392
+                    children
+                    [
+                        Shape
+                        {
+                            appearance Appearance
+                            {
+                                material MaxMaterial { name "TitleIcon" }
+                                texture ImageTexture { url "slopdash:shown" }
+                            }
+                            geometry Box { size 11 11 0.25 }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+
+    // (theSettingsMenu's)
+    shell Transform
+    {
+        scale 75 75 75
+        translation 123.2 1.041 -190.3
+        children
+        [
+            Waver
+            {
+                rpm 0.75
+                children
+                [
+                    Shape
+                    {
+                        appearance Appearance
+                        {
+                            material MaxMaterial { name "InnerWall_01" }
+                            texture ImageTexture { alpha true url "cellwall.bmp" }
+                        }
+                        geometry Mesh { url "Inner_cell-FACES.xm" }
+                    }
+                    Shape
+                    {
+                        appearance MaxMaterial { name "InnerWall_02" }
+                        geometry Sphere
+                    }
+                ]
+            }
+        ]
+    }
+
+    path Viewpoint
+    {
+        fieldOfView 1.287000
+        orientation 0.130300 -0.991400 -0.007829 -0.121100
+        position 123.300003 -0.918000 -152.600006
+        jump false
+    }
+
+    control Joystick
+    {
+        function OnADown()
+        {
+            if (SlopDashGameCount() == 0)
+            {
+                PlaySoundError();
+                return;
+            }
+            theSlopDashList.children[0].children[0].MU_select_pod_HL.children[0].appearance.material.param = 1;
+            PlaySoundA();
+            SlopDashPlayGame(nSlopDashListItem);
+        }
+
+        function OnBDown()
+        {
+            theSlopDashList.children[0].children[0].MU_back_pod_HL.children[0].appearance.material.param = 1;
+            PlaySoundB();
+            theMainMenu.GoBackTo();
+        }
+
+        function OnMoveUp()
+        {
+            if (nSlopDashListItem <= 0)
+                return;
+            PlaySoundMenuChange();
+            nSlopDashListItem = nSlopDashListItem - 1;
+            if (nSlopDashListButton == 0)
+                nSlopDashListScroll = nSlopDashListScroll - 1;
+            else
+                nSlopDashListButton = nSlopDashListButton - 1;
+            SlopDashListUpdate();
+        }
+
+        function OnMoveDown()
+        {
+            if (nSlopDashListItem >= SlopDashGameCount() - 1)
+                return;
+            PlaySoundMenuChange();
+            nSlopDashListItem = nSlopDashListItem + 1;
+            if (nSlopDashListButton == SlopDashListRows() - 1)
+                nSlopDashListScroll = nSlopDashListScroll + 1;
+            else
+                nSlopDashListButton = nSlopDashListButton + 1;
+            SlopDashListUpdate();
+        }
+    }
+
+    function OnActivate()
+    {
+        EnableAmbientAudio();
+        if (children[0].children.length() > 0)
+            SlopDashListStart();
+    }
+}
+
+function SlopDashListRows()
+{
+    var n = SlopDashGameCount();
+    if (n > 6)
+        return 6;
+    return n;
+}
+
+function SlopDashListStart()
+{
+    var c = theSlopDashList.children[0].children[0];
+    c.S_Home_text_games.children[0].geometry.text = "GAMES";
+    // (Settings' own icons: the game's is ours)
+    c.ClockIcon.SetAlpha(0);
+    c.GlobeIcon.SetAlpha(0);
+    c.StereoIcon.SetAlpha(0);
+    c.MonoIcon.SetAlpha(0);
+    c.FullscreenIcon.SetAlpha(0);
+    c.LetterboxIcon.SetAlpha(0);
+    c.WidescreenIcon.SetAlpha(0);
+    c.LockIcon.SetAlpha(0);
+    c.AutoOffIcon.SetAlpha(0);
+    c.Icon_live.SetAlpha(0);
+    c.network_icon.SetAlpha(0);
+    c.ConsoleIcon.SetAlpha(0);
+    if (nSlopDashListItem >= SlopDashGameCount())
+    {
+        nSlopDashListItem = 0;
+        nSlopDashListButton = 0;
+        nSlopDashListScroll = 0;
+    }
+    SlopDashListUpdate();
+}
+
+function SlopDashListUpdate()
+{
+    var c = theSlopDashList.children[0].children[0];
+    var nRows = SlopDashListRows();
+    c.movearrow_up.visible = nSlopDashListScroll > 0;
+    c.movearrow_dn.visible = nSlopDashListScroll + 6 < SlopDashGameCount();
+    c.movearrow_up.children[0].appearance.material.name = "NavType";
+    c.movearrow_dn.children[0].appearance.material.name = "NavType";
+    for (var i = 0; i < 6; i = i + 1)
+    {
+        c.MenuButtons.children[i].visible = i < nRows;
+        c.MenuText.children[i].visible = i < nRows;
+        c.MenuButtons.children[i].children[0].appearance.material.name = "GameHilite";
+        if (i == nSlopDashListButton)
+        {
+            c.MenuButtons.children[i].children[0].appearance.texture.url = "GameHilite_01.bmp";
+            c.MenuText.children[i].children[0].appearance.material.name = "Material #133";
+        }
+        else
+        {
+            c.MenuButtons.children[i].children[0].appearance.texture.url = "outline.tga";
+            c.MenuText.children[i].children[0].appearance.material.name = "NavType";
+        }
+        // (one line, cut to its row before the arrows: 9.4 of the body font's
+        // units, a row's room on the screen; Settings' own names are short)
+        c.MenuText.children[i].children[0].geometry.width = -9.4;
+        if (i < nRows)
+            c.MenuText.children[i].children[0].geometry.text = SlopDashGameName(nSlopDashListScroll + i);
+    }
+    c.metaPanel.children[0].geometry.text = SlopDashGameKind(nSlopDashListItem);
+    SlopDashShowGame(nSlopDashListItem);
 }

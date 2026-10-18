@@ -298,6 +298,14 @@ struct Host
         return L"";
     }
     virtual void Play(int unit, int title, int item) { (void)unit; (void)title; (void)item; }
+    // The library by name (SlopDash's List and Carousel views): how many
+    // games, each one's name and kind ("Xbox 360"), the one whose icon the
+    // "slopdash:shown" image shows, and the one to play.
+    virtual int GameCount() { return 0; }
+    virtual std::wstring GameName(int i) { (void)i; return L""; }
+    virtual std::wstring GameKind(int i) { (void)i; return L""; }
+    virtual void ShowGame(int i) { (void)i; }
+    virtual void PlayGame(int i) { (void)i; }
     virtual int IconCount() { return 0; }
     virtual std::wstring IconTitle(int i) { (void)i; return L""; }
     virtual void SelectIcon(int i) { (void)i; }
