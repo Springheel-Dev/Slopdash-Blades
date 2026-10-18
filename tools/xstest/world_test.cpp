@@ -169,6 +169,18 @@ struct PcHost : dash::Host
     {
         printf("  [play %s]\n", Narrow(GridName(unit, title, item)).c_str());
     }
+    // (the List's: the same 9 games)
+    int GameCount() { return 9; }
+    std::wstring GameName(int i)
+    {
+        wchar_t b[32];
+        swprintf(b, 32, L"Game %d", i + 1);
+        return b;
+    }
+    std::wstring GameKind(int i) { return i < 6 ? L"Xbox 360" : L"Xbox"; }
+    void ShowGame(int i) { shown = i; }
+    void PlayGame(int i) { printf("  [play Game %d]\n", i + 1); }
+    int shown;
 };
 
 void Show(dash::World& w, double now)
