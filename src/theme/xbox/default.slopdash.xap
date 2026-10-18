@@ -80,14 +80,6 @@ function SlopDashFavourite(nId)
     return SlopDashGames("set", nId, "favourite", SlopDashGames("flag", nId, "favourite") == false);
 }
 
-// X: a game's details, and hiding it (no the default; Settings > Hidden
-// Games shows them all again).
-function SlopDashDetails(nId)
-{
-    PlaySoundA();
-    AskQuestion(SlopDashGames("details", nId) + "\n\nHide this game?", "SlopDashHide(" + nId + ")", "", 1);
-}
-
 function SlopDashHide(nId)
 {
     SlopDashGames("set", nId, "hidden", true);
@@ -112,6 +104,22 @@ function SlopDashRefresh()
         SlopDashCarouselUpdate();
     if (theMemoryInline.visible)
         theMemoryInline.children[0].SlopDashKindsChanged();
+}
+
+// Settings > Rescan Library, done (xbox_dash.cpp's frame loop): its
+// "Scanning..." closed, what changed told, every view shown again.
+function SlopDashRescanDone(nAdded, nRemoved)
+{
+    CloseMessage();
+    var strNew = nAdded + " new";
+    if ((nAdded == 0) && (nRemoved == 0))
+        strNew = "No changes";
+    else if (nRemoved > 0)
+        strNew = strNew + ", " + nRemoved + " gone";
+    TellUser(strNew, "");
+    SlopDashRefresh();
+    if (theSettingsInline.visible)
+        theSettingsInline.children[0].UpdateRootMeta();
 }
 
 // LB / RB: the first game of the letter before or after the chosen one's
@@ -329,7 +337,7 @@ DEF theSlopDashList Level
         function OnXDown()
         {
             if (SlopDashGameCount() > 0)
-                SlopDashDetails(SlopDashGames("id", nSlopDashListItem));
+                SlopDashOpenMenu(SlopDashGames("id", nSlopDashListItem), theSlopDashList);
         }
 
         function OnWhiteDown()
@@ -593,7 +601,7 @@ DEF theSlopDashCarousel Level
         function OnXDown()
         {
             if (SlopDashGameCount() > 0)
-                SlopDashDetails(SlopDashGames("id", nSlopDashCarouselItem));
+                SlopDashOpenMenu(SlopDashGames("id", nSlopDashCarouselItem), theSlopDashCarousel);
         }
 
         function OnWhiteDown()
@@ -675,4 +683,282 @@ function SlopDashCarouselUpdate()
         }
         c["game_select_pod_inner04_s" + k].visible = d == 0;
     }
+}
+
+////////////////////////////////////////////////////////////////////////////
+// A game's menu (X on a game in any view): the Settings screen's scene again,
+// the game's name its header, its icon where the clock is. Play, its
+// details, a favourite or not, its screens in Blades (Blades started on that
+// game's: achievements, saved games, title updates, downloadable content,
+// trainers), hiding it. B goes back to the view it came from.
+
+var nSlopDashMenuGame = -1;         // the game's id
+var nSlopDashMenuItem = 0;
+var nSlopDashMenuButton = 0;
+var nSlopDashMenuScroll = 0;
+var SlopDashMenuFrom;               // the level it came from
+var aSlopDashMenu = new Array(9);
+var aSlopDashMenuBlades = new Array(9);
+
+function SlopDashOpenMenu(nId, from)
+{
+    if (nId < 0)
+        return;
+    PlaySoundA();
+    nSlopDashMenuGame = nId;
+    SlopDashMenuFrom = from;
+    nSlopDashMenuItem = 0;
+    nSlopDashMenuButton = 0;
+    nSlopDashMenuScroll = 0;
+    theSlopDashGameMenu.GoTo();
+}
+
+function SlopDashMenuMake()
+{
+    aSlopDashMenu[0] = "Play";
+    aSlopDashMenu[1] = "Details";
+    if (SlopDashGames("flag", nSlopDashMenuGame, "favourite"))
+        aSlopDashMenu[2] = "Remove Favourite";
+    else
+        aSlopDashMenu[2] = "Add Favourite";
+    aSlopDashMenu[3] = "Achievements";
+    aSlopDashMenu[4] = "Saved Games";
+    aSlopDashMenu[5] = "Title Updates";
+    aSlopDashMenu[6] = "Downloadable Content";
+    aSlopDashMenu[7] = "Trainers";
+    aSlopDashMenu[8] = "Hide";
+    aSlopDashMenuBlades[0] = "";
+    aSlopDashMenuBlades[1] = "";
+    aSlopDashMenuBlades[2] = "";
+    aSlopDashMenuBlades[3] = "achievements";
+    aSlopDashMenuBlades[4] = "saves";
+    aSlopDashMenuBlades[5] = "updates";
+    aSlopDashMenuBlades[6] = "dlc";
+    aSlopDashMenuBlades[7] = "trainers";
+    aSlopDashMenuBlades[8] = "";
+}
+
+DEF theSlopDashGameMenu Level
+{
+    archive "Settings3.xip"
+
+    children
+    [
+        Inline
+        {
+            url "Settings3/default.xap"
+
+            function onLoad()
+            {
+                SlopDashMenuStart();
+            }
+        }
+
+        // the game's icon (as the List's)
+        Transform
+        {
+            translation 105 0.6806 -183.176
+            children
+            [
+                Waver
+                {
+                    axis 0 1 0
+                    rpm 5
+                    field 0.392
+                    children
+                    [
+                        Shape
+                        {
+                            appearance Appearance
+                            {
+                                material MaxMaterial { name "TitleIcon" }
+                                texture ImageTexture { url "slopdash:shown" }
+                            }
+                            geometry Box { size 11 11 0.25 }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+
+    // (theSettingsMenu's)
+    shell Transform
+    {
+        scale 75 75 75
+        translation 123.2 1.041 -190.3
+        children
+        [
+            Waver
+            {
+                rpm 0.75
+                children
+                [
+                    Shape
+                    {
+                        appearance Appearance
+                        {
+                            material MaxMaterial { name "InnerWall_01" }
+                            texture ImageTexture { alpha true url "cellwall.bmp" }
+                        }
+                        geometry Mesh { url "Inner_cell-FACES.xm" }
+                    }
+                    Shape
+                    {
+                        appearance MaxMaterial { name "InnerWall_02" }
+                        geometry Sphere
+                    }
+                ]
+            }
+        ]
+    }
+
+    path Viewpoint
+    {
+        fieldOfView 1.287000
+        orientation 0.130300 -0.991400 -0.007829 -0.121100
+        position 123.300003 -0.918000 -152.600006
+        jump false
+    }
+
+    control Joystick
+    {
+        function OnADown()
+        {
+            theSlopDashGameMenu.children[0].children[0].MU_select_pod_HL.children[0].appearance.material.param = 1;
+            SlopDashMenuDo(nSlopDashMenuItem);
+        }
+
+        function OnBDown()
+        {
+            theSlopDashGameMenu.children[0].children[0].MU_back_pod_HL.children[0].appearance.material.param = 1;
+            PlaySoundB();
+            SlopDashMenuFrom.GoBackTo();
+        }
+
+        function OnMoveUp()
+        {
+            if (nSlopDashMenuItem <= 0)
+                return;
+            PlaySoundMenuChange();
+            nSlopDashMenuItem = nSlopDashMenuItem - 1;
+            if (nSlopDashMenuButton == 0)
+                nSlopDashMenuScroll = nSlopDashMenuScroll - 1;
+            else
+                nSlopDashMenuButton = nSlopDashMenuButton - 1;
+            SlopDashMenuUpdate();
+        }
+
+        function OnMoveDown()
+        {
+            if (nSlopDashMenuItem >= 8)
+                return;
+            PlaySoundMenuChange();
+            nSlopDashMenuItem = nSlopDashMenuItem + 1;
+            if (nSlopDashMenuButton == 5)
+                nSlopDashMenuScroll = nSlopDashMenuScroll + 1;
+            else
+                nSlopDashMenuButton = nSlopDashMenuButton + 1;
+            SlopDashMenuUpdate();
+        }
+    }
+
+    function OnActivate()
+    {
+        EnableAmbientAudio();
+        if (children[0].children.length() > 0)
+            SlopDashMenuStart();
+    }
+}
+
+function SlopDashMenuStart()
+{
+    var c = theSlopDashGameMenu.children[0].children[0];
+    // (Settings' own icons: the game's is ours)
+    c.ClockIcon.SetAlpha(0);
+    c.GlobeIcon.SetAlpha(0);
+    c.StereoIcon.SetAlpha(0);
+    c.MonoIcon.SetAlpha(0);
+    c.FullscreenIcon.SetAlpha(0);
+    c.LetterboxIcon.SetAlpha(0);
+    c.WidescreenIcon.SetAlpha(0);
+    c.LockIcon.SetAlpha(0);
+    c.AutoOffIcon.SetAlpha(0);
+    c.Icon_live.SetAlpha(0);
+    c.network_icon.SetAlpha(0);
+    c.ConsoleIcon.SetAlpha(0);
+    SlopDashMenuUpdate();
+}
+
+function SlopDashMenuUpdate()
+{
+    var c = theSlopDashGameMenu.children[0].children[0];
+    SlopDashMenuMake();
+    // its name the header (one line, cut to the header)
+    c.S_Home_text_games.children[0].geometry.width = -7.5;
+    c.S_Home_text_games.children[0].geometry.text = SlopDashGames("name", nSlopDashMenuGame);
+    c.movearrow_up.visible = nSlopDashMenuScroll > 0;
+    c.movearrow_dn.visible = nSlopDashMenuScroll + 6 < 9;
+    c.movearrow_up.children[0].appearance.material.name = "NavType";
+    c.movearrow_dn.children[0].appearance.material.name = "NavType";
+    for (var i = 0; i < 6; i = i + 1)
+    {
+        c.MenuButtons.children[i].visible = true;
+        c.MenuText.children[i].visible = true;
+        c.MenuButtons.children[i].children[0].appearance.material.name = "GameHilite";
+        if (i == nSlopDashMenuButton)
+        {
+            c.MenuButtons.children[i].children[0].appearance.texture.url = "GameHilite_01.bmp";
+            c.MenuText.children[i].children[0].appearance.material.name = "Material #133";
+        }
+        else
+        {
+            c.MenuButtons.children[i].children[0].appearance.texture.url = "outline.tga";
+            c.MenuText.children[i].children[0].appearance.material.name = "NavType";
+        }
+        c.MenuText.children[i].children[0].geometry.width = -9.4;
+        c.MenuText.children[i].children[0].geometry.text = aSlopDashMenu[nSlopDashMenuScroll + i];
+    }
+    var strMeta = "";
+    if (aSlopDashMenuBlades[nSlopDashMenuItem] != "")
+        strMeta = "In Blades";
+    c.metaPanel.children[0].geometry.text = strMeta;
+    SlopDashShowGame(SlopDashGames("index", nSlopDashMenuGame));
+}
+
+function SlopDashMenuDo(i)
+{
+    var nId = nSlopDashMenuGame;
+    if (i == 0)
+    {
+        PlaySoundA();
+        SlopDashLaunch(SlopDashGames("index", nId));
+    }
+    else if (i == 1)
+    {
+        PlaySoundA();
+        TellUser(SlopDashGames("details", nId), "");
+    }
+    else if (i == 2)
+    {
+        SlopDashFavourite(nId);
+        SlopDashRefresh();
+        SlopDashMenuUpdate();
+    }
+    else if (i == 8)
+    {
+        PlaySoundA();
+        AskQuestion("Hide " + SlopDashGames("name", nId) + "?", "SlopDashMenuHide()", "", 1);
+    }
+    else
+    {
+        PlaySoundA();
+        SlopDashGames("blades", nId, aSlopDashMenuBlades[i]);
+    }
+}
+
+function SlopDashMenuHide()
+{
+    SlopDashHide(nSlopDashMenuGame);
+    SlopDashMenuFrom.GoBackTo();
 }

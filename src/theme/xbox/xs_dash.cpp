@@ -1220,7 +1220,10 @@ bool SlopDashGameApi_(xs::Engine& e, const Value& self, Args& args, Value& out)
     else if (op == L"flag") out = Value::Bool(h->GameFlag(a, flag));
     else if (op == L"set") out = Value::Number(h->SetGameFlag(a, flag, args.size() > 3 && args[3].Truthy()));
     else if (op == L"details") out = Value::String(h->GameDetails(a));
+    else if (op == L"name") out = Value::String(h->GameTitle(a));
     else if (op == L"letter") out = Value::String(std::wstring(1, h->GameLetter(a)));
+    else if (op == L"rescan") out = Value::Bool(h->Rescan());
+    else if (op == L"blades") h->OpenInBlades(a, flag);
     return true;
 }
 
