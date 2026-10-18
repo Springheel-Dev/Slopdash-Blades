@@ -3,7 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/png.h"
 #include "core/xex.h"
+#include "core/xpr.h"
 
 namespace library {
 
@@ -34,6 +36,45 @@ std::wstring Utf16(const u8* p, size_t bytes, bool bigEndian)
 bool IsPngAt(const u8* p, size_t n)
 {
     return n >= 8 && !memcmp(p, "\x89PNG\r\n\x1a\n", 8);
+}
+
+// A package header's image: its PNG at the slot, or a byte or few after it,
+// mended when the tool that packed it broke it. Some Arcade packages (Castle
+// Crashers, 584108B7) carry "89 50 4E 47 0D 0D 0A 1A 0A": the signature with
+// an extra CR (its "\r\n" written as text), the rest whole but its size
+// counting the extra byte, so its IEND one byte short; the title's own image
+// sits a byte later (0x571B) for the same reason. Read as they are, they gave
+// no icon at all.
+bool TakePng(const u8* data, size_t size, size_t at, size_t n, std::vector<u8>& out)
+{
+    static const u8 kBroken[9] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0D, 0x0A, 0x1A, 0x0A };
+    for (size_t start = at; start <= at + 3 && start + 8 <= size; start++)
+    {
+        size_t len = start + n <= size ? n : size - start;
+        const u8* p = data + start;
+        if (IsPngAt(p, len))
+        {
+            out.assign(p, p + len);
+            return true;
+        }
+        if (len > 9 && !memcmp(p, kBroken, 9))
+        {
+            static const u8 kSignature[8] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+            out.assign(kSignature, kSignature + 8);
+            out.insert(out.end(), p + 9, p + len);
+            // its IEND whole again (the chunk is 12 bytes, always the same)
+            for (size_t i = out.size() >= 4 ? out.size() - 4 : 0; i > 8; i--)
+                if (!memcmp(&out[i], "IEND", 4))
+                {
+                    static const u8 kEnd[12] = { 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xAE, 0x42, 0x60, 0x82 };
+                    out.resize(i - 4);
+                    out.insert(out.end(), kEnd, kEnd + 12);
+                    break;
+                }
+            return true;
+        }
+    }
+    return false;
 }
 
 }  // namespace
@@ -85,11 +126,9 @@ bool ReadStfs(const u8* data, size_t size, Game& out)
         const size_t maxImage = version >= 2 ? 0x3D00 : 0x4000;
         const unsigned thumb = Be32(data + 0x1712), titleThumb = Be32(data + 0x1716);
         // The title's own tile first, then the content's thumbnail.
-        if (titleThumb && titleThumb <= maxImage && 0x571A + (size_t)titleThumb <= size &&
-            IsPngAt(data + 0x571A, titleThumb))
-            out.icon.assign(data + 0x571A, data + 0x571A + titleThumb);
-        else if (thumb && thumb <= maxImage && 0x171A + (size_t)thumb <= size && IsPngAt(data + 0x171A, thumb))
-            out.icon.assign(data + 0x171A, data + 0x171A + thumb);
+        if (!(titleThumb && titleThumb <= maxImage && TakePng(data, size, 0x571A, titleThumb, out.icon)) &&
+            thumb && thumb <= maxImage)
+            TakePng(data, size, 0x171A, thumb, out.icon);
     }
     return true;
 }
@@ -124,6 +163,42 @@ bool ReadXbe(const u8* data, size_t size, Game& out)
     out.kind = kXboxOriginal;
     out.titleId = Le32(c + 0x8);
     out.name = Utf16(c + 0xC, 80, false);
+    return true;
+}
+
+// The section headers (count 0x11C, address 0x120; 0x38 bytes each: flags,
+// virtual address and size, raw address +0xC and size +0x10, name address
+// +0x14) and their names are in the header, which the first 64 KB hold.
+bool XbeTitleImage(const u8* data, size_t size, size_t& offset, size_t& length)
+{
+    if (size < 0x178 || memcmp(data, "XBEH", 4))
+        return false;
+    const unsigned base = Le32(data + 0x104), count = Le32(data + 0x11C), table = Le32(data + 0x120);
+    if (table < base || count > 256 || table - base + (size_t)count * 0x38 > size)
+        return false;
+    for (unsigned i = 0; i < count; i++)
+    {
+        const u8* h = data + (table - base) + i * 0x38;
+        unsigned name = Le32(h + 0x14);
+        if (name < base || name - base + 10 > size)
+            continue;
+        if (!memcmp(data + (name - base), "$$XTIMAGE", 10))
+        {
+            offset = Le32(h + 0xC);
+            length = Le32(h + 0x10);
+            return length >= 32 && length <= 0x100000;
+        }
+    }
+    return false;
+}
+
+bool IconFromXpr(const u8* data, size_t size, std::vector<u8>& icon)
+{
+    unsigned w = 0, h = 0;
+    std::vector<u8> rgba;
+    if (!xpr::Decode(data, size, w, h, rgba))
+        return false;
+    png::Encode(w, h, &rgba[0], icon);
     return true;
 }
 

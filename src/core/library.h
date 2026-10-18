@@ -53,6 +53,12 @@ bool ReadStfs(const unsigned char* data, size_t size, Game& out);
 bool ReadXbe(const unsigned char* data, size_t size, Game& out);
 bool ReadXex(const unsigned char* data, size_t size, Game& out);   // needs the whole file
 
+// An original Xbox game's title image: where its XBE keeps it (the
+// $$XTIMAGE section, an XPR0 texture; the header, data, enough), and that
+// texture as a PNG icon.
+bool XbeTitleImage(const unsigned char* data, size_t size, size_t& offset, size_t& length);
+bool IconFromXpr(const unsigned char* data, size_t size, std::vector<unsigned char>& icon);
+
 // A gamer profile package (STFS content type 0x10000, in
 // Content\<XUID>\FFFE07D1\00010000\<XUID>): its display name is the
 // gamertag and its thumbnail the gamer picture (PNG, may be empty).

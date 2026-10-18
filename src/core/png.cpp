@@ -513,4 +513,89 @@ bool Decode(const u8* data, size_t size, Image& out, std::string& error)
     return true;
 }
 
+namespace {
+
+unsigned Crc(const u8* p, size_t n, unsigned crc = 0xFFFFFFFFu)
+{
+    static unsigned table[256];
+    static bool made = false;
+    if (!made)
+    {
+        for (unsigned i = 0; i < 256; i++)
+        {
+            unsigned c = i;
+            for (int k = 0; k < 8; k++)
+                c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        made = true;
+    }
+    for (size_t i = 0; i < n; i++)
+        crc = table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
+    return crc;
+}
+
+void Be32Out(std::vector<u8>& out, unsigned v)
+{
+    out.push_back((u8)(v >> 24));
+    out.push_back((u8)(v >> 16));
+    out.push_back((u8)(v >> 8));
+    out.push_back((u8)v);
+}
+
+void Chunk(std::vector<u8>& out, const char* type, const std::vector<u8>& data)
+{
+    Be32Out(out, (unsigned)data.size());
+    size_t at = out.size();
+    out.insert(out.end(), type, type + 4);
+    out.insert(out.end(), data.begin(), data.end());
+    Be32Out(out, Crc(&out[at], out.size() - at) ^ 0xFFFFFFFFu);
+}
+
+}  // namespace
+
+void Encode(unsigned w, unsigned h, const u8* rgba, std::vector<u8>& out)
+{
+    std::vector<u8> raw, z, head;
+    for (unsigned y = 0; y < h; y++)
+    {
+        raw.push_back(0);               // (filter: none)
+        raw.insert(raw.end(), rgba + (size_t)y * w * 4, rgba + (size_t)(y + 1) * w * 4);
+    }
+    // zlib: stored blocks of up to 65535 bytes, then the Adler-32
+    z.push_back(0x78);
+    z.push_back(0x01);
+    size_t at = 0;
+    do
+    {
+        size_t n = raw.size() - at > 65535 ? 65535 : raw.size() - at;
+        z.push_back(at + n == raw.size() ? 1 : 0);
+        z.push_back((u8)n);
+        z.push_back((u8)(n >> 8));
+        z.push_back((u8)~n);
+        z.push_back((u8)(~n >> 8));
+        z.insert(z.end(), raw.begin() + at, raw.begin() + at + n);
+        at += n;
+    } while (at < raw.size());
+    unsigned a = 1, b = 0;
+    for (size_t i = 0; i < raw.size(); i++)
+    {
+        a = (a + raw[i]) % 65521;
+        b = (b + a) % 65521;
+    }
+    Be32Out(z, (b << 16) | a);
+    static const u8 kSignature[8] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+    out.assign(kSignature, kSignature + 8);
+    Be32Out(head, w);
+    Be32Out(head, h);
+    head.push_back(8);                  // 8 bits, RGBA, deflate, no filter, no interlace
+    head.push_back(6);
+    head.push_back(0);
+    head.push_back(0);
+    head.push_back(0);
+    Chunk(out, "IHDR", head);
+    Chunk(out, "IDAT", z);
+    Chunk(out, "IEND", std::vector<u8>());
+}
+
 }  // namespace png
