@@ -179,7 +179,7 @@ function SlopDashKindJump(n)
     UpdateFileMetaPanel();
 }
 
-// Y on a game: a favourite or not (default.slopdash.xap); X its details.
+// Y on a game: a favourite or not (default.slopdash.xap); X its menu.
 // The kinds made again: the grid kept on the same kind (by its name) and place.
 function SlopDashFilesYDown()
 {
@@ -195,7 +195,7 @@ function SlopDashFilesXDown()
     var g = SlopDashGrid();
     if ((SlopDashGamesList() == false) || (g.curGridItem < 0))
         return;
-    SlopDashDetails(g.SlopDashGameId());
+    SlopDashOpenMenu(g.SlopDashGameId(), theFilesMenu);
 }
 
 function SlopDashKindsChanged()

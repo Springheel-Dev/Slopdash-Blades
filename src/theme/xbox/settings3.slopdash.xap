@@ -25,6 +25,8 @@
 //   Show            (meta All Games or Favourites: the List and Carousel's; A the other)
 //   Hidden Games    (meta None or how many: X on a game hides it; A asks to
 //                   show them all again)
+//   Rescan Library  (meta how many games: A scans the drives again, in the
+//                   background, "Scanning..." till it's done)
 // and SlopDash's:
 //   Themes   (meta "Original Xbox"): A asks to switch to Blades.
 //   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
@@ -76,6 +78,7 @@ function SlopDashStartSettingsMenu()
         SlopDashAdd("Sort Games");
         SlopDashAdd("Show");
         SlopDashAdd("Hidden Games");
+        SlopDashAdd("Rescan Library");
     }
     SlopDashAdd("Themes");
     if (SlopDashHasLook("uix"))
@@ -147,6 +150,8 @@ function SlopDashUpdateRootMeta()
         else
             strMeta = "All Games";
     }
+    else if (strItem == "Rescan Library")
+        strMeta = SlopDashSetting("games") + " Games";
     else if (strItem == "Hidden Games")
     {
         if (SlopDashSetting("hidden") > 0)
@@ -182,7 +187,8 @@ function SlopDashMenuIcon()
         ShowIcon(c.ClockIcon);
     }
     else if ((strItem == "Themes") || (strItem == "Library View") || (strItem == "Confirm Launch") ||
-             (strItem == "Sort Games") || (strItem == "Show") || (strItem == "Hidden Games"))
+             (strItem == "Sort Games") || (strItem == "Show") || (strItem == "Hidden Games") ||
+             (strItem == "Rescan Library"))
         ShowIcon(c.ConsoleIcon);
     else if (strItem == "Transitions")
         ShowIcon(c.GlobeIcon);
@@ -242,6 +248,14 @@ function SlopDashOnADown()
         PlaySoundA();
         SlopDashChange("libraryview", (SlopDashSetting("libraryview") + 1) % 3);
         UpdateRootMeta();
+    }
+    else if (strItem == "Rescan Library")
+    {
+        PlaySoundA();
+        if (SlopDashGames("rescan"))
+            BlockUser("Scanning...");
+        else
+            TellUser("Cannot Scan. Busy", "");
     }
     else if (strItem == "Hidden Games")
     {

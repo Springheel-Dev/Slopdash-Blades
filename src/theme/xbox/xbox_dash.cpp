@@ -218,7 +218,7 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : sortByKind(false), favouritesOnly(false), libraryView(0), shownGame(-1), savesRead_(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
+        : rescanning(false), sortByKind(false), favouritesOnly(false), libraryView(0), shownGame(-1), savesRead_(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
@@ -744,6 +744,52 @@ public:
         return i == games.end() ? -1 : (int)(i - games.begin());
     }
     int GameId(int i) { return i >= 0 && i < (int)games.size() ? (int)games[i] : -1; }
+    // Settings > Rescan Library: the scanner's background scan (its thread);
+    // the frame loop takes its list when it's done (TakeLibrary).
+    bool rescanning;
+    bool Rescan()
+    {
+        if (rescanning || !StartBackgroundScan())
+            return false;
+        rescanning = true;
+        return true;
+    }
+    // The new list taken (the GPU idle: the icons' textures let go, every
+    // index into the old list gone), the views' lists made again.
+    void TakeLibrary(IDirect3DDevice9* dev)
+    {
+        dev->BlockUntilIdle();
+        for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
+            if (i->second)
+                i->second->Release();
+        iconTextures_.clear();
+        for (std::map<int, IDirect3DTexture9*>::iterator i = saveTextures_.begin(); i != saveTextures_.end(); ++i)
+            if (i->second)
+                i->second->Release();
+        saveTextures_.clear();
+        saves_.clear();
+        savesRead_ = false;
+        slotGames.clear();
+        shownGame = -1;
+        MakeGames();
+        if (look == "uix")
+        {
+            MakeTokens();
+            MakeIcons();
+        }
+        rescanning = false;
+    }
+    std::wstring GameTitle(int g) { return g >= 0 && g < (int)AllGames().size() ? AllGames()[g].name : L""; }
+    void OpenInBlades(int g, const std::wstring& screen)
+    {
+        if (g < 0 || g >= (int)AllGames().size())
+            return;
+        char v[64];
+        _snprintf_s(v, sizeof(v), _TRUNCATE, "%08X:%s", AllGames()[g].titleId, Narrow(screen).c_str());
+        if (SetSetting("blades.opengame", v))
+            newTheme = "blades1888";
+        Log("xbox: %s in Blades: %s", Narrow(screen).c_str(), v);
+    }
     // A game's details (X): its name, kind, title ID, publisher, where it is.
     std::wstring GameDetails(int g)
     {
@@ -1019,6 +1065,7 @@ public:
         if (name == L"sort") return sortByKind ? 1 : 0;
         if (name == L"show") return favouritesOnly ? 1 : 0;
         if (name == L"hidden") return (int)hidden.size();
+        if (name == L"games") return (int)games.size();
         if (name == L"confirmlaunch") return GetSetting("xbox.confirmlaunch") == "1" ? 1 : 0;
         if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
         if (name == L"timezone") return CurrentZone();
@@ -2537,6 +2584,17 @@ int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, st
             return 0;
         }
         // A game from UIX Lite's Launcher: the main thread launches it.
+        // Settings > Rescan Library's scan, done: its list taken, the scripts told
+        int added = 0, removed = 0;
+        if (files.rescanning && TakeBackgroundScan(added, removed))
+        {
+            files.TakeLibrary(dev);
+            xs::Args args;
+            args.push_back(xs::Value::Number(added));
+            args.push_back(xs::Value::Number(removed));
+            xs::Value out;
+            world.CallNamed(world.root->own.get(), L"SlopDashRescanDone", args, out);
+        }
         if (files.launchGame >= 0)
         {
             char b[24];
