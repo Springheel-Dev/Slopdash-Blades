@@ -179,9 +179,9 @@ function SlopDashOnADown()
     }
     else if (strItem == "Library View")
     {
-        // the next view (List, Categories), shown at once
+        // the next view (List, Categories, Carousel), shown at once
         PlaySoundA();
-        SlopDashChange("libraryview", 1 - SlopDashSetting("libraryview"));
+        SlopDashChange("libraryview", (SlopDashSetting("libraryview") + 1) % 3);
         UpdateRootMeta();
     }
     else if (strItem == "Themes")

@@ -1191,6 +1191,14 @@ bool SlopDashShowGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+bool SlopDashSlotGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    if (args.size() > 1)
+        ((World&)e).host->SlotGame(args[0].ToInt(), args[1].ToInt());
+    return true;
+}
+
 bool SlopDashPlayGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -1474,6 +1482,7 @@ World::World(Host* h)
     globals.vars[L"SlopDashGameKind"] = Value::Object(Ref(new xs::Native(SlopDashGameKind_)));
     globals.vars[L"SlopDashShowGame"] = Value::Object(Ref(new xs::Native(SlopDashShowGame_)));
     globals.vars[L"SlopDashPlayGame"] = Value::Object(Ref(new xs::Native(SlopDashPlayGame_)));
+    globals.vars[L"SlopDashSlotGame"] = Value::Object(Ref(new xs::Native(SlopDashSlotGame_)));
 }
 
 World::~World()
