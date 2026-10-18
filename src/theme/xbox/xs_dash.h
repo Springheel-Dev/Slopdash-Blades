@@ -306,6 +306,8 @@ struct Host
     virtual std::wstring GameKind(int i) { (void)i; return L""; }
     virtual void ShowGame(int i) { (void)i; }
     virtual void PlayGame(int i) { (void)i; }
+    // The game a Carousel slot shows (its pod's image "slopdash:slot:<k>"), -1 none.
+    virtual void SlotGame(int slot, int i) { (void)slot; (void)i; }
     virtual int IconCount() { return 0; }
     virtual std::wstring IconTitle(int i) { (void)i; return L""; }
     virtual void SelectIcon(int i) { (void)i; }

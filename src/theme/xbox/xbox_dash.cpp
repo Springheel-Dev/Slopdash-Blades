@@ -715,6 +715,8 @@ public:
                k == library::kXboxOriginal ? L"Xbox" : L"";
     }
     void ShowGame(int i) { shownGame = i >= 0 && i < (int)games.size() ? (int)games[i] : -1; }
+    std::map<int, int> slotGames;       // a Carousel slot's game (an AllGames() index)
+    void SlotGame(int slot, int i) { slotGames[slot] = i >= 0 && i < (int)games.size() ? (int)games[i] : -1; }
     void PlayGame(int i)
     {
         if (i >= 0 && i < (int)games.size())
@@ -1632,8 +1634,19 @@ private:
             it.b = &in->buffers[mesh->buffer];
             it.start = mesh->start;
             it.count = mesh->count;
-            if (tex && !tex->Str(L"url").empty())
-                it.texture = files_.FindTexture(tex->archive, tex->Str(L"url"));
+            const std::wstring& url = tex ? tex->Str(L"url") : std::wstring();
+            if (url.compare(0, 14, L"slopdash:slot:") == 0)
+            {
+                // (a Carousel slot's game, in its pod's X's place)
+                std::map<int, int>::const_iterator g = files_.slotGames.find(_wtoi(url.c_str() + 14));
+                if (g == files_.slotGames.end() || g->second < 0)
+                    return;
+                it.texture = image = files_.IconTexture(g->second);
+                if (!image)
+                    it.texture = image = files_.FindTexture(tex->archive, L"xbox4.tga");
+            }
+            else if (!url.empty())
+                it.texture = files_.FindTexture(tex->archive, url);
             // (a grid's title or item image, on its icon's material)
             if (override_ && mat && (mat->Str(L"name") == L"TitleIcon" || mat->Str(L"name") == L"SavedGameIcon"))
                 it.texture = image = override_;
