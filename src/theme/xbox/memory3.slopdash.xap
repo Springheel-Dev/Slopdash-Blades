@@ -1,0 +1,139 @@
+//
+// SlopDash's own, not the dashboard's: Memory's files screen as the Games
+// screen (the main menu's Games, default.slopdash.xap), its grid's unit 16:
+// the library (xs_dash.h SavedGrid, xbox_dash.cpp Files::MakeGames). In the
+// List view each game is a title (its pod and name); in the Grid view each
+// kind of game is one, its games the items under it. A plays the game chosen
+// (on a kind, goes to its first game); B goes back to the main menu. Run in
+// memory3.xap's own scope just after it (xs_dash.cpp LoadInline).
+//
+
+var SlopDashDeviceName;
+var SlopDashMeta;
+var SlopDashFocus;
+var SlopDashFilesA;
+var SlopDashFilesB;
+
+// (the original look's: its main menu's Games, default.slopdash.xap)
+if (SlopDashLook() == "")
+{
+    SlopDashDeviceName = GetDeviceName;
+    SlopDashMeta = UpdateFileMetaPanel;
+    SlopDashFocus = ResetMemoryFocus;
+    SlopDashFilesA = theFilesMenu.control.OnADown;
+    SlopDashFilesB = theFilesMenu.control.OnBDown;
+    GetDeviceName = SlopDashGetDeviceName;
+    UpdateFileMetaPanel = SlopDashUpdateFileMetaPanel;
+    ResetMemoryFocus = SlopDashResetMemoryFocus;
+    theFilesMenu.control.OnADown = SlopDashFilesADown;
+    theFilesMenu.control.OnBDown = SlopDashFilesBDown;
+}
+
+function SlopDashGrid()
+{
+    return theFilesMenu.children[0].children[0].theSavedGameGrid;
+}
+
+// The files screen showing the library (not a drive, not a copy or details)
+function SlopDashGamesList()
+{
+    if (SlopDashGrid().curDevUnit != 16)
+        return false;
+    if (bInCopy)
+        return false;
+    if (bDetailView)
+        return false;
+    return true;
+}
+
+function SlopDashGetDeviceName(devUnit)
+{
+    if (devUnit == 16)
+        return "Games";
+    return SlopDashDeviceName(devUnit);
+}
+
+// A game's (or a kind's) lines: no saves, no blocks
+function SlopDashUpdateFileMetaPanel()
+{
+    SlopDashMeta();
+    var g = SlopDashGrid();
+    if ((g.curDevUnit != 16) + (g.curGridItem >= 0))
+        return;
+    var c = theFilesMenu.children[0].children[0];
+    var strCount = "";
+    if (SlopDashSetting("libraryview") == 1)
+    {
+        var nCount = g.GetGridItemCount(g.curTitle);
+        if (nCount == 1)
+            strCount = "1 game";
+        else
+            strCount = nCount + " games";
+    }
+    c.MetaLine2.text = strCount;
+    c.MetaLine2a.text = strCount;
+    c.MetaLine3.text = "";
+    c.MetaLine3a.text = "";
+    c.MetaLine4.text = "";
+    c.MetaLine4a.text = "";
+}
+
+// (the dashboard's puts any unit but the hard disk on its MU header)
+function SlopDashResetMemoryFocus()
+{
+    SlopDashFocus();
+    var g = SlopDashGrid();
+    if (g.curDevUnit == 16)
+    {
+        g.curTitle = 0;
+        g.curGridItem = -1;
+        g.iconRowScroll = 0;
+        g.scroll = 0;
+        g.nPrefColumn = -1;
+    }
+}
+
+function SlopDashFilesADown()
+{
+    if (SlopDashGamesList() == false)
+    {
+        SlopDashFilesA();
+        return;
+    }
+    var c = theFilesMenu.children[0].children[0];
+    if (c.Dummy01.moving)
+        return;
+    c.MU_select_pod_HL.children[0].appearance.material.param = 1;
+    var g = c.theSavedGameGrid;
+    if (g.GetTitleCount() == 0)
+        PlaySoundError();
+    else if ((g.curGridItem >= 0) + (SlopDashSetting("libraryview") != 1))
+    {
+        PlaySoundA();
+        g.SlopDashPlay();
+    }
+    else
+    {
+        PlaySoundA();
+        g.selectRight();
+    }
+}
+
+function SlopDashFilesBDown()
+{
+    if (SlopDashGamesList() == false)
+    {
+        SlopDashFilesB();
+        return;
+    }
+    var c = theFilesMenu.children[0].children[0];
+    if (c.Dummy01.moving)
+        return;
+    PlaySoundB();
+    c.MU_back_pod_HL.children[0].appearance.material.param = 1;
+    theMemoryMonitor.enumerationOn = false;
+    g_bSlopDashGames = false;
+    theMemoryMonitor.curDevUnit = 8;
+    theMainMenu.GoBackTo();
+    theGamesSubMenuOut.Play();
+}

@@ -133,6 +133,7 @@ struct PcHost : dash::Host
             settings[L"language"] = 1; settings[L"timezone"] = 25; settings[L"dst"] = 1; settings[L"dstallowed"] = 1;
             settings[L"24hour"] = 0; settings[L"audio"] = 1; settings[L"dolby"] = 1; settings[L"autooff"] = 1;
             settings[L"screensaver"] = 1; settings[L"remote"] = 0;
+            settings[L"libraryview"] = 0;
         }
         return settings.count(name) ? settings[name] : -1;
     }
@@ -148,6 +149,26 @@ struct PcHost : dash::Host
         return true;
     }
     std::wstring ConsoleText(const std::wstring& what) { return what == L"network" ? L"IP Address: 10.0.0.5" : L""; }
+    // (a library: 9 games, 6 Xbox 360 and 3 Xbox; the Grid view's kinds)
+    bool Grid() { return Setting(L"libraryview") == 1; }
+    int GridTitleCount(int unit) { return unit != dash::kGamesUnit ? 0 : Grid() ? 2 : 9; }
+    int GridItemCount(int unit, int title)
+    {
+        return unit != dash::kGamesUnit || !Grid() ? 0 : title == 0 ? 6 : title == 1 ? 3 : 0;
+    }
+    std::wstring GridName(int unit, int title, int item)
+    {
+        (void)unit;
+        wchar_t b[32];
+        if (Grid() && item < 0)
+            return title == 0 ? L"Xbox 360 Games" : L"Xbox Games";
+        swprintf(b, 32, L"Game %d", Grid() ? title * 6 + item + 1 : title + 1);
+        return b;
+    }
+    void Play(int unit, int title, int item)
+    {
+        printf("  [play %s]\n", Narrow(GridName(unit, title, item)).c_str());
+    }
 };
 
 void Show(dash::World& w, double now)
@@ -276,6 +297,15 @@ int main(int argc, char** argv)
         }
         for (int f = 0; f < 90; f++) { now += 1 / 60.0; w.Update(now); }
         Show(w, now);
+        // (the Games screen's grid, once it has a unit)
+        for (size_t i = 0; i < w.all.size(); i++)
+            if (w.all[i]->type == L"SavedGameGrid" && w.all[i]->Num(L"curDevUnit") >= 0)
+            {
+                dash::SavedGrid* g = (dash::SavedGrid*)w.all[i];
+                printf("    grid unit %d title %d item %d col %d rows from %d scroll %.4f target %.4f\n", g->Unit(),
+                       g->I(L"curTitle"), g->I(L"curGridItem"), g->I(L"nPrefColumn"), g->I(L"iconRowScroll"),
+                       g->Num(L"scroll"), g->target);
+            }
     }
     std::map<std::string, int> counts;
     Count(w, w.root.get(), now, 1, 0, counts, "top");
