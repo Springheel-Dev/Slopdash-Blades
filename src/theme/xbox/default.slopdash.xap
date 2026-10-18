@@ -72,6 +72,78 @@ function SlopDashLaunch(nGame)
         SlopDashPlayGame(nGame);
 }
 
+// Y: a favourite or not (the favourites first in every view); the game's
+// place after, -1 if it's no longer shown (Settings > Show: favourites).
+function SlopDashFavourite(nId)
+{
+    PlaySoundA();
+    return SlopDashGames("set", nId, "favourite", SlopDashGames("flag", nId, "favourite") == false);
+}
+
+// X: a game's details, and hiding it (no the default; Settings > Hidden
+// Games shows them all again).
+function SlopDashDetails(nId)
+{
+    PlaySoundA();
+    AskQuestion(SlopDashGames("details", nId) + "\n\nHide this game?", "SlopDashHide(" + nId + ")", "", 1);
+}
+
+function SlopDashHide(nId)
+{
+    SlopDashGames("set", nId, "hidden", true);
+    SlopDashRefresh();
+}
+
+// The views shown again after the list changed (a game hidden, the sort...).
+function SlopDashRefresh()
+{
+    if (nSlopDashListItem >= SlopDashGameCount())
+        nSlopDashListItem = SlopDashGameCount() - 1;
+    if (nSlopDashListItem < 0)
+        nSlopDashListItem = 0;
+    SlopDashListPlace(nSlopDashListItem);
+    if (nSlopDashCarouselItem >= SlopDashGameCount())
+        nSlopDashCarouselItem = SlopDashGameCount() - 1;
+    if (nSlopDashCarouselItem < 0)
+        nSlopDashCarouselItem = 0;
+    if (theSlopDashList.children[0].children.length() > 0)
+        SlopDashListUpdate();
+    if (theSlopDashCarousel.children[0].children.length() > 0)
+        SlopDashCarouselUpdate();
+    if (theMemoryInline.visible)
+        theMemoryInline.children[0].SlopDashKindsChanged();
+}
+
+// LB / RB: the first game of the letter before or after the chosen one's
+// (from the List's i, -1 or 1); i itself when there's none.
+function SlopDashLetterJump(i, n)
+{
+    var nCount = SlopDashGameCount();
+    var strFrom = SlopDashGames("letter", i);
+    var j = i;
+    if (n > 0)
+    {
+        while ((j < nCount - 1) && (SlopDashGames("letter", j) == strFrom))
+            j = j + 1;
+        if (SlopDashGames("letter", j) == strFrom)
+            return i;
+        return j;
+    }
+    // back: to the start of this letter, else of the one before
+    while ((j > 0) && (SlopDashGames("letter", j - 1) == strFrom))
+        j = j - 1;
+    if (j == i)
+    {
+        if (j == 0)
+            return i;
+        j = j - 1;
+        var strTo = SlopDashGames("letter", j);
+        while ((j > 0) && (SlopDashGames("letter", j - 1) == strTo))
+            j = j - 1;
+    }
+    return j;
+}
+
 function SlopDashMemoryLoad()
 {
     if (g_bSlopDashGames)
@@ -229,6 +301,46 @@ DEF theSlopDashList Level
                 nSlopDashListButton = nSlopDashListButton + 1;
             SlopDashListUpdate();
         }
+
+        // (SlopDash's: the triggers a page, the row kept)
+        function OnLeftDown()
+        {
+            SlopDashListJump(-6);
+        }
+
+        function OnRightDown()
+        {
+            SlopDashListJump(6);
+        }
+
+        function OnYDown()
+        {
+            if (SlopDashGameCount() == 0)
+                return;
+            var i = SlopDashFavourite(SlopDashGames("id", nSlopDashListItem));
+            if (i < 0)
+                i = nSlopDashListItem;
+            if (i >= SlopDashGameCount())
+                i = SlopDashGameCount() - 1;
+            SlopDashListPlace(i);
+            SlopDashListUpdate();
+        }
+
+        function OnXDown()
+        {
+            if (SlopDashGameCount() > 0)
+                SlopDashDetails(SlopDashGames("id", nSlopDashListItem));
+        }
+
+        function OnWhiteDown()
+        {
+            SlopDashListJump(SlopDashLetterJump(nSlopDashListItem, -1) - nSlopDashListItem);
+        }
+
+        function OnBlackDown()
+        {
+            SlopDashListJump(SlopDashLetterJump(nSlopDashListItem, 1) - nSlopDashListItem);
+        }
     }
 
     function OnActivate()
@@ -237,6 +349,41 @@ DEF theSlopDashList Level
         if (children[0].children.length() > 0)
             SlopDashListStart();
     }
+}
+
+// The List on game i, its row kept where it can be.
+function SlopDashListPlace(i)
+{
+    var nCount = SlopDashGameCount();
+    nSlopDashListItem = i;
+    nSlopDashListScroll = i - nSlopDashListButton;
+    if (nSlopDashListScroll > nCount - SlopDashListRows())
+        nSlopDashListScroll = nCount - SlopDashListRows();
+    if (nSlopDashListScroll < 0)
+        nSlopDashListScroll = 0;
+    nSlopDashListButton = i - nSlopDashListScroll;
+}
+
+function SlopDashListJump(n)
+{
+    var nCount = SlopDashGameCount();
+    var nTo = nSlopDashListItem + n;
+    if (nTo > nCount - 1)
+        nTo = nCount - 1;
+    if (nTo < 0)
+        nTo = 0;
+    if (nTo == nSlopDashListItem)
+        return;
+    PlaySoundMenuChange();
+    nSlopDashListItem = nTo;
+    // the same row if it can be, the window moved round it
+    nSlopDashListScroll = nTo - nSlopDashListButton;
+    if (nSlopDashListScroll > nCount - SlopDashListRows())
+        nSlopDashListScroll = nCount - SlopDashListRows();
+    if (nSlopDashListScroll < 0)
+        nSlopDashListScroll = 0;
+    nSlopDashListButton = nTo - nSlopDashListScroll;
+    SlopDashListUpdate();
 }
 
 function SlopDashListRows()
@@ -302,7 +449,12 @@ function SlopDashListUpdate()
         if (i < nRows)
             c.MenuText.children[i].children[0].geometry.text = SlopDashGameName(nSlopDashListScroll + i);
     }
-    c.metaPanel.children[0].geometry.text = SlopDashGameKind(nSlopDashListItem);
+    // the game's kind and the hard disk's free space, cut to the panel
+    c.metaPanel.children[0].geometry.width = -9;
+    var strMeta = SlopDashGameKind(nSlopDashListItem);
+    if (SlopDashGames("flag", SlopDashGames("id", nSlopDashListItem), "favourite"))
+        strMeta = "Favourite";
+    c.metaPanel.children[0].geometry.text = strMeta + " - " + SlopDashText("free");
     SlopDashShowGame(nSlopDashListItem);
 }
 
@@ -413,6 +565,46 @@ DEF theSlopDashCarousel Level
             theMainMenuForward.Play();
             SlopDashCarouselUpdate();
         }
+
+        // (SlopDash's: the triggers four games)
+        function OnLeftDown()
+        {
+            SlopDashCarouselJump(-4);
+        }
+
+        function OnRightDown()
+        {
+            SlopDashCarouselJump(4);
+        }
+
+        function OnYDown()
+        {
+            if (SlopDashGameCount() == 0)
+                return;
+            var i = SlopDashFavourite(SlopDashGames("id", nSlopDashCarouselItem));
+            if (i < 0)
+                i = nSlopDashCarouselItem;
+            if (i >= SlopDashGameCount())
+                i = SlopDashGameCount() - 1;
+            nSlopDashCarouselItem = i;
+            SlopDashCarouselUpdate();
+        }
+
+        function OnXDown()
+        {
+            if (SlopDashGameCount() > 0)
+                SlopDashDetails(SlopDashGames("id", nSlopDashCarouselItem));
+        }
+
+        function OnWhiteDown()
+        {
+            SlopDashCarouselJump(SlopDashLetterJump(nSlopDashCarouselItem, -1) - nSlopDashCarouselItem);
+        }
+
+        function OnBlackDown()
+        {
+            SlopDashCarouselJump(SlopDashLetterJump(nSlopDashCarouselItem, 1) - nSlopDashCarouselItem);
+        }
     }
 
     function OnActivate()
@@ -421,6 +613,23 @@ DEF theSlopDashCarousel Level
         if (children[0].children.length() > 0)
             SlopDashCarouselUpdate();
     }
+}
+
+function SlopDashCarouselJump(n)
+{
+    var nTo = nSlopDashCarouselItem + n;
+    if (nTo > SlopDashGameCount() - 1)
+        nTo = SlopDashGameCount() - 1;
+    if (nTo < 0)
+        nTo = 0;
+    if (nTo == nSlopDashCarouselItem)
+        return;
+    if (n > 0)
+        theMainMenuForward.Play();
+    else
+        theMainMenuBackward.Play();
+    nSlopDashCarouselItem = nTo;
+    SlopDashCarouselUpdate();
 }
 
 // Each slot: the game the ring brings to it (its offset from the chosen

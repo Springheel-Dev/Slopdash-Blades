@@ -218,7 +218,7 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : libraryView(0), shownGame(-1), savesRead_(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
+        : sortByKind(false), favouritesOnly(false), libraryView(0), shownGame(-1), savesRead_(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
@@ -618,48 +618,156 @@ public:
         TIME_ZONE_INFORMATION tz;
         return GetTimeZoneInformation(&tz) == TIME_ZONE_ID_INVALID ? 0 : (int)tz.Bias;
     }
-    // SlopDash's Games screen (dash::kGamesUnit, Memory's files screen): the
-    // library's games (not its apps), by name; in the Grid view a title for
-    // each kind with its games as the items. (RetroDash.ini xbox.libraryview:
-    // "grid", else the List view.)
+    // SlopDash's Games screen: the library's games (not its apps), by name (or
+    // by kind, Settings > Sort Games), without the ones hidden (X on a game);
+    // the favourites (Y) first, or (Settings > Show) alone. In the Categories
+    // view a title for each kind, "Favourites" first, its games the items.
+    // Kept in RetroDash.ini: xbox.favourite.N and xbox.hidden.N (a game's
+    // title ID, or "path:<its path>" without one), xbox.sort ("kind"),
+    // xbox.show ("favourites"). Made again when one of them changes.
     std::vector<size_t> games;                          // AllGames() indices
-    std::vector<std::vector<size_t> > kinds;            // the Grid view's titles
+    std::vector<std::vector<size_t> > kinds;            // the Categories view's titles
     std::vector<std::wstring> kindNames;
-    static bool ByName(const std::pair<std::wstring, size_t>& a, const std::pair<std::wstring, size_t>& b)
+    std::vector<std::string> favourites, hidden;
+    bool sortByKind, favouritesOnly;
+    static std::string GameKey(const library::Game& g)
     {
-        return _wcsicmp(a.first.c_str(), b.first.c_str()) < 0;
+        char b[16];
+        if (!g.titleId)
+            return "path:" + g.path;
+        _snprintf_s(b, sizeof(b), _TRUNCATE, "%08X", g.titleId);
+        return b;
     }
+    static bool In(const std::vector<std::string>& list, const std::string& key)
+    {
+        return std::find(list.begin(), list.end(), key) != list.end();
+    }
+    bool IsFavourite(size_t g) const { return In(favourites, GameKey(AllGames()[g])); }
+    static int KindRank(library::Kind k)
+    {
+        return k == library::kXbox360 ? 0 : k == library::kArcade ? 1 : k == library::kXboxOriginal ? 2 : 3;
+    }
+    struct Order
+    {
+        const Files* f;
+        bool operator()(size_t a, size_t b) const
+        {
+            const library::Game& x = AllGames()[a];
+            const library::Game& y = AllGames()[b];
+            bool fa = f->IsFavourite(a), fb = f->IsFavourite(b);
+            if (fa != fb)
+                return fa;
+            if (f->sortByKind && KindRank(x.kind) != KindRank(y.kind))
+                return KindRank(x.kind) < KindRank(y.kind);
+            return _wcsicmp(x.name.c_str(), y.name.c_str()) < 0;
+        }
+    };
     void MakeGames()
     {
         std::string view = GetSetting("xbox.libraryview");
         libraryView = view == "grid" ? 1 : view == "carousel" ? 2 : 0;
+        favourites = GetSettingList("xbox.favourite");
+        hidden = GetSettingList("xbox.hidden");
+        sortByKind = GetSetting("xbox.sort") == "kind";
+        favouritesOnly = GetSetting("xbox.show") == "favourites";
         const std::vector<library::Game>& all = AllGames();
-        std::vector<std::pair<std::wstring, size_t> > named;
-        for (size_t i = 0; i < all.size(); i++)
-            if (all[i].place == kPlaceGames)
-                named.push_back(std::make_pair(all[i].name, i));
-        std::stable_sort(named.begin(), named.end(), ByName);
         games.clear();
-        for (size_t i = 0; i < named.size(); i++)
-            games.push_back(named[i].second);
+        std::vector<size_t> visible;
+        for (size_t i = 0; i < all.size(); i++)
+            if (all[i].place == kPlaceGames && !In(hidden, GameKey(all[i])))
+                visible.push_back(i);
+        Order order = { this };
+        std::stable_sort(visible.begin(), visible.end(), order);
+        bool anyFavourite = false;
+        for (size_t i = 0; i < visible.size(); i++)
+            anyFavourite = anyFavourite || IsFavourite(visible[i]);
+        for (size_t i = 0; i < visible.size(); i++)
+            if (!favouritesOnly || !anyFavourite || IsFavourite(visible[i]))
+                games.push_back(visible[i]);
         static const library::Kind kOrder[] = { library::kXbox360, library::kArcade, library::kXboxOriginal,
                                                 library::kUnknown };
         static const wchar_t* const kNames[] = { L"Xbox 360 Games", L"Xbox Live Arcade", L"Xbox Games", L"Other Games" };
         kinds.clear();
         kindNames.clear();
+        std::vector<size_t> faves;
+        for (size_t i = 0; i < visible.size(); i++)
+            if (IsFavourite(visible[i]))
+                faves.push_back(visible[i]);
+        if (!faves.empty())
+        {
+            kinds.push_back(faves);
+            kindNames.push_back(L"Favourites");
+        }
         for (int k = 0; k < 4; k++)
         {
             std::vector<size_t> these;
-            for (size_t i = 0; i < games.size(); i++)
-                if (all[games[i]].kind == kOrder[k])
-                    these.push_back(games[i]);
+            for (size_t i = 0; i < visible.size(); i++)
+                if (all[visible[i]].kind == kOrder[k] && !IsFavourite(visible[i]))
+                    these.push_back(visible[i]);
             if (!these.empty())
             {
                 kinds.push_back(these);
                 kindNames.push_back(kNames[k]);
             }
         }
-        Log("xbox: the Games screen: %u games, %u kinds", (unsigned)games.size(), (unsigned)kinds.size());
+        Log("xbox: the Games screen: %u games (%u favourites, %u hidden), %u kinds", (unsigned)games.size(),
+            (unsigned)faves.size(), (unsigned)hidden.size(), (unsigned)kinds.size());
+    }
+    // A game (an AllGames() index) marked or not (favourite, hidden), the
+    // lists saved and made again; its place in the List and Carousel's after
+    // (-1: not shown).
+    int SetGameFlag(int g, const std::wstring& flag, bool on)
+    {
+        if (g < 0 || g >= (int)AllGames().size())
+            return -1;
+        bool fave = flag == L"favourite";
+        std::vector<std::string>& list = fave ? favourites : hidden;
+        std::string key = GameKey(AllGames()[g]);
+        std::vector<std::string>::iterator i = std::find(list.begin(), list.end(), key);
+        if (on && i == list.end())
+            list.push_back(key);
+        else if (!on && i != list.end())
+            list.erase(i);
+        SetSettingList(fave ? "xbox.favourite" : "xbox.hidden", list);
+        MakeGames();
+        return GameIndex(g);
+    }
+    bool GameFlag(int g, const std::wstring& flag)
+    {
+        if (g < 0 || g >= (int)AllGames().size())
+            return false;
+        return In(flag == L"favourite" ? favourites : hidden, GameKey(AllGames()[g]));
+    }
+    int GameIndex(int g)
+    {
+        std::vector<size_t>::iterator i = std::find(games.begin(), games.end(), (size_t)g);
+        return i == games.end() ? -1 : (int)(i - games.begin());
+    }
+    int GameId(int i) { return i >= 0 && i < (int)games.size() ? (int)games[i] : -1; }
+    // A game's details (X): its name, kind, title ID, publisher, where it is.
+    std::wstring GameDetails(int g)
+    {
+        if (g < 0 || g >= (int)AllGames().size())
+            return L"";
+        const library::Game& x = AllGames()[g];
+        wchar_t id[16];
+        _snwprintf_s(id, 16, _TRUNCATE, L"%08X", x.titleId);
+        std::wstring kind = x.kind == library::kXbox360 ? L"Xbox 360" : x.kind == library::kArcade ? L"Xbox Live Arcade" :
+                            x.kind == library::kXboxOriginal ? L"Xbox" : L"Game";
+        std::wstring s = x.name + L"\n" + kind + L", title ID " + id;
+        if (!x.publisher.empty())
+            s += L"\n" + x.publisher;
+        size_t cut = x.path.find_last_of('\\');
+        std::string where = cut == std::string::npos ? x.path : x.path.substr(0, cut);
+        return s + L"\n" + std::wstring(where.begin(), where.end());
+    }
+    // A key's first character, for the letter jumps (a digit or sign: "#").
+    wchar_t GameLetter(int i)
+    {
+        if (i < 0 || i >= (int)games.size() || AllGames()[games[i]].name.empty())
+            return L'#';
+        wchar_t c = (wchar_t)towupper(AllGames()[games[i]].name[0]);
+        return c >= L'A' && c <= L'Z' ? c : L'#';
     }
     // (read once: GetSetting reads the whole file, and the grid asks for it
     // many times a frame; the file kept open, the console's own couldn't write it)
@@ -908,6 +1016,9 @@ public:
         using namespace xconfig;
         if (name == L"libraryview") return libraryView;
         if (name == L"transitions") return GetSetting("xbox.transitions") == "fast" ? 1 : 0;
+        if (name == L"sort") return sortByKind ? 1 : 0;
+        if (name == L"show") return favouritesOnly ? 1 : 0;
+        if (name == L"hidden") return (int)hidden.size();
         if (name == L"confirmlaunch") return GetSetting("xbox.confirmlaunch") == "1" ? 1 : 0;
         if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
         if (name == L"timezone") return CurrentZone();
@@ -931,6 +1042,19 @@ public:
         using namespace xconfig;
         bool ok = false;
         if (name == L"transitions") ok = SetSetting("xbox.transitions", value ? "fast" : "");
+        else if (name == L"sort" || name == L"show")
+        {
+            ok = name == L"sort" ? SetSetting("xbox.sort", value ? "kind" : "")
+                                 : SetSetting("xbox.show", value ? "favourites" : "");
+            MakeGames();
+        }
+        else if (name == L"hidden")
+        {
+            // (0: every hidden game shown again)
+            hidden.clear();
+            ok = SetSettingList("xbox.hidden", hidden);
+            MakeGames();
+        }
         else if (name == L"confirmlaunch") ok = SetSetting("xbox.confirmlaunch", value ? "1" : "");
         else if (name == L"libraryview")
         {
@@ -979,6 +1103,16 @@ public:
     {
         if (what == L"kernel")
             return console::KernelVersion();
+        if (what == L"free")
+        {
+            // the hard disk's free space ("98.2 GB free")
+            ULARGE_INTEGER avail, total, free;
+            if (!GetDiskFreeSpaceExA("hdd:\\", &avail, &total, &free))
+                return L"";
+            wchar_t b[32];
+            _snwprintf_s(b, 32, _TRUNCATE, L"%.1f GB free", avail.QuadPart / 1e9);
+            return b;
+        }
         if (what == L"network")
         {
             std::wstring ip = console::IpAddress();
@@ -1322,24 +1456,86 @@ Buffer* TextMesh(IDirect3DDevice9* dev, const Files& files, const dash::World& w
             width += dots;
         }
     }
-    // (the xbe's words: "end", "middle"; anything else from the start)
-    float x = justify == "middle" ? -width / 2 : justify == "end" ? -width : 0;
+    // Its lines (54440): a negative width one line; otherwise broken at each
+    // CR or LF, and with a positive width wrapped at the space before the word
+    // that would pass it; each line 1.0 below the one before.
+    std::vector<std::wstring> lines;
+    if (limit > 0)
+        lines.push_back(shown);
+    else
+    {
+        float wrap = t.Num(L"width");
+        std::wstring line, word;
+        float lineWidth = 0, wordWidth = 0;
+        for (size_t i = 0; i <= shown.size(); i++)
+        {
+            wchar_t c = i < shown.size() ? shown[i] : L'\n';
+            if (c == L'\r' && i + 1 < shown.size() && shown[i + 1] == L'\n')
+                continue;
+            std::map<wchar_t, Glyph>::const_iterator g = font.find(c);
+            float adv = g != font.end() ? g->second.advance : 0;
+            if (c == L' ' || c == L'\n' || c == L'\r')
+            {
+                // the word ends: on this line, or the next when it won't fit
+                if (wrap > 0 && !line.empty() && lineWidth + wordWidth > wrap)
+                {
+                    while (!line.empty() && line[line.size() - 1] == L' ')
+                        line.erase(line.size() - 1);
+                    lines.push_back(line);
+                    line.clear();
+                    lineWidth = 0;
+                }
+                line += word;
+                lineWidth += wordWidth;
+                word.clear();
+                wordWidth = 0;
+                if (c == L' ')
+                {
+                    line += c;
+                    lineWidth += adv;
+                }
+                else
+                {
+                    lines.push_back(line);
+                    line.clear();
+                    lineWidth = 0;
+                }
+            }
+            else
+            {
+                word += c;
+                wordWidth += adv;
+            }
+        }
+    }
     std::vector<float> v;
     std::vector<WORD> idx;
-    for (size_t i = 0; i < shown.size(); i++)
+    for (size_t l = 0; l < lines.size(); l++)
     {
-        std::map<wchar_t, Glyph>::const_iterator g = font.find(shown[i]);
-        if (g == font.end())
-            continue;
-        WORD base = (WORD)(v.size() / 8);
-        for (size_t k = 0; k + 1 < g->second.xy.size(); k += 2)
+        float lineWidth = 0;
+        for (size_t i = 0; i < lines[l].size(); i++)
         {
-            float vert[8] = { x + g->second.xy[k], g->second.xy[k + 1], 0, 0, 0, 1, 0, 0 };
-            v.insert(v.end(), vert, vert + 8);
+            std::map<wchar_t, Glyph>::const_iterator g = font.find(lines[l][i]);
+            if (g != font.end())
+                lineWidth += g->second.advance;
         }
-        for (size_t k = 0; k < g->second.idx.size(); k++)
-            idx.push_back((WORD)(base + g->second.idx[k]));
-        x += g->second.advance;
+        // (the xbe's words: "end", "middle"; anything else from the start)
+        float x = justify == "middle" ? -lineWidth / 2 : justify == "end" ? -lineWidth : 0, y = -(float)l;
+        for (size_t i = 0; i < lines[l].size(); i++)
+        {
+            std::map<wchar_t, Glyph>::const_iterator g = font.find(lines[l][i]);
+            if (g == font.end())
+                continue;
+            WORD base = (WORD)(v.size() / 8);
+            for (size_t k = 0; k + 1 < g->second.xy.size(); k += 2)
+            {
+                float vert[8] = { x + g->second.xy[k], y + g->second.xy[k + 1], 0, 0, 0, 1, 0, 0 };
+                v.insert(v.end(), vert, vert + 8);
+            }
+            for (size_t k = 0; k < g->second.idx.size(); k++)
+                idx.push_back((WORD)(base + g->second.idx[k]));
+            x += g->second.advance;
+        }
     }
     if (!v.empty() && !idx.empty())
         MakeBuffer(dev, &v[0], (DWORD)v.size() / 8, &idx[0], (DWORD)idx.size(), *b);
@@ -1949,17 +2145,27 @@ const Material Painter::kImage = { 3, 1, 0, 0, { 1, 1, 1, 1 }, { 0, 0, 0, 0 }, 0
 // A title's image on its pod: the whole of it, masked to the circle in its square (mode 6).
 const Material Painter::kPodImage = { 6, 1, 0, 0, { 1, 1, 1, 1 }, { 1.0f, 0, 0.94f, 1.0f }, 0, 1 };
 
-// The pad, as the dashboard's Joystick reads it: each press once, by its events' names.
+// The pad, as the dashboard's Joystick reads it: each press once, by its
+// events' names. SlopDash's: a direction held repeats (after 0.5 s, every
+// 0.12 s, every 0.06 s once held 2 s: its own timing, the xbe's for the pad
+// not read), and the triggers press as the original's did (OnLeftDown,
+// OnRightDown: the xbe's names, 25B90 and 25B78).
+const DWORD kTriggerLeft = 0x10000, kTriggerRight = 0x20000;  // (above XInput's 16 buttons)
+const DWORD kDirections = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT |
+                         XINPUT_GAMEPAD_DPAD_RIGHT;
+
 struct Pad
 {
-    WORD was;
+    DWORD was;
     bool quit;
+    DWORD held;                 // the direction (and trigger) held
+    DWORD heldSince, nextRepeat;
 };
 
 void ReadPad(Pad& p, dash::World& w)
 {
     XINPUT_STATE in;
-    WORD now = 0;
+    DWORD now = 0;
     BYTE lt = 0, rt = 0;
     if (XInputGetState(0, &in) == ERROR_SUCCESS)
     {
@@ -1971,15 +2177,30 @@ void ReadPad(Pad& p, dash::World& w)
         lt = in.Gamepad.bLeftTrigger;
         rt = in.Gamepad.bRightTrigger;
     }
-    (void)lt; (void)rt;
-    WORD pressed = now & ~p.was, released = p.was & ~now;
+    if (lt > 128) now |= kTriggerLeft;
+    if (rt > 128) now |= kTriggerRight;
+    DWORD pressed = now & ~p.was, released = p.was & ~now;
     p.was = now;
+    // a direction or trigger held: pressed again now and then
+    DWORD t = GetTickCount();
+    DWORD repeatable = now & (kDirections | kTriggerLeft | kTriggerRight);
+    if (repeatable != p.held)
+    {
+        p.held = repeatable;
+        p.heldSince = t;
+        p.nextRepeat = t + 500;
+    }
+    else if (p.held && (int)(t - p.nextRepeat) >= 0)
+    {
+        pressed |= p.held;
+        p.nextRepeat = t + (t - p.heldSince >= 2000 ? 60 : 120);
+    }
     p.quit = (now & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START)) == (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START);
     if (p.quit)
         return;
     // The original pad's: A B X Y, black and white (the shoulders here), the
     // stick and pad (OnMove...), Back as B (the original dashboard's).
-    struct { WORD bit; const wchar_t* down; const wchar_t* up; } const kButtons[] = {
+    struct { DWORD bit; const wchar_t* down; const wchar_t* up; } const kButtons[] = {
         { XINPUT_GAMEPAD_DPAD_UP, L"OnMoveUp", NULL },
         { XINPUT_GAMEPAD_DPAD_DOWN, L"OnMoveDown", NULL },
         { XINPUT_GAMEPAD_DPAD_LEFT, L"OnMoveLeft", NULL },
@@ -1991,6 +2212,10 @@ void ReadPad(Pad& p, dash::World& w)
         { XINPUT_GAMEPAD_Y, L"OnYDown", L"OnYUp" },
         { XINPUT_GAMEPAD_LEFT_SHOULDER, L"OnWhiteDown", L"OnWhiteUp" },
         { XINPUT_GAMEPAD_RIGHT_SHOULDER, L"OnBlackDown", L"OnBlackUp" },
+        { kTriggerLeft, L"OnLeftDown", NULL },
+        { kTriggerRight, L"OnRightDown", NULL },
+        { XINPUT_GAMEPAD_LEFT_THUMB, L"OnLeftThumbDown", NULL },
+        { XINPUT_GAMEPAD_RIGHT_THUMB, L"OnRightThumbDown", NULL },
     };
     for (size_t i = 0; i < ARRAYSIZE(kButtons); i++)
     {
@@ -2281,7 +2506,7 @@ int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, st
     float aspect = (float)screen.width / screen.height;
     Painter painter(dev, files, world, sphere);
     std::vector<Pass> passes;               // (kept: their items' room reused)
-    Pad pad = { 0, false };
+    Pad pad = { 0, false, 0, 0, 0 };
     started = GetTickCount();
     // A test without a pad: an "autotest" file in the theme's folder presses
     // for it, one step every 1.5 s (u d l r a b; anything else waits), once.

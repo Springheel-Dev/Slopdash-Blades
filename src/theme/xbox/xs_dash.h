@@ -318,6 +318,21 @@ struct Host
     virtual std::wstring GameKind(int i) { (void)i; return L""; }
     virtual void ShowGame(int i) { (void)i; }
     virtual void PlayGame(int i) { (void)i; }
+    // The games as ids (AllGames' indices): the List's i-th, its place there
+    // (-1 not shown), the game a grid's title or item is, a mark (favourite,
+    // hidden) and setting one (the list made again: the game's place after),
+    // its details (X), and the List's i-th's first letter (A-Z, else #).
+    virtual int GameId(int i) { (void)i; return -1; }
+    virtual int GameIndex(int id) { (void)id; return -1; }
+    virtual int GridGame(int unit, int title, int item) { (void)unit; (void)title; (void)item; return -1; }
+    virtual bool GameFlag(int id, const std::wstring& flag) { (void)id; (void)flag; return false; }
+    virtual int SetGameFlag(int id, const std::wstring& flag, bool on)
+    {
+        (void)id; (void)flag; (void)on;
+        return -1;
+    }
+    virtual std::wstring GameDetails(int id) { (void)id; return L""; }
+    virtual wchar_t GameLetter(int i) { (void)i; return L'#'; }
     // The game a Carousel slot shows (its pod's image "slopdash:slot:<k>"), -1 none.
     virtual void SlotGame(int slot, int i) { (void)slot; (void)i; }
     virtual int IconCount() { return 0; }
