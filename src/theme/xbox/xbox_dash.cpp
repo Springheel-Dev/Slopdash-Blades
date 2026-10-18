@@ -218,10 +218,13 @@ class Files : public dash::Host
 {
 public:
     Files(IDirect3DDevice9* dev, const std::string& folder)
-        : libraryView(0), shownGame(-1), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
+        : libraryView(0), shownGame(-1), savesRead_(false), launchGame(-1), selectedIcon(-1), iconChanged(false), lookChanged(false), dev_(dev), folder_(folder) {}
     ~Files()
     {
         for (std::map<int, IDirect3DTexture9*>::iterator i = iconTextures_.begin(); i != iconTextures_.end(); ++i)
+            if (i->second)
+                i->second->Release();
+        for (std::map<int, IDirect3DTexture9*>::iterator i = saveTextures_.begin(); i != saveTextures_.end(); ++i)
             if (i->second)
                 i->second->Release();
         for (std::map<std::string, Archive*>::iterator i = archives_.begin(); i != archives_.end(); ++i)
@@ -664,15 +667,180 @@ public:
     bool GridView() const { return libraryView == 1; }
     int GridTitleCount(int unit)
     {
+        if (unit == 8)
+            return (int)Saves().size();
         if (unit != dash::kGamesUnit)
             return 0;
         return (int)(GridView() ? kinds.size() : games.size());
     }
     int GridItemCount(int unit, int title)
     {
+        if (unit == 8)
+            return title >= 0 && title < (int)Saves().size() ? (int)Saves()[title].saves.size() : 0;
         if (unit != dash::kGamesUnit || !GridView() || title < 0 || title >= (int)kinds.size())
             return 0;
         return (int)kinds[title].size();
+    }
+
+    // Memory's hard disk (unit 8): its saved games (each profile's
+    // Content\<XUID>\<TitleID>\00000001 on the hard disk, STFS packages: their
+    // display names and thumbnails),
+    // a title for each game, by name (the library's when it has the game).
+    // Read the first time Memory shows them; looked at, never changed (no
+    // copies or deletes: memory3.slopdash.xap says "View Only").
+    struct SaveFile
+    {
+        std::wstring name;
+        ULONGLONG size;
+        FILETIME time;
+        std::vector<unsigned char> icon;
+    };
+    struct SaveTitle
+    {
+        unsigned titleId;
+        int game;                       // the library's (an AllGames() index), -1 none
+        std::wstring name;
+        std::vector<unsigned char> icon;
+        std::vector<SaveFile> saves;
+    };
+    static bool ByTitleName(const SaveTitle& a, const SaveTitle& b)
+    {
+        return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
+    }
+    const std::vector<SaveTitle>& Saves()
+    {
+        if (savesRead_)
+            return saves_;
+        savesRead_ = true;
+        DWORD t0 = GetTickCount();
+        std::map<unsigned, size_t> at;
+        WIN32_FIND_DATAA owner, title, file;
+        HANDLE ho = FindFirstFileA("hdd:\\Content\\*", &owner);
+        for (BOOL o = ho != INVALID_HANDLE_VALUE; o; o = FindNextFileA(ho, &owner))
+        {
+            if (!(owner.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || strlen(owner.cFileName) != 16)
+                continue;
+            std::string ownerDir = std::string("hdd:\\Content\\") + owner.cFileName;
+            HANDLE ht = FindFirstFileA((ownerDir + "\\*").c_str(), &title);
+            for (BOOL t = ht != INVALID_HANDLE_VALUE; t; t = FindNextFileA(ht, &title))
+            {
+                if (!(title.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || strlen(title.cFileName) != 8)
+                    continue;
+                std::string dir = ownerDir + "\\" + title.cFileName + "\\00000001";
+                HANDLE hf = FindFirstFileA((dir + "\\*").c_str(), &file);
+                for (BOOL f = hf != INVALID_HANDLE_VALUE; f; f = FindNextFileA(hf, &file))
+                {
+                    if (file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                        continue;
+                    std::vector<unsigned char> head;
+                    library::ContentHeader c;
+                    if (!ReadHeadOf(dir + "\\" + file.cFileName, library::kStfsHeaderBytes, head) || head.empty() ||
+                        !library::ReadContentHeader(&head[0], head.size(), c))
+                        continue;
+                    std::map<unsigned, size_t>::iterator i = at.find(c.titleId);
+                    if (i == at.end())
+                    {
+                        SaveTitle st;
+                        st.titleId = c.titleId;
+                        st.game = -1;
+                        for (size_t g = 0; g < AllGames().size(); g++)
+                            if (AllGames()[g].titleId == c.titleId)
+                            {
+                                st.game = (int)g;
+                                break;
+                            }
+                        st.name = st.game >= 0 ? AllGames()[st.game].name : c.titleName;
+                        if (st.name.empty())
+                            st.name = Widen(title.cFileName);
+                        st.icon = c.titleIcon;
+                        i = at.insert(std::make_pair(c.titleId, saves_.size())).first;
+                        saves_.push_back(st);
+                    }
+                    SaveFile sf;
+                    sf.name = c.name.empty() ? Widen(file.cFileName) : c.name;
+                    sf.size = ((ULONGLONG)file.nFileSizeHigh << 32) | file.nFileSizeLow;
+                    sf.time = file.ftLastWriteTime;
+                    sf.icon = c.icon;
+                    saves_[i->second].saves.push_back(sf);
+                }
+                if (hf != INVALID_HANDLE_VALUE)
+                    FindClose(hf);
+            }
+            if (ht != INVALID_HANDLE_VALUE)
+                FindClose(ht);
+        }
+        if (ho != INVALID_HANDLE_VALUE)
+            FindClose(ho);
+        std::stable_sort(saves_.begin(), saves_.end(), ByTitleName);
+        size_t n = 0;
+        for (size_t i = 0; i < saves_.size(); i++)
+            n += saves_[i].saves.size();
+        Log("xbox: Memory: %u saved games of %u games (%u ms)", (unsigned)n, (unsigned)saves_.size(),
+            (unsigned)(GetTickCount() - t0));
+        return saves_;
+    }
+    static bool ReadHeadOf(const std::string& path, size_t want, std::vector<unsigned char>& out)
+    {
+        HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                               NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return false;
+        DWORD size = GetFileSize(h, NULL), got = 0;
+        if (want > size)
+            want = size;
+        out.resize(want);
+        BOOL ok = !want || (::ReadFile(h, &out[0], (DWORD)want, &got, NULL) && got == want);
+        CloseHandle(h);
+        return ok != FALSE;
+    }
+    static std::wstring Widen(const char* s)
+    {
+        std::wstring w;
+        for (; *s; s++)
+            w += (wchar_t)(unsigned char)*s;
+        return w;
+    }
+    // A title's or item's image on the grid: a game's icon, a save's thumbnail.
+    IDirect3DTexture9* GridTexture(int unit, int title, int item)
+    {
+        if (unit != 8)
+            return IconTexture(GridGame(unit, title, item));
+        if (title < 0 || title >= (int)Saves().size())
+            return NULL;
+        const SaveTitle& st = saves_[title];
+        if (item < 0)
+        {
+            IDirect3DTexture9* t = st.game >= 0 ? IconTexture(st.game) : NULL;
+            return t ? t : PngTexture(title << 12, st.icon);
+        }
+        return item < (int)st.saves.size() ? PngTexture((title << 12) + item + 1, st.saves[item].icon) : NULL;
+    }
+    std::wstring GridSize(int unit, int title, int item)
+    {
+        if (unit != 8 || title < 0 || title >= (int)Saves().size())
+            return L"-1";
+        ULONGLONG bytes = 0;
+        for (size_t i = 0; i < saves_[title].saves.size(); i++)
+            if (item < 0 || (int)i == item)
+                bytes += saves_[title].saves[i].size;
+        wchar_t b[24];
+        _snwprintf_s(b, 24, _TRUNCATE, L"%u", (unsigned)((bytes + 16383) / 16384));     // (16 KB blocks)
+        return b;
+    }
+    std::wstring GridTime(int unit, int title, int item)
+    {
+        if (unit != 8 || title < 0 || title >= (int)Saves().size() || item < 0 ||
+            item >= (int)saves_[title].saves.size())
+            return L"";
+        FILETIME local;
+        SYSTEMTIME t;
+        FileTimeToLocalFileTime(&saves_[title].saves[item].time, &local);
+        FileTimeToSystemTime(&local, &t);
+        int h = t.wHour % 12;
+        wchar_t b[40];
+        _snwprintf_s(b, 40, _TRUNCATE, L"%02d/%02d/%04d %d:%02d %s", t.wMonth, t.wDay, t.wYear, h ? h : 12, t.wMinute,
+                     t.wHour < 12 ? L"AM" : L"PM");
+        return b;
     }
     // The game a title or item is (an AllGames() index), -1 none.
     int GridGame(int unit, int title, int item)
@@ -687,6 +855,13 @@ public:
     }
     std::wstring GridName(int unit, int title, int item)
     {
+        if (unit == 8)
+        {
+            if (title < 0 || title >= (int)Saves().size())
+                return L"";
+            return item < 0 ? saves_[title].name
+                            : item < (int)saves_[title].saves.size() ? saves_[title].saves[item].name : L"";
+        }
         if (unit == dash::kGamesUnit && GridView() && item == -1)
             return title >= 0 && title < (int)kindNames.size() ? kindNames[title] : L"";
         int g = GridGame(unit, title, item);
@@ -732,6 +907,8 @@ public:
     {
         using namespace xconfig;
         if (name == L"libraryview") return libraryView;
+        if (name == L"transitions") return GetSetting("xbox.transitions") == "fast" ? 1 : 0;
+        if (name == L"confirmlaunch") return GetSetting("xbox.confirmlaunch") == "1" ? 1 : 0;
         if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
         if (name == L"timezone") return CurrentZone();
         if (name == L"dst") return IsDaylightSaving() ? 1 : 0;
@@ -753,7 +930,9 @@ public:
     {
         using namespace xconfig;
         bool ok = false;
-        if (name == L"libraryview")
+        if (name == L"transitions") ok = SetSetting("xbox.transitions", value ? "fast" : "");
+        else if (name == L"confirmlaunch") ok = SetSetting("xbox.confirmlaunch", value ? "1" : "");
+        else if (name == L"libraryview")
         {
             ok = SetSetting("xbox.libraryview", value == 1 ? "grid" : value == 2 ? "carousel" : "");
             if (ok)
@@ -849,6 +1028,31 @@ public:
         }
         return out;
     }
+    // A save's or its title's image (Memory's), by its key, made the first time it's shown.
+    IDirect3DTexture9* PngTexture(int key, const std::vector<unsigned char>& data)
+    {
+        std::map<int, IDirect3DTexture9*>::iterator i = saveTextures_.find(key);
+        if (i != saveTextures_.end())
+            return i->second;
+        IDirect3DTexture9* t = NULL;
+        png::Image im;
+        std::string error;
+        if (!data.empty() && png::Decode(&data[0], data.size(), im, error) && im.width && im.height)
+        {
+            std::vector<BYTE> argb(im.width * im.height * 4);
+            for (size_t p = 0; p < argb.size(); p += 4)
+            {
+                argb[p + 0] = im.rgba[p + 3];
+                argb[p + 1] = im.rgba[p + 0];
+                argb[p + 2] = im.rgba[p + 1];
+                argb[p + 3] = im.rgba[p + 2];
+            }
+            t = MakeTexture(dev_, &argb[0], im.width, im.height);
+        }
+        saveTextures_[key] = t;
+        return t;
+    }
+
     // A game's icon as a texture (made the first time it's shown).
     IDirect3DTexture9* IconTexture(int game)
     {
@@ -990,6 +1194,9 @@ private:
     std::string folder_;
     std::map<std::string, Archive*> archives_;
     std::map<int, IDirect3DTexture9*> iconTextures_;
+    std::map<int, IDirect3DTexture9*> saveTextures_;
+    std::vector<SaveTitle> saves_;
+    bool savesRead_;
 };
 
 // A unit box (VRML's Box: -0.5 to 0.5 each way), each face the whole of its
@@ -1196,7 +1403,7 @@ const char kShaders[] =
     "}\n"
     "float4 c1 : register(c0);\n"
     "float4 c2 : register(c1);\n"
-    "float4 mode : register(c2);\n"         // x: the mode, y: the global fade
+    "float4 mode : register(c2);\n"         // x: the mode, y: the global fade, z: the brightness
     "sampler tex : register(s0);\n"
     "float4 ps(VOut i) : COLOR\n"
     "{\n"
@@ -1216,6 +1423,8 @@ const char kShaders[] =
     "    else { float2 q = (i.uv - 0.5) / c2.w + 0.5; o = tex2D(tex, q) * c1;\n"
     "           o.a *= saturate((c2.x - length(i.uv * 2 - 1)) / (c2.x - c2.z)) * all(saturate(q) == q); }\n"
     "    o.a *= mode.y;\n"
+    // theScreen's brightness (the screen saver's 0.1)
+    "    o.rgb *= mode.z;\n"
     "    return o;\n"
     "}\n";
 
@@ -1535,8 +1744,7 @@ private:
     // own when a title has none (xboxlogo128.xbx).
     IDirect3DTexture9* TitleTexture(int unit, int title, int item)
     {
-        int game = files_.GridGame(unit, title, item);
-        IDirect3DTexture9* t = game >= 0 ? files_.IconTexture(game) : NULL;
+        IDirect3DTexture9* t = files_.GridTexture(unit, title, item);
         return t ? t : files_.FindTexture(L"default", L"xboxlogo128.xbx");
     }
 
@@ -2230,6 +2438,7 @@ int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, st
             dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
             dev->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, 4);
         }
+        float brightness = ready && world.screen ? world.screen->Num(L"brightness", 1) : 1;
         for (size_t pi = 0; pi < passCount; pi++)
         {
             const Pass& p = passes[pi];
@@ -2241,7 +2450,7 @@ int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, st
             {
                 const Item& it = p.items[i];
                 const Material& m = *it.mat;
-                float c1[4], c2[4], md[4] = { (float)m.mode, it.alpha, 0, 0 };
+                float c1[4], c2[4], md[4] = { (float)m.mode, it.alpha, brightness, 0 };
                 memcpy(c1, m.c1, sizeof(c1));
                 memcpy(c2, m.c2, sizeof(c2));
                 // EggGlowPulse (render 00056F80): centre alpha (1 - |sin(t * 0.5 * pi)|) * 128 + 64, of 255.

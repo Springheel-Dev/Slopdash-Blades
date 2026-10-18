@@ -95,6 +95,14 @@ function SlopDashResetMemoryFocus()
 
 function SlopDashFilesADown()
 {
+    // The hard disk's saved games: shown, not copied or deleted (the
+    // dashboard's details screen does both; SlopDash's grid does neither)
+    if ((SlopDashGrid().curDevUnit == 8) && (bInCopy == false) && (bDetailView == false))
+    {
+        PlaySoundA();
+        TellUser("View Only", "");
+        return;
+    }
     if (SlopDashGamesList() == false)
     {
         SlopDashFilesA();
@@ -107,16 +115,25 @@ function SlopDashFilesADown()
     var g = c.theSavedGameGrid;
     if (g.GetTitleCount() == 0)
         PlaySoundError();
-    else if ((g.curGridItem >= 0) + (SlopDashSetting("libraryview") != 1))
+    else if (g.curGridItem >= 0)
     {
         PlaySoundA();
-        g.SlopDashPlay();
+        // (Settings > Confirm Launch: asked first, no the default)
+        if (SlopDashSetting("confirmlaunch") == 1)
+            AskQuestion("Play " + g.FormatGridItemName() + "?", "theMemoryInline.children[0].SlopDashPlayChosen()", "", 1);
+        else
+            g.SlopDashPlay();
     }
     else
     {
         PlaySoundA();
         g.selectRight();
     }
+}
+
+function SlopDashPlayChosen()
+{
+    SlopDashGrid().SlopDashPlay();
 }
 
 function SlopDashFilesBDown()

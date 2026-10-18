@@ -298,6 +298,18 @@ struct Host
         return L"";
     }
     virtual void Play(int unit, int title, int item) { (void)unit; (void)title; (void)item; }
+    // A title's (item -1) or an item's size in blocks ("-1": none shown) and
+    // an item's date and time (the meta panel's lines).
+    virtual std::wstring GridSize(int unit, int title, int item)
+    {
+        (void)unit; (void)title; (void)item;
+        return L"-1";
+    }
+    virtual std::wstring GridTime(int unit, int title, int item)
+    {
+        (void)unit; (void)title; (void)item;
+        return L"";
+    }
     // The library by name (SlopDash's List and Carousel views): how many
     // games, each one's name and kind ("Xbox 360"), the one whose icon the
     // "slopdash:shown" image shows, and the one to play.
@@ -375,6 +387,21 @@ public:
     bool trace;                 // log each GoTo and viewpoint (the PC test)
     Node* bound_;               // the Viewpoint bound (4F8B0)
     bool firstBind_;            // (the first: the camera starts there)
+
+    // The dashboard's screen saver (CScreenSaver, 1745E0: its constructor
+    // 400F0, its frame 401B0, the pad's wake 40320): enabled, it starts
+    // (isActive, OnStart: theScreen.brightness = 0.1) delay seconds (300) after
+    // the last input; any input ends it (OnEnd). A stick's move that wakes it
+    // does nothing else (412F4), a button still does what it does (41203).
+    // SlopDash's: it runs only while the console's own Screen Saver setting is
+    // on (Settings > Screen Saver).
+    Node* saver;
+    double lastInput;
+    bool saverAllowed;
+    Node* screen;               // theScreen (CScreen): its brightness, the renderer's
+    // SlopDash's Settings > Transitions: the camera's flights and the levels'
+    // switches at the original's pace (1) or faster (2: halved).
+    float pace;
 
     // (for MakeNode and the loads)
     Scene* loading;             // the file being run: its top nodes

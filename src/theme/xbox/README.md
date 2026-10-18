@@ -56,18 +56,34 @@ under `uix\files\c\`. It's picked in the theme's own Settings (below), kept as
 
 Xbox Live has no service on a 360, so in the original look its button is
 **Games** (`default.slopdash.xap`, run in default.xap's scope after it): the
-library on Memory's files screen (`memory3.slopdash.xap`), its grid on unit 16.
-The grid is the xbe's CSavedGameGrid, built from its code (xs_dash.h SavedGrid,
-xbox_dash.cpp Painter::Grid): titles down the screen, each a pod with its image
-and a header with its name, its items in rows of four under it; the scroll,
-the dimming of the others and the navigation are the xbe's.
+library in one of three views, Settings > Library View (`RetroDash.ini`
+`xbox.libraryview`: none, `grid`, `carousel`):
 
-- **List** view: a title for each game (its icon on the pod).
-- **Grid** view: a title for each kind (Xbox 360, Xbox Live Arcade, Xbox), its
-  games the icons under it; A on a kind goes to its first game.
+- **List** (the default): a level of SlopDash's with its own copy of the
+  Settings screen's scene (Settings3/default.xap), the games by name six rows at
+  a time, the chosen one's icon where Settings shows its clock (a Box, its image
+  `slopdash:shown`), its kind on the meta panel.
+- **Categories**: Memory's files screen (`memory3.slopdash.xap`), its grid on
+  unit 16: a title for each kind (Xbox 360, Xbox Live Arcade, Xbox), its games
+  the icons under it; A on a kind goes to its first game. The grid is the xbe's
+  CSavedGameGrid, built from its code (xs_dash.h SavedGrid, xbox_dash.cpp
+  Painter::Grid): titles down the screen, each a pod with its image and a
+  header with its name, its items in rows of four; the scroll, the dimming of
+  the others and the navigation are the xbe's.
+- **Carousel**: the main menu turning through the games: its scene with 20
+  copies of its Xbox Live item round the ring, 18 degrees apart (made at import,
+  `tools/xboxpak.py` carousel(), as MainMenu5/slopdash_carousel.xap). The chosen
+  game sits where Music does, the one before where Memory does, the next two
+  where Games and Settings do, one more faint at each end; each pod shows its
+  game's icon (`slopdash:slot:<k>`).
 
-A plays the game chosen, B goes back. Settings > Library View picks the view
-(`RetroDash.ini` `xbox.libraryview=grid`).
+A plays the game chosen, B goes back. Names too long for their panels are cut
+with "..." (one-line text, a negative width: nothing past a panel's edge).
+
+Memory's own hard disk shows the console's saved games the same way (each
+profile's Content\<XUID>\<TitleID>\00000001): a title for each game, its
+saves the icons under it with their names, dates and blocks. View only: A says
+so (the dashboard's copy and delete aren't wired).
 
 ## SlopDash's items in Settings
 
