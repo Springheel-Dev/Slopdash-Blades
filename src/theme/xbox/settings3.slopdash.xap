@@ -21,6 +21,10 @@
 //   Transitions     (meta Original or Fast: the camera's flights and the
 //                   screens' fades, halved when fast; A the other)
 //   Confirm Launch  (meta Off or On: a game asked about before it starts; A the other)
+//   Sort Games      (meta Name or Kind; A the other)
+//   Show            (meta All Games or Favourites: the List and Carousel's; A the other)
+//   Hidden Games    (meta None or how many: X on a game hides it; A asks to
+//                   show them all again)
 // and SlopDash's:
 //   Themes   (meta "Original Xbox"): A asks to switch to Blades.
 //   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
@@ -69,6 +73,9 @@ function SlopDashStartSettingsMenu()
         SlopDashAdd("Library View");
         SlopDashAdd("Transitions");
         SlopDashAdd("Confirm Launch");
+        SlopDashAdd("Sort Games");
+        SlopDashAdd("Show");
+        SlopDashAdd("Hidden Games");
     }
     SlopDashAdd("Themes");
     if (SlopDashHasLook("uix"))
@@ -126,6 +133,27 @@ function SlopDashUpdateRootMeta()
         else
             strMeta = "Off";
     }
+    else if (strItem == "Sort Games")
+    {
+        if (SlopDashSetting("sort") == 1)
+            strMeta = "Kind";
+        else
+            strMeta = "Name";
+    }
+    else if (strItem == "Show")
+    {
+        if (SlopDashSetting("show") == 1)
+            strMeta = "Favourites";
+        else
+            strMeta = "All Games";
+    }
+    else if (strItem == "Hidden Games")
+    {
+        if (SlopDashSetting("hidden") > 0)
+            strMeta = SlopDashSetting("hidden") + " Hidden";
+        else
+            strMeta = "None";
+    }
     else if (strItem == "Themes")
         strMeta = "Original Xbox";
     else if (strItem == "Look")
@@ -153,7 +181,8 @@ function SlopDashMenuIcon()
         UpdateClockHands();
         ShowIcon(c.ClockIcon);
     }
-    else if ((strItem == "Themes") || (strItem == "Library View") || (strItem == "Confirm Launch"))
+    else if ((strItem == "Themes") || (strItem == "Library View") || (strItem == "Confirm Launch") ||
+             (strItem == "Sort Games") || (strItem == "Show") || (strItem == "Hidden Games"))
         ShowIcon(c.ConsoleIcon);
     else if (strItem == "Transitions")
         ShowIcon(c.GlobeIcon);
@@ -161,6 +190,13 @@ function SlopDashMenuIcon()
         ShowIcon(c.GlobeIcon);
     else
         SlopDashIcon();
+}
+
+function SlopDashUnhide()
+{
+    SlopDashChange("hidden", 0);
+    SlopDashRefresh();
+    UpdateRootMeta();
 }
 
 // A yes to one of the questions: the setting the other way, and shown.
@@ -207,14 +243,29 @@ function SlopDashOnADown()
         SlopDashChange("libraryview", (SlopDashSetting("libraryview") + 1) % 3);
         UpdateRootMeta();
     }
-    else if ((strItem == "Transitions") || (strItem == "Confirm Launch"))
+    else if (strItem == "Hidden Games")
+    {
+        PlaySoundA();
+        if (SlopDashSetting("hidden") > 0)
+            AskQuestion("Show hidden games again?", "theSettingsInline.children[0].SlopDashUnhide()", "", 1);
+        else
+            TellUser("No Hidden Games", "");
+    }
+    else if ((strItem == "Transitions") || (strItem == "Confirm Launch") || (strItem == "Sort Games") ||
+             (strItem == "Show"))
     {
         // the other way, shown at once
         var strKey = "transitions";
         if (strItem == "Confirm Launch")
             strKey = "confirmlaunch";
+        else if (strItem == "Sort Games")
+            strKey = "sort";
+        else if (strItem == "Show")
+            strKey = "show";
         PlaySoundA();
         SlopDashChange(strKey, 1 - SlopDashSetting(strKey));
+        if ((strKey == "sort") || (strKey == "show"))
+            SlopDashRefresh();
         UpdateRootMeta();
     }
     else if (strItem == "Themes")

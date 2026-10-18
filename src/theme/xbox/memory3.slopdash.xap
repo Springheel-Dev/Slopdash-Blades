@@ -13,6 +13,8 @@ var SlopDashMeta;
 var SlopDashFocus;
 var SlopDashFilesA;
 var SlopDashFilesB;
+var nSlopDashKind = 0;              // the Games screen's place, kept for its next visit
+var nSlopDashKindItem = -1;
 
 // (the original look's: its main menu's Games, default.slopdash.xap)
 if (SlopDashLook() == "")
@@ -27,6 +29,10 @@ if (SlopDashLook() == "")
     ResetMemoryFocus = SlopDashResetMemoryFocus;
     theFilesMenu.control.OnADown = SlopDashFilesADown;
     theFilesMenu.control.OnBDown = SlopDashFilesBDown;
+    theFilesMenu.control.OnLeftDown = SlopDashFilesLeftDown;
+    theFilesMenu.control.OnRightDown = SlopDashFilesRightDown;
+    theFilesMenu.control.OnYDown = SlopDashFilesYDown;
+    theFilesMenu.control.OnXDown = SlopDashFilesXDown;
 }
 
 function SlopDashGrid()
@@ -72,8 +78,8 @@ function SlopDashUpdateFileMetaPanel()
     }
     c.MetaLine2.text = strCount;
     c.MetaLine2a.text = strCount;
-    c.MetaLine3.text = "";
-    c.MetaLine3a.text = "";
+    c.MetaLine3.text = SlopDashText("free");
+    c.MetaLine3a.text = SlopDashText("free");
     c.MetaLine4.text = "";
     c.MetaLine4a.text = "";
 }
@@ -85,11 +91,27 @@ function SlopDashResetMemoryFocus()
     var g = SlopDashGrid();
     if (g.curDevUnit == 16)
     {
+        // where it was left (its first kind the first time)
+        if (nSlopDashKind >= g.GetTitleCount())
+        {
+            nSlopDashKind = 0;
+            nSlopDashKindItem = -1;
+        }
+        if (nSlopDashKindItem >= g.GetGridItemCount(nSlopDashKind))
+            nSlopDashKindItem = -1;
         g.curTitle = 0;
-        g.curGridItem = -1;
-        g.iconRowScroll = 0;
         g.scroll = 0;
+        g.curTitle = nSlopDashKind;
+        g.curGridItem = nSlopDashKindItem;
         g.nPrefColumn = -1;
+        g.iconRowScroll = 0;
+        if (nSlopDashKindItem >= 0)
+        {
+            g.nPrefColumn = nSlopDashKindItem % 4;
+            if (nSlopDashKindItem / 4 >= 3)
+                g.iconRowScroll = Math.floor(nSlopDashKindItem / 4) - 2;
+        }
+        UpdateFileMetaPanel();
     }
 }
 
@@ -131,6 +153,69 @@ function SlopDashFilesADown()
     }
 }
 
+// (SlopDash's: the triggers the kind before or after)
+function SlopDashFilesLeftDown()
+{
+    SlopDashKindJump(-1);
+}
+
+function SlopDashFilesRightDown()
+{
+    SlopDashKindJump(1);
+}
+
+function SlopDashKindJump(n)
+{
+    if (SlopDashGamesList() == false)
+        return;
+    var g = SlopDashGrid();
+    var nTo = g.curTitle + n;
+    if ((nTo < 0) || (nTo >= g.GetTitleCount()))
+        return;
+    g.curGridItem = -1;
+    g.nPrefColumn = -1;
+    g.curTitle = nTo;
+    theMemoryTitleSelectSound.Play();
+    UpdateFileMetaPanel();
+}
+
+// Y on a game: a favourite or not (default.slopdash.xap); X its details.
+// The kinds made again: the grid kept on the same kind (by its name) and place.
+function SlopDashFilesYDown()
+{
+    var g = SlopDashGrid();
+    if ((SlopDashGamesList() == false) || (g.curGridItem < 0))
+        return;
+    SlopDashFavourite(g.SlopDashGameId());
+    SlopDashKindsChanged();
+}
+
+function SlopDashFilesXDown()
+{
+    var g = SlopDashGrid();
+    if ((SlopDashGamesList() == false) || (g.curGridItem < 0))
+        return;
+    SlopDashDetails(g.SlopDashGameId());
+}
+
+function SlopDashKindsChanged()
+{
+    var g = SlopDashGrid();
+    if (g.curDevUnit != 16)
+        return;
+    var strKind = g.GetTitleName(g.curTitle);
+    var nItem = g.curGridItem;
+    var nKind = 0;
+    for (var k = 0; k < g.GetTitleCount(); k = k + 1)
+        if (g.GetTitleName(k) == strKind)
+            nKind = k;
+    if (nItem >= g.GetGridItemCount(nKind))
+        nItem = g.GetGridItemCount(nKind) - 1;
+    nSlopDashKind = nKind;
+    nSlopDashKindItem = nItem;
+    SlopDashResetMemoryFocus();
+}
+
 function SlopDashPlayChosen()
 {
     SlopDashGrid().SlopDashPlay();
@@ -148,6 +233,8 @@ function SlopDashFilesBDown()
         return;
     PlaySoundB();
     c.MU_back_pod_HL.children[0].appearance.material.param = 1;
+    nSlopDashKind = c.theSavedGameGrid.curTitle;
+    nSlopDashKindItem = c.theSavedGameGrid.curGridItem;
     theMemoryMonitor.enumerationOn = false;
     g_bSlopDashGames = false;
     theMemoryMonitor.curDevUnit = 8;
