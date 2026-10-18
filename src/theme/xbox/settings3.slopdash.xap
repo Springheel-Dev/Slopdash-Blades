@@ -16,6 +16,8 @@
 //   Screen Saver    (meta Enabled or Disabled)
 //   Remote Control  (meta All Channels or Media Remote)
 //   Clock Format    (meta 12-Hour or 24-Hour; the clock screens follow it)
+//   Library View    (meta List or Grid: how the main menu's Games shows the
+//                   library, memory3.slopdash.xap)
 // and SlopDash's:
 //   Themes   (meta "Original Xbox"): A asks to switch to Blades.
 //   Look     (meta "Original" or "UIX Lite"; only when UIX Lite is imported):
@@ -59,6 +61,8 @@ function SlopDashStartSettingsMenu()
         SlopDashAdd("Remote Control");
         SlopDashAdd("Clock Format");
     }
+    if (SlopDashSetting("libraryview") >= 0)
+        SlopDashAdd("Library View");
     SlopDashAdd("Themes");
     if (SlopDashHasLook("uix"))
         SlopDashAdd("Look");
@@ -92,6 +96,13 @@ function SlopDashUpdateRootMeta()
         else
             strMeta = "12-Hour";
     }
+    else if (strItem == "Library View")
+    {
+        if (SlopDashSetting("libraryview") == 1)
+            strMeta = "Grid";
+        else
+            strMeta = "List";
+    }
     else if (strItem == "Themes")
         strMeta = "Original Xbox";
     else if (strItem == "Look")
@@ -119,7 +130,7 @@ function SlopDashMenuIcon()
         UpdateClockHands();
         ShowIcon(c.ClockIcon);
     }
-    else if (strItem == "Themes")
+    else if ((strItem == "Themes") + (strItem == "Library View"))
         ShowIcon(c.ConsoleIcon);
     else if (strItem == "Look")
         ShowIcon(c.GlobeIcon);
@@ -163,6 +174,14 @@ function SlopDashOnADown()
             AskQuestion("Use the 12-hour clock?", "theSettingsInline.children[0].SlopDashToggle(\"24hour\")", "", 1);
         else
             AskQuestion("Use the 24-hour clock?", "theSettingsInline.children[0].SlopDashToggle(\"24hour\")", "", 1);
+    }
+    else if (strItem == "Library View")
+    {
+        PlaySoundA();
+        if (SlopDashSetting("libraryview") == 1)
+            AskQuestion("Show games in a list?", "theSettingsInline.children[0].SlopDashToggle(\"libraryview\")", "", 1);
+        else
+            AskQuestion("Show games in a grid?", "theSettingsInline.children[0].SlopDashToggle(\"libraryview\")", "", 1);
     }
     else if (strItem == "Themes")
     {

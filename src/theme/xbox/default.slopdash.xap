@@ -1,0 +1,64 @@
+//
+// SlopDash's own, not the dashboard's: the main menu's Xbox Live (no service
+// for it on a 360) is Games, the library on Memory's files screen
+// (memory3.slopdash.xap; its grid xs_dash.h SavedGrid, unit 16). tools/
+// xboxpak.py packs it into default.xpk as "+default.xap"; the engine runs it
+// in default.xap's own scope just after that file (xs_dash.cpp World::Start),
+// before its initialize.
+//
+
+var g_bSlopDashGames = false;       // the files screen is the Games screen
+var SlopDashMainA;
+var SlopDashMemory;
+
+// (the original look's: UIX Lite's main menu is its own)
+if (SlopDashLook() == "")
+{
+    SlopDashWord("XONLINE", "GAMES");
+    SlopDashMainA = joy.OnADown;
+    SlopDashMemory = GoToMemory;
+    joy.OnADown = SlopDashMainADown;
+    GoToMemory = SlopDashGoToMemory;
+    theMemoryInline.onLoad = SlopDashMemoryLoad;
+}
+
+function SlopDashMainADown()
+{
+    if (nCurMainMenuItem == 2)      // (Xbox Live's place)
+    {
+        theMainMenu.children[0].children[0].select_pod_HL.children[0].appearance.material.param = 1;
+        PlaySoundA();
+        theGamesMenuIn.Play();
+        SlopDashGoToGames();
+    }
+    else
+        SlopDashMainA();
+}
+
+function SlopDashGoToGames()
+{
+    g_bSlopDashGames = true;
+    theMemoryMonitor.curDevUnit = 16;
+    if (theMemoryInline.visible)
+        theMemoryInline.children[0].theFilesMenu.GoTo();
+    else
+        theMemoryInline.visible = true;     // (it loads: SlopDashMemoryLoad)
+}
+
+function SlopDashMemoryLoad()
+{
+    if (g_bSlopDashGames)
+        theMemoryInline.children[0].theFilesMenu.GoTo();
+    else
+        theMemoryInline.children[0].theMemoryMenu.GoTo();
+}
+
+function SlopDashGoToMemory()
+{
+    if (g_bSlopDashGames)
+    {
+        g_bSlopDashGames = false;
+        theMemoryMonitor.curDevUnit = 8;
+    }
+    SlopDashMemory();
+}
