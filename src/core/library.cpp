@@ -133,6 +133,24 @@ bool ReadStfs(const u8* data, size_t size, Game& out)
     return true;
 }
 
+bool ReadContentHeader(const u8* data, size_t size, ContentHeader& out)
+{
+    if (size < 0x171A || (memcmp(data, "CON ", 4) && memcmp(data, "LIVE", 4) && memcmp(data, "PIRS", 4)))
+        return false;
+    out = ContentHeader();
+    out.contentType = Be32(data + 0x344);
+    out.titleId = Be32(data + 0x360);
+    out.name = Utf16(data + 0x411, 0x80, true);
+    out.titleName = Utf16(data + 0x1691, 0x80, true);
+    const size_t maxImage = Be32(data + 0x348) >= 2 ? 0x3D00 : 0x4000;
+    const unsigned thumb = Be32(data + 0x1712), titleThumb = Be32(data + 0x1716);
+    if (thumb && thumb <= maxImage)
+        TakePng(data, size, 0x171A, thumb, out.icon);
+    if (titleThumb && titleThumb <= maxImage)
+        TakePng(data, size, 0x571A, titleThumb, out.titleIcon);
+    return true;
+}
+
 bool ReadProfileHeader(const u8* data, size_t size, std::wstring& gamertag, std::vector<unsigned char>& picture)
 {
     if (size < 0x171A || (memcmp(data, "CON ", 4) && memcmp(data, "LIVE", 4) && memcmp(data, "PIRS", 4)) ||

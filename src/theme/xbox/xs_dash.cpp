@@ -136,6 +136,8 @@ const Spec kSpecs[] = {
     { L"LiveAccounts", L"bLogon", Field::kBool, "0" },
     { L"ScreenSaver", L"enabled", Field::kBool, "1" },
     { L"ScreenSaver", L"isActive", Field::kBool, "0" },
+    { L"ScreenSaver", L"delay", Field::kFloats, "300" },        // (400F0's)
+    { L"Screen", L"brightness", Field::kFloats, "1" },
     { L"Background", L"skyColor", Field::kFloats, "0 0 0" },
     { L"Background", L"isBound", Field::kBool, "0" },
     { L"Background", L"alpha", Field::kFloats, "1" },
@@ -1142,7 +1144,13 @@ bool SlopDashSetting_(xs::Engine& e, const Value& self, Args& args, Value& out)
 bool SlopDashChange_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self;
-    out = Value::Bool(args.size() > 1 && ((World&)e).host->ChangeSetting(args[0].ToString(), args[1].ToInt()));
+    World& w = (World&)e;
+    out = Value::Bool(args.size() > 1 && w.host->ChangeSetting(args[0].ToString(), args[1].ToInt()));
+    // (the ones the world keeps: in use at once)
+    if (args.size() > 1 && args[0].ToString() == L"transitions")
+        w.pace = args[1].ToInt() == 1 ? 2.0f : 1.0f;
+    if (args.size() > 1 && args[0].ToString() == L"screensaver")
+        w.saverAllowed = args[1].ToInt() != 0;
     return true;
 }
 
@@ -1449,7 +1457,9 @@ bool SavedGrid::Method(const std::wstring& name, Args& args, Value& out)
     else if (name == L"GetTitleName") out = Value::String(h->GridName(Unit(), arg, -1));
     else if (name == L"GetGridItemCount" || name == L"GetSavedGameCount") out = Value::Number(Items(arg));
     else if (name == L"FormatGridItemName") out = Value::String(item >= 0 ? h->GridName(Unit(), cur, item) : L"");
-    else if (name == L"FormatGridItemSize") out = Value::String(L"-1");      // (no blocks line)
+    else if (name == L"FormatGridItemSize") out = Value::String(item >= 0 ? h->GridSize(Unit(), cur, item) : L"-1");
+    else if (name == L"FormatTitleSize") out = Value::String(h->GridSize(Unit(), cur, -1));
+    else if (name == L"FormatGridItemTime") out = Value::String(item >= 0 ? h->GridTime(Unit(), cur, item) : L"");
     else if (name == L"IsGameTitleSelected") out = Value::Bool(cur >= 0 && item < 0);
     else if (name == L"IsSavedGameSelected") out = Value::Bool(cur >= 0 && item >= 0);
     else if (name == L"IsDevUnitReady") out = Value::Bool(true);
@@ -1464,7 +1474,8 @@ bool SavedGrid::Method(const std::wstring& name, Args& args, Value& out)
 }
 
 World::World(Host* h)
-    : host(h), current(NULL), previous(NULL), switchEnds(0), focus(NULL), focusBefore(NULL), inputEnabled(false),
+    : saver(NULL), lastInput(0), saverAllowed(true), screen(NULL), pace(1), host(h), current(NULL), previous(NULL),
+      switchEnds(0), focus(NULL), focusBefore(NULL), inputEnabled(false),
       frames(0), trace(false), bound_(NULL), firstBind_(true), loading(NULL), building(0), now_(0), last_(0)
 {
     globals.vars[L"EnableInput"] = Value::Object(Ref(new xs::Native(EnableInput_)));
@@ -1542,6 +1553,10 @@ Ref World::MakeNode(const xs::NodeDecl& d, xs::Scope* file)
     else if (t == L"SavedGameGrid") n = new SavedGrid;
     else n = new Node;
     Ref ref(n);
+    if (t == L"ScreenSaver")
+        saver = n;
+    else if (t == L"Screen")
+        screen = n;
     n->type = t;
     n->def = d.def;
     n->world = this;
@@ -1664,6 +1679,9 @@ bool World::Start()
     xs::Program* p = Parse(L"default.xap", text);
     if (!p->ok)
         return false;
+    pace = host->Setting(L"transitions") == 1 ? 2.0f : 1.0f;
+    saverAllowed = host->Setting(L"screensaver") != 0;
+    lastInput = now_;
     loading = root.get();
     loadingArchive = L"default";
     Run(p, root->own.get());
@@ -1823,6 +1841,21 @@ void World::Update(double now)
         }
         if (n->type == L"SavedGameGrid")
             ((SavedGrid*)n)->Advance(now);
+        if (n == saver)
+        {
+            // (401B0)
+            bool on = n->Bool(L"enabled") && saverAllowed, active = n->Bool(L"isActive");
+            if (!on && active)
+            {
+                n->SetBool(L"isActive", false);
+                n->Fire(L"OnEnd");
+            }
+            else if (on && !active && now >= lastInput + n->Num(L"delay", 300))
+            {
+                n->SetBool(L"isActive", true);
+                n->Fire(L"OnStart");
+            }
+        }
         if (n->hideAt > 0 && now >= n->hideAt)
         {
             n->hideAt = 0;
@@ -1834,6 +1867,15 @@ void World::Update(double now)
 
 void World::Press(const wchar_t* event)
 {
+    // (40320: the screen saver ended; a move that woke it, swallowed)
+    lastInput = now_;
+    if (saver && saver->Bool(L"isActive"))
+    {
+        saver->SetBool(L"isActive", false);
+        saver->Fire(L"OnEnd");
+        if (!wcsncmp(event, L"OnMove", 6))
+            return;
+    }
     if (!inputEnabled || !focus || !focus->Bool(L"enableGamepad", true))
         return;
     focus->Fire(event);
@@ -1891,7 +1933,7 @@ void World::GoTo(Level* l, bool back)
     focus = focusBefore = NULL;
     previous = keep;
     l->active = true;
-    switchEnds = now_ + 0.5;
+    switchEnds = now_ + 0.5 / pace;
     current = l;
     Node* path = l->Child(L"path");
     if (path && path->type == L"Viewpoint")
@@ -1901,7 +1943,7 @@ void World::GoTo(Level* l, bool back)
 
 float World::LevelFade(const Level* l) const
 {
-    float u = (float)((switchEnds - now_) * 1.3333334);
+    float u = (float)((switchEnds - now_) * 1.3333334 * pace);
     if (u > 1) u = 1;
     if (u < 0) u = 0;
     if (l == current)
@@ -1936,7 +1978,7 @@ void World::BindViewpoint(Node* vp)
     camera.fov = vp->Num(L"fieldOfView", 0.785398f);
     camera.started = now_;
     // (the first: the camera starts there)
-    camera.length = first || vp->Bool(L"jump", true) ? 0.0 : 1.0;
+    camera.length = first || vp->Bool(L"jump", true) ? 0.0 : 1.0 / pace;
     first = false;
     camera.Now(now_);
 }
