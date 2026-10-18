@@ -155,6 +155,7 @@ const Spec kSpecs[] = {
     { L"Keyboard", L"mode", Field::kFloats, "0" },
     { L"Keyboard", L"shift", Field::kBool, "0" },
     { L"Keyboard", L"caps", Field::kBool, "0" },
+    { L"Box", L"size", Field::kFloats, "2 2 2" },
     // (CSavedGameGrid's, 174948; no unit till the screen gives one)
     { L"SavedGameGrid", L"curDevUnit", Field::kFloats, "-1" },
     { L"SavedGameGrid", L"curTitle", Field::kFloats, "0" },
@@ -1161,6 +1162,42 @@ bool SlopDashWord_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+// The library for SlopDash's List and Carousel (Host::GameCount...).
+bool SlopDashGameCount_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)args;
+    out = Value::Number(((World&)e).host->GameCount());
+    return true;
+}
+
+bool SlopDashGameName_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::String(((World&)e).host->GameName(args.empty() ? 0 : args[0].ToInt()));
+    return true;
+}
+
+bool SlopDashGameKind_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    out = Value::String(((World&)e).host->GameKind(args.empty() ? 0 : args[0].ToInt()));
+    return true;
+}
+
+bool SlopDashShowGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    ((World&)e).host->ShowGame(args.empty() ? -1 : args[0].ToInt());
+    return true;
+}
+
+bool SlopDashPlayGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    ((World&)e).host->PlayGame(args.empty() ? -1 : args[0].ToInt());
+    return true;
+}
+
 bool Launch_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -1432,6 +1469,11 @@ World::World(Host* h)
     globals.vars[L"SlopDashChange"] = Value::Object(Ref(new xs::Native(SlopDashChange_)));
     globals.vars[L"SlopDashText"] = Value::Object(Ref(new xs::Native(SlopDashText_)));
     globals.vars[L"SlopDashWord"] = Value::Object(Ref(new xs::Native(SlopDashWord_)));
+    globals.vars[L"SlopDashGameCount"] = Value::Object(Ref(new xs::Native(SlopDashGameCount_)));
+    globals.vars[L"SlopDashGameName"] = Value::Object(Ref(new xs::Native(SlopDashGameName_)));
+    globals.vars[L"SlopDashGameKind"] = Value::Object(Ref(new xs::Native(SlopDashGameKind_)));
+    globals.vars[L"SlopDashShowGame"] = Value::Object(Ref(new xs::Native(SlopDashShowGame_)));
+    globals.vars[L"SlopDashPlayGame"] = Value::Object(Ref(new xs::Native(SlopDashPlayGame_)));
 }
 
 World::~World()
