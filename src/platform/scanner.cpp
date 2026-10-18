@@ -3,9 +3,11 @@
 
 #include <xtl.h>
 #include <algorithm>
+#include <map>
 #include <set>
 
 #include "core/catalog.h"
+#include "core/god.h"
 #include "platform/fetcher.h"
 #include "platform/log.h"
 
@@ -48,6 +50,92 @@ bool ReadHead(const std::string& path, size_t want, std::vector<unsigned char>& 
     BOOL ok = want == 0 || (ReadFile(h, &out[0], (DWORD)want, &got, NULL) && got == want);
     CloseHandle(h);
     return ok != FALSE;
+}
+
+// Part of a file: length bytes from offset.
+bool ReadRange(const std::string& path, size_t offset, size_t length, std::vector<unsigned char>& out)
+{
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                           NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD got = 0;
+    out.resize(length);
+    BOOL ok = SetFilePointer(h, (LONG)offset, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER && length &&
+              ReadFile(h, &out[0], (DWORD)length, &got, NULL) && got == length;
+    CloseHandle(h);
+    return ok != FALSE;
+}
+
+// A Games on Demand install's data files (its header's "<name>.data"
+// folder), kept open while its disc image is read.
+struct GodFiles
+{
+    std::string dir;
+    std::map<int, HANDLE> open;
+    ~GodFiles()
+    {
+        for (std::map<int, HANDLE>::iterator i = open.begin(); i != open.end(); ++i)
+            CloseHandle(i->second);
+    }
+};
+
+bool ReadGodData(void* context, int file, size_t offset, size_t n, unsigned char* out)
+{
+    GodFiles& g = *(GodFiles*)context;
+    std::map<int, HANDLE>::iterator i = g.open.find(file);
+    if (i == g.open.end())
+    {
+        char name[16];
+        _snprintf_s(name, sizeof(name), _TRUNCATE, "\\Data%04d", file);
+        HANDLE h = CreateFileA((g.dir + name).c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return false;
+        i = g.open.insert(std::make_pair(file, h)).first;
+    }
+    DWORD got = 0;
+    return SetFilePointer(i->second, (LONG)offset, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+           ReadFile(i->second, out, (DWORD)n, &got, NULL) && got == n;
+}
+
+// A GOD install whose header has no image (Assassin's Creed II's, Batman's:
+// sizes given, the bytes zero): the game's own default.xex has it (its title
+// resource), read from the disc image (core/god) once and kept in
+// game:\cache\icons\<TitleID>.png; an empty file there: it has none.
+void GodIcon(const std::string& header, library::Game& g)
+{
+    if (!g.titleId)
+        return;
+    char cache[64];
+    _snprintf_s(cache, sizeof(cache), _TRUNCATE, "game:\\cache\\icons\\%08X.png", g.titleId);
+    std::vector<unsigned char> png;
+    if (ReadHead(cache, 0, png))
+    {
+        g.icon = png;
+        return;
+    }
+    DWORD t0 = GetTickCount();
+    GodFiles files;
+    files.dir = header + ".data";
+    std::vector<unsigned char> xex;
+    library::Game x;
+    if (god::ReadRootFile(ReadGodData, &files, "default.xex", 96u << 20, xex) && !xex.empty() &&
+        library::ReadXex(&xex[0], xex.size(), x))
+        png = x.icon;
+    CreateDirectoryA("game:\\cache", NULL);
+    CreateDirectoryA("game:\\cache\\icons", NULL);
+    HANDLE h = CreateFileA(cache, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        DWORD wrote = 0;
+        if (!png.empty())
+            WriteFile(h, &png[0], (DWORD)png.size(), &wrote, NULL);
+        CloseHandle(h);
+    }
+    Log("library: %S: %s from its default.xex (%u KB, %u ms)", g.name.c_str(), png.empty() ? "no icon" : "icon",
+        (unsigned)(xex.size() / 1024), (unsigned)(GetTickCount() - t0));
+    g.icon = png;
 }
 
 void Add(library::Game& g, const std::string& path)
@@ -215,7 +303,11 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         {
             if (ReadHead(full, library::kStfsHeaderBytes, data) && !data.empty() &&
                 library::ReadStfs(&data[0], data.size(), g))
+            {
+                if (g.icon.empty() && g.contentType == 0x7000)
+                    GodIcon(full, g);
                 Add(g, full);
+            }
         }
         else if (g_place != kPlaceGames ||
                  (_stricmp(name.c_str(), "default.xex") && name.size() > 4 &&
@@ -239,7 +331,14 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         {
             isGame = true;
             if (ReadHead(full, 0x10000, data) && !data.empty() && library::ReadXbe(&data[0], data.size(), g))
+            {
+                // its title image ($$XTIMAGE), as the original dashboard shows it
+                size_t at = 0, length = 0;
+                std::vector<unsigned char> image;
+                if (library::XbeTitleImage(&data[0], data.size(), at, length) && ReadRange(full, at, length, image))
+                    library::IconFromXpr(&image[0], image.size(), g.icon);
                 Add(g, full);
+            }
         }
     } while (FindNextFileA(h, &fd));
     FindClose(h);
