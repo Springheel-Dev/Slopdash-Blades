@@ -425,6 +425,12 @@ bool Node::Put(xs::Engine& e, const std::wstring& name, const Value& v)
             h->second = fn->f;
             return true;
         }
+        // (or one it hadn't: theFilesMenu's joystick given OnLeftDown)
+        if (fn && name.size() > 2 && name[0] == L'O' && name[1] == L'n' && iswupper(name[2]))
+        {
+            handlers[name] = fn->f;
+            return true;
+        }
         return false;                   // (the engine keeps it as a property)
     }
     Field& f = i->second;
@@ -1199,6 +1205,25 @@ bool SlopDashShowGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+// The games by id (Host::GameId...): SlopDashGameId(i), SlopDashGameIndex(id),
+// SlopDashGameFlag(id, "favourite"), SlopDashSetGameFlag(id, "hidden", true),
+// SlopDashGameDetails(id), SlopDashGameLetter(i).
+bool SlopDashGameApi_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self;
+    Host* h = ((World&)e).host;
+    std::wstring op = args.empty() ? L"" : args[0].ToString();
+    int a = args.size() > 1 ? args[1].ToInt() : -1;
+    std::wstring flag = args.size() > 2 ? args[2].ToString() : L"";
+    if (op == L"id") out = Value::Number(h->GameId(a));
+    else if (op == L"index") out = Value::Number(h->GameIndex(a));
+    else if (op == L"flag") out = Value::Bool(h->GameFlag(a, flag));
+    else if (op == L"set") out = Value::Number(h->SetGameFlag(a, flag, args.size() > 3 && args[3].Truthy()));
+    else if (op == L"details") out = Value::String(h->GameDetails(a));
+    else if (op == L"letter") out = Value::String(std::wstring(1, h->GameLetter(a)));
+    return true;
+}
+
 bool SlopDashSlotGame_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -1463,8 +1488,9 @@ bool SavedGrid::Method(const std::wstring& name, Args& args, Value& out)
     else if (name == L"IsGameTitleSelected") out = Value::Bool(cur >= 0 && item < 0);
     else if (name == L"IsSavedGameSelected") out = Value::Bool(cur >= 0 && item >= 0);
     else if (name == L"IsDevUnitReady") out = Value::Bool(true);
-    // SlopDash's: the game chosen started (the Games screen's A)
+    // SlopDash's: the game chosen started (the Games screen's A), and which it is
     else if (name == L"SlopDashPlay") h->Play(Unit(), cur, item);
+    else if (name == L"SlopDashGameId") out = Value::Number(h->GridGame(Unit(), cur, item));
     else if (name.compare(0, 3, L"Get") == 0 && name.find(L"Count") != std::wstring::npos) out = Value::Number(0);
     else if (name.compare(0, 2, L"Is") == 0 || name.compare(0, 4, L"Does") == 0 || name == L"CanCopy" ||
              name == L"CanDetachIcon") out = Value::Bool(false);
@@ -1494,6 +1520,7 @@ World::World(Host* h)
     globals.vars[L"SlopDashShowGame"] = Value::Object(Ref(new xs::Native(SlopDashShowGame_)));
     globals.vars[L"SlopDashPlayGame"] = Value::Object(Ref(new xs::Native(SlopDashPlayGame_)));
     globals.vars[L"SlopDashSlotGame"] = Value::Object(Ref(new xs::Native(SlopDashSlotGame_)));
+    globals.vars[L"SlopDashGames"] = Value::Object(Ref(new xs::Native(SlopDashGameApi_)));
 }
 
 World::~World()

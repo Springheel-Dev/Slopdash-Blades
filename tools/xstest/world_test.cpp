@@ -181,6 +181,20 @@ struct PcHost : dash::Host
     void ShowGame(int i) { shown = i; }
     void PlayGame(int i) { printf("  [play Game %d]\n", i + 1); }
     int shown;
+    // (marks: the List's games by their own numbers; Game 1-3 an "A", the rest "B")
+    std::map<int, bool> faves, hides;
+    int GameId(int i) { return i >= 0 && i < 9 ? i : -1; }
+    int GameIndex(int id) { return id; }
+    int GridGame(int unit, int title, int item) { (void)unit; return Grid() ? title * 6 + item : title; }
+    bool GameFlag(int id, const std::wstring& flag) { return flag == L"favourite" ? faves[id] : hides[id]; }
+    int SetGameFlag(int id, const std::wstring& flag, bool on)
+    {
+        printf("  [%s %d = %d]\n", Narrow(flag).c_str(), id + 1, on);
+        (flag == L"favourite" ? faves : hides)[id] = on;
+        return id;
+    }
+    std::wstring GameDetails(int id) { return GameName(id) + L"\nXbox 360, title ID 00000000"; }
+    wchar_t GameLetter(int i) { return i < 3 ? L'A' : L'B'; }
 };
 
 void Show(dash::World& w, double now)
@@ -301,7 +315,9 @@ int main(int argc, char** argv)
     for (const char* p = presses; *p; p++)
     {
         const wchar_t* ev = *p == 'u' ? L"OnMoveUp" : *p == 'd' ? L"OnMoveDown" : *p == 'l' ? L"OnMoveLeft" :
-                            *p == 'r' ? L"OnMoveRight" : *p == 'a' ? L"OnADown" : *p == 'b' ? L"OnBDown" : NULL;
+                            *p == 'r' ? L"OnMoveRight" : *p == 'a' ? L"OnADown" : *p == 'b' ? L"OnBDown" :
+                            *p == 'L' ? L"OnLeftDown" : *p == 'R' ? L"OnRightDown" : *p == 'y' ? L"OnYDown" :
+                            *p == 'x' ? L"OnXDown" : NULL;
         if (ev)
         {
             printf("-- %c\n", *p);
