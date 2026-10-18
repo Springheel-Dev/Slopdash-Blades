@@ -195,6 +195,12 @@ struct PcHost : dash::Host
     }
     std::wstring GameDetails(int id) { return GameName(id) + L"\nXbox 360, title ID 00000000"; }
     wchar_t GameLetter(int i) { return i < 3 ? L'A' : L'B'; }
+    std::wstring GameTitle(int id) { return GameName(id); }
+    void OpenInBlades(int id, const std::wstring& screen)
+    {
+        printf("  [blades %s for Game %d]\n", Narrow(screen).c_str(), id + 1);
+    }
+    bool Rescan() { printf("  [rescan]\n"); return true; }
 };
 
 void Show(dash::World& w, double now)
