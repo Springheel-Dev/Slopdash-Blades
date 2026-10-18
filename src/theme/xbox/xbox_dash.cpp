@@ -610,11 +610,94 @@ public:
         TIME_ZONE_INFORMATION tz;
         return GetTimeZoneInformation(&tz) == TIME_ZONE_ID_INVALID ? 0 : (int)tz.Bias;
     }
+    // SlopDash's Games screen (dash::kGamesUnit, Memory's files screen): the
+    // library's games (not its apps), by name; in the Grid view a title for
+    // each kind with its games as the items. (RetroDash.ini xbox.libraryview:
+    // "grid", else the List view.)
+    std::vector<size_t> games;                          // AllGames() indices
+    std::vector<std::vector<size_t> > kinds;            // the Grid view's titles
+    std::vector<std::wstring> kindNames;
+    static bool ByName(const std::pair<std::wstring, size_t>& a, const std::pair<std::wstring, size_t>& b)
+    {
+        return _wcsicmp(a.first.c_str(), b.first.c_str()) < 0;
+    }
+    void MakeGames()
+    {
+        const std::vector<library::Game>& all = AllGames();
+        std::vector<std::pair<std::wstring, size_t> > named;
+        for (size_t i = 0; i < all.size(); i++)
+            if (all[i].place == kPlaceGames)
+                named.push_back(std::make_pair(all[i].name, i));
+        std::stable_sort(named.begin(), named.end(), ByName);
+        games.clear();
+        for (size_t i = 0; i < named.size(); i++)
+            games.push_back(named[i].second);
+        static const library::Kind kOrder[] = { library::kXbox360, library::kArcade, library::kXboxOriginal,
+                                                library::kUnknown };
+        static const wchar_t* const kNames[] = { L"Xbox 360 Games", L"Xbox Live Arcade", L"Xbox Games", L"Other Games" };
+        kinds.clear();
+        kindNames.clear();
+        for (int k = 0; k < 4; k++)
+        {
+            std::vector<size_t> these;
+            for (size_t i = 0; i < games.size(); i++)
+                if (all[games[i]].kind == kOrder[k])
+                    these.push_back(games[i]);
+            if (!these.empty())
+            {
+                kinds.push_back(these);
+                kindNames.push_back(kNames[k]);
+            }
+        }
+        Log("xbox: the Games screen: %u games, %u kinds", (unsigned)games.size(), (unsigned)kinds.size());
+    }
+    static bool GridView() { return GetSetting("xbox.libraryview") == "grid"; }
+    int GridTitleCount(int unit)
+    {
+        if (unit != dash::kGamesUnit)
+            return 0;
+        return (int)(GridView() ? kinds.size() : games.size());
+    }
+    int GridItemCount(int unit, int title)
+    {
+        if (unit != dash::kGamesUnit || !GridView() || title < 0 || title >= (int)kinds.size())
+            return 0;
+        return (int)kinds[title].size();
+    }
+    // The game a title or item is (an AllGames() index), -1 none.
+    int GridGame(int unit, int title, int item)
+    {
+        if (unit != dash::kGamesUnit || title < 0)
+            return -1;
+        if (!GridView())
+            return item == -1 && title < (int)games.size() ? (int)games[title] : -1;
+        if (title >= (int)kinds.size() || item < 0 || item >= (int)kinds[title].size())
+            return -1;
+        return (int)kinds[title][item];
+    }
+    std::wstring GridName(int unit, int title, int item)
+    {
+        if (unit == dash::kGamesUnit && GridView() && item == -1)
+            return title >= 0 && title < (int)kindNames.size() ? kindNames[title] : L"";
+        int g = GridGame(unit, title, item);
+        return g >= 0 ? AllGames()[g].name : L"";
+    }
+    void Play(int unit, int title, int item)
+    {
+        int g = GridGame(unit, title, item);
+        if (g >= 0)
+        {
+            Log("xbox: Games: %s", Narrow(AllGames()[g].name).c_str());
+            launchGame = g;
+        }
+    }
+
     // The console's settings (dash::Host::Setting), read and written as
     // Blades' Console Settings do (platform/xconfig).
     int Setting(const std::wstring& name)
     {
         using namespace xconfig;
+        if (name == L"libraryview") return GridView() ? 1 : 0;
         if (name == L"language") return (int)ReadU32(kUser, kLanguage, 1);
         if (name == L"timezone") return CurrentZone();
         if (name == L"dst") return IsDaylightSaving() ? 1 : 0;
@@ -636,7 +719,8 @@ public:
     {
         using namespace xconfig;
         bool ok = false;
-        if (name == L"language") ok = value >= 1 && value <= 9 && SetLanguage((DWORD)value);
+        if (name == L"libraryview") ok = SetSetting("xbox.libraryview", value ? "grid" : "");
+        else if (name == L"language") ok = value >= 1 && value <= 9 && SetLanguage((DWORD)value);
         else if (name == L"timezone") ok = SetZone(value);
         else if (name == L"dst") ok = RetailFlag(kRetailDstOff, value == 0);
         else if (name == L"24hour") ok = RetailFlag(kRetail24HourClock, value != 0);
@@ -1089,7 +1173,21 @@ class Painter
 {
 public:
     Painter(IDirect3DDevice9* dev, Files& files, dash::World& world, const Buffer& sphere)
-        : now_(0), iconShown_(0), dev_(dev), files_(files), world_(world), sphere_(sphere) {}
+        : now_(0), iconShown_(0), override_(NULL), dev_(dev), files_(files), world_(world), sphere_(sphere) {}
+    ~Painter()
+    {
+        // (the grid's names' buffers)
+        for (std::map<std::wstring, xs::Ref>::iterator i = names_.begin(); i != names_.end(); ++i)
+        {
+            dash::Node* t = (dash::Node*)i->second.get();
+            if (t->cache)
+            {
+                Free(*(Buffer*)t->cache);
+                delete (Buffer*)t->cache;
+                t->cache = NULL;
+            }
+        }
+    }
 
     std::vector<Item> items;                // this frame's, in the order they're drawn
     std::vector<dash::Node*> layers;        // drawn after, each with its viewpoint
@@ -1172,6 +1270,11 @@ public:
                 Walk((dash::Node*)(*c)[which].get(), m, alpha, now);
             return;
         }
+        else if (t == L"SavedGameGrid")
+        {
+            Grid(n, m, alpha);
+            return;
+        }
         else if (t != L"Group" && t != L"Scene" && t != L"Inline" && t != L"HUD" && t != L"Billboard" &&
                  t != L"Layout" && t != L"PeriodicAudioGroup")
             return;                         // (no picture: a Viewpoint, a Joystick, a sound...)
@@ -1188,6 +1291,187 @@ public:
     }
 
 private:
+    // A SavedGameGrid (xboxdash.xbe 48910, its icons 48690): from the top
+    // (its scroll) down, each title its pod (the title's image on its panel,
+    // the ring round it when it's chosen and still), its header (the chosen
+    // one's lit) with the name over it, then up to three rows of its items,
+    // each an icon with its own image (the chosen one ringed), the arrows when
+    // there are more rows above or below. Titles other than the chosen one at
+    // half their alpha (the one before fading there). The pieces are the
+    // scene's (pod, header, firstRow...), each drawn at R * S * T(x, y, z) in
+    // the grid's place: R 90 degrees about x, S 0.05942.
+    void Grid(dash::Node* n, const D3DXMATRIX& parent, float alpha)
+    {
+        dash::SavedGrid* g = (dash::SavedGrid*)n;
+        dash::Node* header = n->Child(L"header");
+        if (!header || !n->Child(L"firstRow") || !n->Child(L"secondRow") || !n->Child(L"otherRow") || g->Unit() == -1)
+            return;                     // (488A0)
+        D3DXMATRIX base, s;
+        D3DXVECTOR3 axis(-1, 0, 0);
+        D3DXMatrixRotationAxis(&base, &axis, -1.571f);
+        D3DXMatrixScaling(&s, 0.05942f, 0.05942f, 0.05942f);
+        base = base * s;
+        int unit = g->Unit(), cur = g->I(L"curTitle"), item = g->I(L"curGridItem"), per = g->PerRow();
+        bool still = g->Num(L"scroll") == g->target, detach = n->Bool(L"detachIcon");
+        float y = g->Num(L"scroll");
+        float moving = (float)((now_ - g->started) * 4);
+        if (moving > 1)
+            moving = 1;
+        D3DXMATRIX up = base;
+        for (int t = g->First(), count = g->Titles(); t < count; t++)
+        {
+            if (y <= -1.25f)
+                break;
+            int items = g->Items(t), rows = g->Rows(t), rs = g->RowScroll(t);
+            float f = 0;
+            if (t == cur)
+                f = g->started == 0 ? 1 : moving;
+            else if (t == g->before)
+                f = g->started == 0 ? 0 : 1 - moving;
+            float a = alpha * (f * 0.5f + 0.5f);
+            if (y - 0.25f < 0.5f)
+            {
+                D3DXMATRIX at = At(base, -0.3292f, y, -0.0271f);
+                Piece(n->Child(L"pod"), at, parent, a, NULL);
+                Piece(n->Child(L"podSavePanel"), at, parent, a, TitleTexture(unit, t, -1));
+                if (t == cur && still && !detach && n->Child(L"podHilite") && item == -1)
+                    Piece(n->Child(L"podRing"), at, parent, a, NULL);
+                if (t >= 0)
+                    Piece(t == cur ? n->Child(L"hiliteHeader") : header, at, parent, a, NULL);
+                else
+                    Piece(n->Child(t == cur ? L"MUhiliteHeader" : L"MUheader"), at, parent, a, NULL);
+                if (n->Bool(L"renderIcons") && t >= 0)
+                {
+                    // its name (in the default font), green; the chosen one's dark on
+                    // its lit header, grey while one of its items is chosen
+                    int colour = t != cur ? 0 : item >= 0 ? 1 : 2;
+                    D3DXMATRIX ts, tt;
+                    D3DXMatrixScaling(&ts, 0.06442f, 0.06442f, 0.06442f);
+                    D3DXMatrixTranslation(&tt, -0.38862f, y + 0.05942f, 0.008552f);
+                    Name(world_.host->GridName(unit, t, -1), ts * tt * parent, a, colour);
+                }
+                up = At(base, -0.17f, y - 0.07f, 0);
+            }
+            y -= 0.0092f;
+            if (y - 0.25f < 0.5f)
+            {
+                Piece(n->Child(t >= 0 ? L"firstRow" : L"firstMURow"), At(base, -0.3292f, y, 0.01144f), parent, a, NULL);
+                if (rs > 0)
+                    Piece(n->Child(L"moreUp"), up, parent, a, NULL);
+                Icons(g, base, parent, y, t, rs * per, a);
+            }
+            y -= 0.2455f;
+            if (items > per)
+            {
+                if (y - 0.25f < 0.5f)
+                {
+                    Piece(n->Child(L"secondRow"), At(base, -0.3301f, y, 0.01144f), parent, a, NULL);
+                    Icons(g, base, parent, y, t, (rs + 1) * per, a);
+                }
+                y -= 0.24499f;
+                if (items > 2 * per && rows - rs > 2 && y > -1.25f)
+                {
+                    if (y - 0.25f < 0.5f)
+                    {
+                        Piece(n->Child(L"otherRow"), At(base, -0.3412f, y, 0.01144f), parent, a, NULL);
+                        if (rs + 2 < rows - 1)
+                            Piece(n->Child(L"moreDown"), At(base, -0.17f, y - 0.015f, 0), parent, a, NULL);
+                        Icons(g, base, parent, y, t, (rs + 2) * per, a);
+                    }
+                    y -= 0.24499f;
+                }
+            }
+            y -= 0.09f;
+        }
+    }
+
+    // A row of a title's items (48690): from "first", up to a row's worth,
+    // smallIconSpacing apart.
+    void Icons(dash::SavedGrid* g, const D3DXMATRIX& base, const D3DXMATRIX& parent, float y, int title, int first,
+               float alpha)
+    {
+        if (!g->Child(L"smallIcon") || title < 0)
+            return;
+        int end = first + g->PerRow(), items = g->Items(title);
+        if (end > items)
+            end = items;
+        bool ring = !g->Bool(L"detachIcon") && g->Child(L"smallIconHilite") && title == g->I(L"curTitle");
+        float x = 0;
+        for (int i = first; i < end; i++)
+        {
+            D3DXMATRIX at = At(base, x, y, 0);
+            Piece(g->Child(L"SavedIconPanel"), at, parent, alpha, TitleTexture(g->Unit(), title, i));
+            if (ring && i == g->I(L"curGridItem"))
+                Piece(g->Child(L"iconRing"), at, parent, alpha, NULL);
+            x += g->Num(L"smallIconSpacing");
+        }
+    }
+
+    static D3DXMATRIX At(const D3DXMATRIX& base, float x, float y, float z)
+    {
+        D3DXMATRIX t;
+        D3DXMatrixTranslation(&t, x, y, z);
+        return base * t;
+    }
+
+    // A piece drawn there, its image (a title's, an item's) given to its
+    // TitleIcon / SavedGameIcon material (the xbe's texture override, 17C8CC).
+    void Piece(dash::Node* piece, const D3DXMATRIX& at, const D3DXMATRIX& parent, float alpha, IDirect3DTexture9* image)
+    {
+        if (!piece)
+            return;
+        override_ = image;
+        Walk(piece, at * parent, alpha, now_);
+        override_ = NULL;
+    }
+
+    // A title's (item -1) or an item's image: the game's icon, else the xbe's
+    // own when a title has none (xboxlogo128.xbx).
+    IDirect3DTexture9* TitleTexture(int unit, int title, int item)
+    {
+        int game = files_.GridGame(unit, title, item);
+        IDirect3DTexture9* t = game >= 0 ? files_.IconTexture(game) : NULL;
+        return t ? t : files_.FindTexture(L"default", L"xboxlogo128.xbx");
+    }
+
+    // A title's name (the text node 55F60 makes: the default font, not
+    // translated), in one of the three colours (143010's): 0xFF8CC919,
+    // 0xFFAAAAAA, 0xFF062100.
+    void Name(const std::wstring& name, const D3DXMATRIX& m, float alpha, int colour)
+    {
+        if (name.empty())
+            return;
+        std::map<std::wstring, xs::Ref>::iterator i = names_.find(name);
+        if (i == names_.end())
+        {
+            dash::Node* t = new dash::Node;
+            t->type = L"Text";
+            t->world = &world_;
+            t->SetStr(L"text", name);
+            i = names_.insert(std::make_pair(name, xs::Ref(t))).first;
+        }
+        dash::Node* t = (dash::Node*)i->second.get();
+        Buffer* b = TextMesh(dev_, files_, world_, *t);
+        if (!b->vb)
+            return;
+        static const DWORD kColours[3] = { 0xFF8CC919, 0xFFAAAAAA, 0xFF062100 };
+        Material& mat = nameLook_[colour];
+        mat = *Look(L"NavType", kText);
+        for (int k = 0; k < 3; k++)
+            mat.c1[k] = mat.c2[k] = ((kColours[colour] >> (16 - 8 * k)) & 0xFF) / 255.0f;
+        mat.c1[3] = mat.c2[3] = 1;
+        Item it;
+        it.b = b;
+        it.start = it.count = 0;
+        it.m = m;
+        it.mat = &mat;
+        it.alpha = alpha;
+        it.texture = NULL;
+        it.flashed = -100;
+        it.text = true;
+        items.push_back(it);
+    }
+
     const Material* Look(const std::wstring& name, int context)
     {
         std::map<std::wstring, std::vector<Material> >::const_iterator i = files_.materials.find(name);
@@ -1244,6 +1528,9 @@ private:
             it.count = mesh->count;
             if (tex && !tex->Str(L"url").empty())
                 it.texture = files_.FindTexture(tex->archive, tex->Str(L"url"));
+            // (a grid's title or item image, on its icon's material)
+            if (override_ && mat && (mat->Str(L"name") == L"TitleIcon" || mat->Str(L"name") == L"SavedGameIcon"))
+                it.texture = override_;
             context = it.texture ? kTextured : kPlain;
         }
         else if (gt == L"Sphere")
@@ -1288,6 +1575,9 @@ private:
 
     static const Material kIcon;
     double now_, iconShown_;
+    IDirect3DTexture9* override_;               // (Piece's image)
+    std::map<std::wstring, xs::Ref> names_;     // the grid's titles' names, as text nodes
+    Material nameLook_[3];
 
     IDirect3DDevice9* dev_;
     Files& files_;
@@ -1592,12 +1882,15 @@ int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, st
     files.look = look;
     // UIX Lite's Launcher lists SlopDash's library (scanned once, as Blades
     // does at its start).
+    // The library (scanned once, as Blades does at its start): UIX Lite's
+    // Launcher lists it, the original's Games screen too.
+    static bool scanned = false;
+    if (!scanned)
+        ScanLibrary();
+    scanned = true;
+    files.MakeGames();
     if (look == "uix")
     {
-        static bool scanned = false;
-        if (!scanned)
-            ScanLibrary();
-        scanned = true;
         files.MakeTokens();
         files.MakeIcons();
     }

@@ -179,6 +179,49 @@ struct Layer : Node
     float Alpha(double now) const;
 };
 
+// A SavedGameGrid (Memory's files screen, CSavedGameGrid: xboxdash.xbe 5960
+// vtable 267B0, its methods' table filled at CBF10): a list of titles, each a
+// pod and a header with its items in rows of iconsPerRow under it, scrolled
+// to the current one. What it follows (the renderer draws it, 48910):
+//   - selectUp 49590 / selectDown 49650: in the items a row up or down (the
+//     preferred column kept, the rows scrolled to show it), past the first or
+//     last row the title before or after; on a title the one before or after.
+//   - selectLeft 49740: an item to the left; from the first column, its title.
+//   - selectRight 497B0: an item to the right (a row's 4 at most).
+//   - a title chosen (49410): the scroll's target the height of the titles
+//     before it, the scroll there over 0.25 s (47E50: each frame scroll =
+//     scroll * (1 - f) + target * f, f = (now - start) * 4 to 1), its item
+//     the same column in its first row (coming down) or last (coming up).
+//   - curDevUnit set (48530): its first title chosen at once (an MU's header, -1).
+// SlopDash's Games screen is unit kGamesUnit (Host::GridTitleCount).
+const int kGamesUnit = 16;
+
+struct SavedGrid : Node
+{
+    double started;             // the scroll's move (D8; 0: none)
+    float target;               // (D4)
+    int before;                 // the title chosen before (E0)
+    int chosen;                 // the one chosen now (curTitle, before a script sets it)
+    SavedGrid() : started(0), target(0), before(-1), chosen(0) {}
+    bool Method(const std::wstring& name, xs::Args& args, xs::Value& out);
+    void Changed(const std::wstring& name);
+    void Advance(double now);
+    // The grid's own fields (as numbers), and what it lists.
+    int I(const wchar_t* name) const { return (int)Num(name); }
+    int Unit() const { return I(L"curDevUnit"); }
+    int First() const { return Unit() >= 8 ? 0 : -1; }
+    int Titles() const;
+    int Items(int title) const;
+    int PerRow() const { return I(L"iconsPerRow") > 0 ? I(L"iconsPerRow") : 4; }
+    int Rows(int title) const { return (Items(title) + PerRow() - 1) / PerRow(); }
+    // The first row shown of a title's items: the current's own, those before
+    // it their last three, those after their first.
+    int RowScroll(int title) const;
+    // How far down the titles before this one reach (48910 not drawing).
+    float Height(int title) const;
+    void Choose(int title, bool jump);
+};
+
 // The platform's answers to the dashboard's own objects (theConfig and the
 // like); the console's own and the PC test's.
 struct Host
@@ -241,6 +284,20 @@ struct Host
     // Words about the console for SlopDash's screens: "network" (its
     // connection), "kernel" (its system version).
     virtual std::wstring ConsoleText(const std::wstring& what) { (void)what; return L""; }
+    // What a SavedGameGrid lists on a unit (Memory's files screen): its
+    // titles and each one's items. SlopDash's Games screen is unit kGamesUnit,
+    // the library: in the List view a title for each game, in the Grid view a
+    // title for each kind of game with its games as the items. (The drives
+    // list none yet.) The name of a title (item -1) or an item; Play launches
+    // the game it is.
+    virtual int GridTitleCount(int unit) { (void)unit; return 0; }
+    virtual int GridItemCount(int unit, int title) { (void)unit; (void)title; return 0; }
+    virtual std::wstring GridName(int unit, int title, int item)
+    {
+        (void)unit; (void)title; (void)item;
+        return L"";
+    }
+    virtual void Play(int unit, int title, int item) { (void)unit; (void)title; (void)item; }
     virtual int IconCount() { return 0; }
     virtual std::wstring IconTitle(int i) { (void)i; return L""; }
     virtual void SelectIcon(int i) { (void)i; }

@@ -155,6 +155,19 @@ const Spec kSpecs[] = {
     { L"Keyboard", L"mode", Field::kFloats, "0" },
     { L"Keyboard", L"shift", Field::kBool, "0" },
     { L"Keyboard", L"caps", Field::kBool, "0" },
+    // (CSavedGameGrid's, 174948; no unit till the screen gives one)
+    { L"SavedGameGrid", L"curDevUnit", Field::kFloats, "-1" },
+    { L"SavedGameGrid", L"curTitle", Field::kFloats, "0" },
+    { L"SavedGameGrid", L"curGridItem", Field::kFloats, "-1" },
+    { L"SavedGameGrid", L"nPrefColumn", Field::kFloats, "-1" },
+    { L"SavedGameGrid", L"iconRowScroll", Field::kFloats, "0" },
+    { L"SavedGameGrid", L"iconsPerRow", Field::kFloats, "4" },
+    { L"SavedGameGrid", L"scroll", Field::kFloats, "0" },
+    { L"SavedGameGrid", L"smallIconSpacing", Field::kFloats, "0.227" },
+    { L"SavedGameGrid", L"renderIcons", Field::kBool, "0" },
+    { L"SavedGameGrid", L"detachIcon", Field::kBool, "0" },
+    { L"SavedGameGrid", L"isActive", Field::kBool, "0" },
+    { L"SavedGameGrid", L"deleteUserContent", Field::kBool, "0" },
     { NULL, NULL, Field::kNone, NULL }
 };
 
@@ -866,30 +879,6 @@ bool Builtin::Method(const std::wstring& name, Args& args, Value& out)
         // (else: edits, with nothing to edit yet)
         return true;
     }
-    if (c == L"SavedGameGrid" && def == L"theIconSelector")
-    {
-        // UIX Lite's Launcher's icon grid: the host's titles with icons.
-        if (name == L"IsDevUnitReady") out = Value::Bool(true);
-        else if (name == L"GetTitleCount") out = Value::Number(h->IconCount());
-        else if (name == L"GetTitleID") out = Value::String(h->IconTitle(args.empty() ? 0 : args[0].ToInt()));
-        else if (name == L"setSelImage")
-        {
-            Value cur;
-            Get(*world, L"curTitle", cur);
-            h->SelectIcon(cur.ToInt());
-        }
-        return true;
-    }
-    if (c == L"SavedGameGrid")
-    {
-        // (the drive is there: UIX Lite's Launcher asks its icon grid first)
-        if (name == L"IsDevUnitReady") out = Value::Bool(true);
-        else if (name.compare(0, 3, L"Get") == 0 && name.find(L"Count") != std::wstring::npos) out = Value::Number(0);
-        else if (name.compare(0, 2, L"Is") == 0 || name.compare(0, 4, L"Does") == 0 || name == L"CanCopy" ||
-                 name == L"CanDetachIcon") out = Value::Bool(false);
-        else if (name.compare(0, 6, L"Format") == 0 || name.compare(0, 3, L"Get") == 0) out = Value::String(L"");
-        return true;
-    }
 unknown:
     if (!told[name])
     {
@@ -1163,6 +1152,15 @@ bool SlopDashText_(xs::Engine& e, const Value& self, Args& args, Value& out)
     return true;
 }
 
+// A word of the dashboard's table changed (the main menu's "XONLINE": Games).
+bool SlopDashWord_(xs::Engine& e, const Value& self, Args& args, Value& out)
+{
+    (void)self; (void)out;
+    if (args.size() > 1)
+        ((World&)e).strings[args[0].ToString()] = args[1].ToString();
+    return true;
+}
+
 bool Launch_(xs::Engine& e, const Value& self, Args& args, Value& out)
 {
     (void)self; (void)out;
@@ -1184,6 +1182,242 @@ std::wstring Lower(const std::wstring& s)
 
 }  // namespace
 
+// --- SavedGameGrid (xs_dash.h SavedGrid) ------------------------------------------------------
+int SavedGrid::Titles() const
+{
+    return world->host->GridTitleCount(Unit());
+}
+
+int SavedGrid::Items(int title) const
+{
+    return title < 0 ? 0 : world->host->GridItemCount(Unit(), title);
+}
+
+int SavedGrid::RowScroll(int title) const
+{
+    int cur = I(L"curTitle");
+    if (title == cur)
+        return I(L"iconRowScroll");
+    if (title < cur)
+        return Rows(title) > 3 ? Rows(title) - 3 : 0;
+    return 0;
+}
+
+// 48910 not drawing: each title its header (0.0092), first row (0.2455),
+// second (0.24499) and a third (0.24499) when it has them, then 0.09.
+float SavedGrid::Height(int title) const
+{
+    float y = 0;
+    int per = PerRow();
+    for (int t = First(); t < title; t++)
+    {
+        int n = Items(t);
+        y -= 0.0092f;
+        y -= 0.2455f;
+        if (n > per)
+        {
+            y -= 0.24499f;
+            if (n > 2 * per && Rows(t) - RowScroll(t) > 2)
+                y -= 0.24499f;
+        }
+        y -= 0.09f;
+    }
+    return y;
+}
+
+// 49410
+void SavedGrid::Choose(int title, bool jump)
+{
+    before = I(L"curTitle");
+    int count = Titles();
+    if (title >= count)
+        title = count - 1;
+    SetNum(L"curTitle", (float)title);
+    chosen = title;
+    int per = PerRow(), n = Items(title), rows = (n + per - 1) / per;
+    float to = -Height(title);
+    if (to != target)
+    {
+        target = to;
+        if (jump)
+        {
+            SetNum(L"scroll", to);
+            started = 0;
+        }
+        else
+            started = world->Now();
+    }
+    int col = I(L"nPrefColumn"), item = I(L"curGridItem");
+    if (col > -1)
+        col = item != -1 ? item % per : 0;
+    SetNum(L"nPrefColumn", (float)col);
+    if (col == -1)
+    {
+        SetNum(L"curGridItem", -1);
+        SetNum(L"iconRowScroll", 0);
+        return;
+    }
+    if (title > before)
+    {
+        // coming down: its first row
+        SetNum(L"curGridItem", (float)(col > n - 1 ? n - 1 : col));
+        SetNum(L"iconRowScroll", 0);
+        return;
+    }
+    if (n == 0)
+        SetNum(L"curGridItem", -1);
+    else
+    {
+        // coming up: its last row
+        int last = (rows - 1) * per + col;
+        SetNum(L"curGridItem", (float)(last > n - 1 ? n - 1 : last));
+    }
+    SetNum(L"iconRowScroll", (float)(rows - 3 > 0 ? rows - 3 : 0));
+}
+
+// 47E50 (the scroll's part)
+void SavedGrid::Advance(double now)
+{
+    if (started == 0)
+        return;
+    float f = (float)((now - started) * 4);
+    if (f >= 1)
+    {
+        f = 1;
+        started = 0;
+    }
+    SetNum(L"scroll", Num(L"scroll") * (1 - f) + target * f);
+}
+
+// 48530: a unit given, its first title at once (an MU's header, -1); a
+// title given, chosen. (The XBE takes the hard disk's, unit 8; the Games
+// screen's is past it.)
+void SavedGrid::Changed(const std::wstring& name)
+{
+    if (def == L"theIconSelector")
+        return;                         // (UIX Lite's Launcher: its own)
+    if (name == L"curDevUnit")
+        Choose(Unit() < 8 ? -1 : 0, true);
+    else if (name == L"curTitle")
+    {
+        int to = I(L"curTitle");
+        SetNum(L"curTitle", (float)chosen);
+        Choose(to, false);
+    }
+}
+
+bool SavedGrid::Method(const std::wstring& name, Args& args, Value& out)
+{
+    Host* h = world->host;
+    if (def == L"theIconSelector")
+    {
+        // UIX Lite's Launcher's icon grid: the host's titles with icons.
+        if (name == L"IsDevUnitReady") out = Value::Bool(true);
+        else if (name == L"GetTitleCount") out = Value::Number(h->IconCount());
+        else if (name == L"GetTitleID") out = Value::String(h->IconTitle(args.empty() ? 0 : args[0].ToInt()));
+        else if (name == L"setSelImage") h->SelectIcon(I(L"curTitle"));
+        return true;
+    }
+    int per = PerRow(), cur = I(L"curTitle"), item = I(L"curGridItem"), col = I(L"nPrefColumn");
+    int arg = args.empty() ? cur : args[0].ToInt();
+    if (name == L"selectUp")
+    {
+        // 49590
+        if (item != -1 && item / per > 0)
+        {
+            int row = item / per - 1;
+            item = per * row + col;
+            if (row < I(L"iconRowScroll"))
+                SetNum(L"iconRowScroll", (float)row);
+            SetNum(L"curGridItem", (float)item);
+            SetNum(L"nPrefColumn", (float)(item % per));
+            Fire(L"OnSelChange");
+            return true;
+        }
+        if (cur > First())
+        {
+            Choose(cur - 1, false);
+            Fire(L"OnSelChange");
+        }
+        SetNum(L"nPrefColumn", (float)(I(L"curGridItem") % per));
+    }
+    else if (name == L"selectDown")
+    {
+        // 49650
+        if (item != -1)
+        {
+            int n = Items(cur), row = item / per;
+            if (row < (per + n - 1) / per - 1)
+            {
+                item = item + per > n - 1 ? n - 1 : item + per;
+                row++;
+                if (row >= I(L"iconRowScroll") + 2)
+                    SetNum(L"iconRowScroll", (float)(row - 2));
+                SetNum(L"curGridItem", (float)item);
+                SetNum(L"nPrefColumn", (float)(item % per));
+                Fire(L"OnSelChange");
+                return true;
+            }
+        }
+        if (cur < Titles() - 1)
+        {
+            Choose(cur + 1, false);
+            Fire(L"OnSelChange");
+        }
+        SetNum(L"nPrefColumn", (float)(I(L"curGridItem") % per));
+    }
+    else if (name == L"selectLeft")
+    {
+        // 49740
+        int was = item;
+        if (item >= 0)
+        {
+            if (col == 0)
+            {
+                SetNum(L"nPrefColumn", -1);
+                SetNum(L"curGridItem", -1);
+                SetNum(L"iconRowScroll", 0);
+            }
+            else
+            {
+                SetNum(L"curGridItem", (float)(item - 1));
+                SetNum(L"nPrefColumn", (float)((item - 1) % per));
+            }
+        }
+        if (I(L"curGridItem") != was)
+            Fire(L"OnSelChange");
+    }
+    else if (name == L"selectRight")
+    {
+        // 497B0 (a row's fourth the last: its own 3)
+        if (item < Items(cur) - 1 && col < 3)
+        {
+            item++;
+            SetNum(L"curGridItem", (float)item);
+            SetNum(L"nPrefColumn", (float)(item % per));
+            if (item >= (I(L"iconRowScroll") + 3) * per)
+                SetNum(L"iconRowScroll", (float)(item / per - 2));
+            Fire(L"OnSelChange");
+        }
+    }
+    else if (name == L"GetTitleCount") out = Value::Number(Titles());
+    else if (name == L"GetTitleName") out = Value::String(h->GridName(Unit(), arg, -1));
+    else if (name == L"GetGridItemCount" || name == L"GetSavedGameCount") out = Value::Number(Items(arg));
+    else if (name == L"FormatGridItemName") out = Value::String(item >= 0 ? h->GridName(Unit(), cur, item) : L"");
+    else if (name == L"FormatGridItemSize") out = Value::String(L"-1");      // (no blocks line)
+    else if (name == L"IsGameTitleSelected") out = Value::Bool(cur >= 0 && item < 0);
+    else if (name == L"IsSavedGameSelected") out = Value::Bool(cur >= 0 && item >= 0);
+    else if (name == L"IsDevUnitReady") out = Value::Bool(true);
+    // SlopDash's: the game chosen started (the Games screen's A)
+    else if (name == L"SlopDashPlay") h->Play(Unit(), cur, item);
+    else if (name.compare(0, 3, L"Get") == 0 && name.find(L"Count") != std::wstring::npos) out = Value::Number(0);
+    else if (name.compare(0, 2, L"Is") == 0 || name.compare(0, 4, L"Does") == 0 || name == L"CanCopy" ||
+             name == L"CanDetachIcon") out = Value::Bool(false);
+    else if (name.compare(0, 6, L"Format") == 0 || name.compare(0, 3, L"Get") == 0) out = Value::String(L"");
+    // (else: copies and deletes, with nothing to copy yet; setSelImage)
+    return true;
+}
+
 World::World(Host* h)
     : host(h), current(NULL), previous(NULL), switchEnds(0), focus(NULL), focusBefore(NULL), inputEnabled(false),
       frames(0), trace(false), bound_(NULL), firstBind_(true), loading(NULL), building(0), now_(0), last_(0)
@@ -1197,6 +1431,7 @@ World::World(Host* h)
     globals.vars[L"SlopDashSetting"] = Value::Object(Ref(new xs::Native(SlopDashSetting_)));
     globals.vars[L"SlopDashChange"] = Value::Object(Ref(new xs::Native(SlopDashChange_)));
     globals.vars[L"SlopDashText"] = Value::Object(Ref(new xs::Native(SlopDashText_)));
+    globals.vars[L"SlopDashWord"] = Value::Object(Ref(new xs::Native(SlopDashWord_)));
 }
 
 World::~World()
@@ -1251,8 +1486,9 @@ Ref World::MakeNode(const xs::NodeDecl& d, xs::Scope* file)
     else if (t == L"Settings") n = new SettingsNode;
     else if (t == L"Folder") n = new FolderNode;
     else if (t == L"Config" || t == L"Translator" || t == L"AudioClip" || t == L"DiscDrive" ||
-             t == L"MemoryMonitor" || t == L"LiveAccounts" || t == L"MusicCollection" || t == L"SavedGameGrid")
+             t == L"MemoryMonitor" || t == L"LiveAccounts" || t == L"MusicCollection")
         n = new Builtin;
+    else if (t == L"SavedGameGrid") n = new SavedGrid;
     else n = new Node;
     Ref ref(n);
     n->type = t;
@@ -1380,6 +1616,14 @@ bool World::Start()
     loading = root.get();
     loadingArchive = L"default";
     Run(p, root->own.get());
+    // SlopDash's add-on for it, as for the Inlines' files (LoadInline).
+    std::string extra;
+    if (host->ReadScript(L"default", L"+default.xap", extra))
+    {
+        xs::Program* add = Parse(L"+default.xap", extra);
+        if (add->ok)
+            Run(add, root->own.get());
+    }
     loading = NULL;
     Args none;
     Value out;
@@ -1526,6 +1770,8 @@ void World::Update(double now)
             while (s->angle > 2 * kPi) s->angle -= 2 * kPi;
             while (s->angle < -2 * kPi) s->angle += 2 * kPi;
         }
+        if (n->type == L"SavedGameGrid")
+            ((SavedGrid*)n)->Advance(now);
         if (n->hideAt > 0 && now >= n->hideAt)
         {
             n->hideAt = 0;

@@ -52,6 +52,23 @@ each its own vertex and index list, are added), adds its own archives
 under `uix\files\c\`. It's picked in the theme's own Settings (below), kept as
 `RetroDash.ini` `xbox.look=uix`; the original is the default.
 
+## Games (the main menu's Xbox Live)
+
+Xbox Live has no service on a 360, so in the original look its button is
+**Games** (`default.slopdash.xap`, run in default.xap's scope after it): the
+library on Memory's files screen (`memory3.slopdash.xap`), its grid on unit 16.
+The grid is the xbe's CSavedGameGrid, built from its code (xs_dash.h SavedGrid,
+xbox_dash.cpp Painter::Grid): titles down the screen, each a pod with its image
+and a header with its name, its items in rows of four under it; the scroll,
+the dimming of the others and the navigation are the xbe's.
+
+- **List** view: a title for each game (its icon on the pod).
+- **Grid** view: a title for each kind (Xbox 360, Xbox Live Arcade, Xbox), its
+  games the icons under it; A on a kind goes to its first game.
+
+A plays the game chosen, B goes back. Settings > Library View picks the view
+(`RetroDash.ini` `xbox.libraryview=grid`).
+
 ## SlopDash's items in Settings
 
 `settings3.slopdash.xap` is SlopDash's own script, not the dashboard's: the
