@@ -4,9 +4,9 @@
 
 Steps:
     rd:<KEY>        press KEY in SlopDash (A B X Y UP DOWN LEFT RIGHT LB RB LT RT LS RS START BACK)
-    guide:<KEY>     press KEY in the console's Guide while it's open (RetroGuide 0.35:
+    guide:<KEY>     press KEY in the console's Guide while it's open (SlopGuide 0.35:
                     its message filter presses it; dropped after 3 s if the Guide isn't open)
-    signin          open the console's Sign In (RetroGuide: XamShowSigninUI)
+    signin          open the console's Sign In (SlopGuide: XamShowSigninUI)
     frame:<N>       hold the blades' scene on its animation frame N (SlopDash)
     guideopen       open the console's Guide (SlopDash: XamShowGuideUI)
     xbox            press the Xbox (Guide) button (SlopDash: XamInputSendXenonButtonPress)
@@ -14,9 +14,9 @@ Steps:
     wait:<seconds>  wait
     shot:<file.png> screenshot (tools/xbshot.py)
     rdlog[:<n>]     SlopDash's log, last n lines (default 20)
-    guidelog[:<n>]  RetroGuide's in-memory log, last n lines
+    guidelog[:<n>]  SlopGuide's in-memory log, last n lines
 
-How: SlopDash (src/platform/main.cpp g_autoKey) and RetroGuide
+How: SlopDash (src/platform/main.cpp g_autoKey) and SlopGuide
 (plugin/Guide1888.inc g_guideKey) each read a word that this writes over XBDM
 (setmem): a key code is pressed and released, then the word is cleared. Their
 addresses come from the builds' map files and the modules' load addresses.
@@ -115,10 +115,10 @@ def press(x, addr, key, wait=3.0):
 def main():
     host, steps = sys.argv[1], sys.argv[2:]
     x = Xbdm(host)
-    rd = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_autoKey@@3KC")
-    # The Guide's keys go through RetroGuide (0.32 on: Guide1888.inc g_guideKey, a
+    rd = address(x, "SlopDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_autoKey@@3KC")
+    # The Guide's keys go through SlopGuide (0.32 on: Guide1888.inc g_guideKey, a
     # xam task made from its own thread). SlopDash's own never ran and is gone.
-    gd = address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
+    gd = address(x, "SlopGuide.xex", os.path.join(ROOT, "plugin", "build", "SlopGuide.map"),
                  "?g_guideKey@g1888@@3KC")
     for step in steps:
         name, _, arg = step.partition(":")
@@ -126,10 +126,10 @@ def main():
         if name == "rd":
             press(x, rd, arg)
         elif name == "guide":
-            press(x, gd, arg, 6.5)              # RetroGuide takes it at the Guide's next timer (up to 6 s)
+            press(x, gd, arg, 6.5)              # SlopGuide takes it at the Guide's next timer (up to 6 s)
         elif name == "frame":
             # Hold the blades on one frame of their animation (main.cpp g_showFrame).
-            fa = address(x, "RetroDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_showFrame@@3KC")
+            fa = address(x, "SlopDash.xex", os.path.join(ROOT, "build", "SlopDash.map"), "?g_showFrame@@3KC")
             x.setword(fa, int(arg) + 1)
             for _ in range(100):
                 time.sleep(0.03)
@@ -158,18 +158,18 @@ def main():
         elif name == "rdlog":
             # SlopDash's in-memory ring (src/platform/log.cpp): the file is held open.
             mapf = os.path.join(ROOT, "build", "SlopDash.map")
-            ring = address(x, "RetroDash.xex", mapf, "?g_logRing@@3PADA")
-            pos = x.getword(address(x, "RetroDash.xex", mapf, "?g_logRingPos@@3KC"))
+            ring = address(x, "SlopDash.xex", mapf, "?g_logRing@@3PADA")
+            pos = x.getword(address(x, "SlopDash.xex", mapf, "?g_logRingPos@@3KC"))
             n = 16384
             raw = x.getmem(ring, n)
             data = raw[pos % n:] + raw[:pos % n] if pos >= n else raw[:pos]
             lines = data.decode("latin-1").splitlines()
             print("\n".join("  " + l for l in lines[-int(arg or 20):]))
         elif name == "guidelog":
-            at = address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
+            at = address(x, "SlopGuide.xex", os.path.join(ROOT, "plugin", "build", "SlopGuide.map"),
                          "?g_log@@3PADA")
-            # As much as RetroGuide has written (g_logLen; 32 KB from 0.36).
-            n = x.getword(address(x, "RetroGuide.xex", os.path.join(ROOT, "plugin", "build", "RetroGuide.map"),
+            # As much as SlopGuide has written (g_logLen; 32 KB from 0.36).
+            n = x.getword(address(x, "SlopGuide.xex", os.path.join(ROOT, "plugin", "build", "SlopGuide.map"),
                                   "?g_logLen@@3JC"))
             n = max(0, min(n, 32768))
             data = x.getmem(at, (n + 0x3ff) & ~0x3ff)[:n].decode("latin-1").splitlines()

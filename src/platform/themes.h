@@ -1,6 +1,6 @@
 // Themes: whole dashboard styles (Blades, the original Xbox dashboard, NXE...).
 // SlopDash runs one at a time; System > Themes switches between them and sets
-// the one it starts with. The choice is kept in game:\RetroDash.ini.
+// the one it starts with. The choice is kept in game:\SlopDash.ini.
 #pragma once
 
 #include <string>
@@ -32,14 +32,14 @@ bool SwitchTheme(const std::string& id);
 // Every theme's own dashboard files sit together on the hard drive, one folder
 // per theme (e.g. kThemesDir\blades1888\dash.xex). They are the user's own
 // files: SlopDash reads them and never ships them.
-static const char* const kThemesDir = "hdd:\\RetroDash\\Themes";
+static const char* const kThemesDir = "hdd:\\SlopDash\\Themes";
 std::string ThemeFolder(const std::string& id);
 
 // Called at start-up: the theme to run (a pending switch, else the default).
 std::string StartupTheme();
 
-// The system Guide's skin (see plugin/RetroGuide.cpp). Each theme may have one
-// at game:\Guide\<theme id>\skin.xzp; the RetroGuide plugin gives the Guide
+// The system Guide's skin (see plugin/SlopGuide.cpp). Each theme may have one
+// at game:\Guide\<theme id>\skin.xzp; the SlopGuide plugin gives the Guide
 // whatever is at game:\Guide\skin.xzp when the console starts. That follows
 // the default theme (the one SlopDash starts in), unless the theme's Guide is
 // set to the system's. A change shows after a restart.

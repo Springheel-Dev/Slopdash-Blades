@@ -622,7 +622,7 @@ public:
     // by kind, Settings > Sort Games), without the ones hidden (X on a game);
     // the favourites (Y) first, or (Settings > Show) alone. In the Categories
     // view a title for each kind, "Favourites" first, its games the items.
-    // Kept in RetroDash.ini: xbox.favourite.N and xbox.hidden.N (a game's
+    // Kept in SlopDash.ini: xbox.favourite.N and xbox.hidden.N (a game's
     // title ID, or "path:<its path>" without one), xbox.sort ("kind"),
     // xbox.show ("favourites"). Made again when one of them changes.
     std::vector<size_t> games;                          // AllGames() indices
@@ -2498,7 +2498,7 @@ struct Made
 int RunLook(IDirect3DDevice9* dev, Screen& screen, const std::string& folder, std::string& after, bool& reload)
 {
     // Its look: the dashboard as it was (the theme's folder), or one made over
-    // it (RetroDash.ini xbox.look=uix: UIX Lite, imported into its own
+    // it (SlopDash.ini xbox.look=uix: UIX Lite, imported into its own
     // subfolder by tools/xboxpak.py --look; its config.ini in files\c\UIX Configs).
     std::string look = GetSetting("xbox.look"), from = folder;
     if (!look.empty() && GetFileAttributesA((folder + "\\" + look + "\\dash.xpk").c_str()) != kNoFile)

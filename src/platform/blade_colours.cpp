@@ -243,14 +243,14 @@ void RestartForBladeColours()
 {
     Log("blade colours: restarting to show them");
     LogFlush();
-    XLaunchNewImage("game:\\RetroDash.xex", 0);
+    XLaunchNewImage("game:\\SlopDash.xex", 0);
 }
 
 // --- The gamer card's look (Customize > Gamer Card, the user, 2026-10-17) ----------
 // 1888's gamer card has an Xbox Live Gold banner, a Silver one (GamerCard.xur's
 // membershipTierScene: graphic_gold, graphic_silver) and an offline card
 // (offlineBaseScene: Gamerscore, Games, Achievements). Kept in the settings and
-// in cache\gamercard.txt (its name), where RetroGuide's Guide card reads it.
+// in cache\gamercard.txt (its name), where SlopGuide's Guide card reads it.
 namespace {
 const wchar_t* const kCardStyles[] = { L"Xbox Live Gold", L"Xbox Live Silver", L"Offline" };
 const char* const kCardKeys[] = { "", "Silver", "Offline" };
@@ -305,7 +305,7 @@ int ProfileTrim()
             xuid == HiddenProfile())
             continue;
         char path[64], text[4] = "";
-        _snprintf_s(path, sizeof(path), _TRUNCATE, "hdd:\\RetroDash\\Trims\\%016I64X.txt", xuid);
+        _snprintf_s(path, sizeof(path), _TRUNCATE, "hdd:\\SlopDash\\Trims\\%016I64X.txt", xuid);
         HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
         if (h == INVALID_HANDLE_VALUE)
             return 0;

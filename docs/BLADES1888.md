@@ -4,7 +4,7 @@ The goal is to recreate the Xbox 360 system as it shipped in November 2005 (2.0.
 
 Rules (the user's):
 - **Sources:** only 1888's own files and the user's xam.xex teardown (`xam.xex UI Teardown.html`, `xam_xui_data/`), which is the design reference for every xam part. **Nothing comes from the 6717 theme**, neither its data nor its behaviour. The 6717 theme stays separate and unchanged.
-- SlopDash ships none of these files. On the console they sit in `Hdd:\RetroDash\Themes\blades1888\` (one folder per theme; the user approved it on 2026-10-09).
+- SlopDash ships none of these files. On the console they sit in `Hdd:\SlopDash\Themes\blades1888\` (one folder per theme; the user approved it on 2026-10-09).
 - Offline first, as for the whole of SlopDash.
 
 ## How it runs
@@ -43,7 +43,7 @@ Rules (the user's):
 | mfgbootlauncher.xex | factory launcher | - | doesn't unpack (not needed) |
 
 ## The Guide (system-wide, user's decision 2026-10-09)
-The console's own Guide code (xam 17559) runs underneath; everything it draws is 1888's. `tools/guide1888.py` builds `Guidelades1888.xzp`: 1888's hudbkgnd (the blade), hud screens, notify, GamerCard, the Guide skin renamed `B8_*`, and 1888's art, all converted to XUIB 8. RetroGuide (0.16+) then:
+The console's own Guide code (xam 17559) runs underneath; everything it draws is 1888's. `tools/guide1888.py` builds `Guidelades1888.xzp`: 1888's hudbkgnd (the blade), hud screens, notify, GamerCard, the Guide skin renamed `B8_*`, and 1888's art, all converted to XUIB 8. SlopGuide (0.16+) then:
 - loads the skin beside 17559's and rebuilds xam's frame once after start-up (`Rebuild1888`: the frame is made at Guide start-up, before DashLaunch loads the plugin). It destroys `HUDRootScene` and calls xam's own `816929B8` again, so the frame comes from the package;
 - in xam's scene creation (`817C4A58`, hooked) hands over 1888's `hudbkgnd`, `notify`, `GamerCard` and, for hud's `GuideMain`, `MainMenuSignedIn/Out`.
 17559's frame code needs `DateTimeTextId`, `imgPlayTimerIcon`, `GamerPic`, `Gamertag`, `Legend` (A..Y Button/Text), `Spinner`, `ErrorHUD`/`ErrorHostElement` and `AppHostElementId`. The 17559-only ones are there but off-screen. Its card code needs `richPresenceText` and `consoleTypeImage`, which are added, hidden. Its transitions use 1888's frame names. Test list: `docs/TEST_1888.md`.

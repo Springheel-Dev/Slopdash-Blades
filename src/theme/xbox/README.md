@@ -21,7 +21,7 @@ committed or shipped, and there are no look-alikes.
    `Xbox.xtf`, `XBox Book.xtf`) and writes one `.xpk` per archive (its
    scripts word for word, its meshes and textures in the 360's form) and
    `dash.xpk` (the fonts, the xbe's English strings and its material table).
-2. **The upload**: the `.xpk` files go to `hdd:\RetroDash\Themes\xbox\`.
+2. **The upload**: the `.xpk` files go to `hdd:\SlopDash\Themes\xbox\`.
 3. **On the console**:
    - `xs.cpp`: the scripts' language (the keywords the xbe knows: var function
      return if else for while do break continue new null this sleep; DEF and
@@ -48,15 +48,15 @@ textures, so it runs on the same engine: `tools/xboxpak.py <5960 folder>
 archives (its scripts and textures replace theirs; its loose `.xm` meshes,
 each its own vertex and index list, are added), adds its own archives
 (controlpanel, uix_settings, skin) and takes dash.xpk from its xbe. It goes to
-`hdd:\RetroDash\Themes\xbox\uix\`, its `UIX Configs` (config.ini, xlate.ini)
+`hdd:\SlopDash\Themes\xbox\uix\`, its `UIX Configs` (config.ini, xlate.ini)
 under `uix\files\c\`. It's picked in the theme's own Settings (below), kept as
-`RetroDash.ini` `xbox.look=uix`; the original is the default.
+`SlopDash.ini` `xbox.look=uix`; the original is the default.
 
 ## Games (the main menu's Xbox Live)
 
 Xbox Live has no service on a 360, so in the original look its button is
 **Games** (`default.slopdash.xap`, run in default.xap's scope after it): the
-library in one of three views, Settings > Library View (`RetroDash.ini`
+library in one of three views, Settings > Library View (`SlopDash.ini`
 `xbox.libraryview`: none, `grid`, `carousel`):
 
 - **List** (the default): a level of SlopDash's with its own copy of the

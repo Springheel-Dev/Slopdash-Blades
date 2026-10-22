@@ -7,7 +7,7 @@ dashboard's scene scripts as they are:
 It writes one .xpk per .xip archive (the scripts word for word, the meshes and
 textures in the 360's form) and dash.xpk (the fonts, the English strings and
 the materials, from xboxdash.xbe). They are made from the user's own files,
-uploaded to their console (hdd:\\RetroDash\\Themes\\xbox) and never committed
+uploaded to their console (hdd:\\SlopDash\\Themes\\xbox) and never committed
 or shipped: they hold Microsoft's meshes, textures, glyphs and scripts.
 
 --look: a look made over the dashboard, as UIX Lite is (its "Xip Source"
