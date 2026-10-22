@@ -21,13 +21,13 @@ struct ProfileEntry
 // The card numbers of a profile (any of -1 if unknown); false if no such profile.
 bool ProfileNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements);
 
-// The profile's gamer zone name as the Guide last read it (RetroGuide writes
+// The profile's gamer zone name as the Guide last read it (SlopGuide writes
 // cache\profiles\<XUID>.zone: XPROFILE_GAMERCARD_ZONE's number), or "Homebrew"
 // when there's none.
 const wchar_t* ProfileZoneName(XUID xuid);
 
 // The card numbers the Guide last read from the profile itself (cache\profiles\
-// <XUID>.card, RetroGuide): false if it hasn't.
+// <XUID>.card, SlopGuide): false if it hasn't.
 bool GuideCardNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements);
 
 // Finds the profiles on the HDD and USB (Content\<XUID>\FFFE07D1\00010000\<XUID>).

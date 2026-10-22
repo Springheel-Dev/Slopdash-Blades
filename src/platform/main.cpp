@@ -4,7 +4,7 @@
 // 2. reads the user's own Blades dashboard (hdd:\Apps\6717\dash.xex) and
 //    extracts its XUI packages into memory (nothing is written anywhere),
 // 3. starts XUI and loads the dashboard's skin and main scene from memory.
-// Everything learned goes to game:\RetroDash.log: every resource locator the
+// Everything learned goes to game:\SlopDash.log: every resource locator the
 // scenes ask for, every class XUI doesn't know (a stand-in is used), and XUI's
 // own error messages. Back + Start leaves to the system dashboard.
 

@@ -25,7 +25,7 @@ bool IsVideo(const char* name)
 bool SkipFolder(const char* name)
 {
     static const char* const kSkip[] = { "Content", "Apps", "Games", "Emulators", "Cache", "Xbox360",
-                                         "$SystemUpdate", "RetroDash", "StoreDownloads", "Compatibility" };
+                                         "$SystemUpdate", "SlopDash", "StoreDownloads", "Compatibility" };
     for (size_t i = 0; i < sizeof(kSkip) / sizeof(kSkip[0]); i++)
         if (!_stricmp(name, kSkip[i]))
             return true;

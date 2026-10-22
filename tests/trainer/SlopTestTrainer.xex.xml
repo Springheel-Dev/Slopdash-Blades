@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- imagexex config for the test trainer: a system DLL (as Aurora's trainers
      are) with its trainer information as the XEX resource "aurora". Based at
-     0x81F00000: free on the test console (after RetroGuide's 0x81E80000 to
+     0x81F00000: free on the test console (after SlopGuide's 0x81E80000 to
      0x81EC0000, before a title's 0x82000000); with 64 KB pages the base has
      to be in 0x8xxxxxxx (imagexex refused 0x91C00000). -->
 <xex>

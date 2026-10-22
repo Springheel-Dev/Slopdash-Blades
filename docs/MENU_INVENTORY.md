@@ -72,7 +72,7 @@ are marked *(fixed)*.
 | Computers | *(fixed)* Both entries say "Cannot Connect. Not Supported". |
 | Themes | Works. *(fixed)* Y Customize (no options for Blades Homebrew yet) no longer shown. |
 
-## Guide (RetroGuide)
+## Guide (SlopGuide)
 
 | Item | State |
 |---|---|

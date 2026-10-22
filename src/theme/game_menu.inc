@@ -111,10 +111,10 @@ std::wstring OwnerOf(const std::string& xuidHex)
 // Content of one type for a title, on both drives: <drive>:\Content\<XUID>\<TID>\<type>\*.
 // Switched off (downloadable content, title updates), a package waits in
 // SlopDash's own folder on the same drive, under the same path:
-// <drive>:\RetroDash\Disabled\Content\<XUID>\<TID>\<type>\* (moving it there
+// <drive>:\SlopDash\Disabled\Content\<XUID>\<TID>\<type>\* (moving it there
 // and back is a rename, however big it is).
 const char* const kContentDrives[] = { "hdd:", "usb:" };
-const char kOffContent[] = "\\RetroDash\\Disabled\\Content";
+const char kOffContent[] = "\\SlopDash\\Disabled\\Content";
 
 struct ContentItem
 {
@@ -173,7 +173,7 @@ void MakeFoldersFor(const std::string& path)
         CreateDirectoryA(path.substr(0, i).c_str(), NULL);
 }
 
-// A package switched on (back into Content) or off (into RetroDash\Disabled).
+// A package switched on (back into Content) or off (into SlopDash\Disabled).
 bool SwitchContent(const ContentItem& c)
 {
     std::string on = c.drive + "\\Content\\" + c.rel, off = c.drive + kOffContent + "\\" + c.rel;
@@ -199,7 +199,7 @@ bool DeleteTree(const std::string& path)
     return RemoveDirectoryA(path.c_str()) && ok;
 }
 
-// SlopDash's own per-game folders, next to RetroDash.xex (it relies on no other
+// SlopDash's own per-game folders, next to SlopDash.xex (it relies on no other
 // dashboard): game:\Screenshots\<TID>\ and game:\Trainers\<TID>\.
 std::string GameDataDir(const char* kind, unsigned tid)
 {
@@ -369,7 +369,7 @@ private:
     std::wstring m_note;
 };
 
-// --- Screenshots (RetroGuide's: Hdd:\RetroDash\Screenshots\<TID>\*.jpg) ---------------
+// --- Screenshots (SlopGuide's: Hdd:\SlopDash\Screenshots\<TID>\*.jpg) ---------------
 // Taken in the game from the Guide: the recorder panel's Screenshot tile
 // (plugin/Recorder.inc). Named <TID>YYYYMMDDhhmmssfff.
 class ScreenshotsScreen : public ListScreen
@@ -386,7 +386,7 @@ public:
     }
     void Rebuild()
     {
-        std::string dir = "hdd:\\RetroDash\\Screenshots\\" + TitleHex(m_tid);
+        std::string dir = "hdd:\\SlopDash\\Screenshots\\" + TitleHex(m_tid);
         m_files = FindFiles(dir, "*.jpg");
         std::vector<FoundFile> bmp = FindFiles(dir, "*.bmp");
         m_files.insert(m_files.end(), bmp.begin(), bmp.end());
@@ -780,17 +780,17 @@ bool Inside(const std::string& path, const std::string& folder)
     return p == f || (p.size() > f.size() && !p.compare(0, f.size(), f) && p[f.size()] == '\\');
 }
 
-// SlopDash's own folder, as a drive path ("usb:\Apps\RetroDash").
+// SlopDash's own folder, as a drive path ("usb:\Apps\SlopDash").
 std::string OwnFolder()
 {
     static std::string folder;
     if (folder.empty())
     {
         // (game: is SlopDash's folder; the file manager shows drive paths)
-        if (GetFileAttributesA("usb:\\Apps\\RetroDash\\RetroDash.xex") != (DWORD)-1)
-            folder = "usb:\\Apps\\RetroDash";
-        else if (GetFileAttributesA("hdd:\\Apps\\RetroDash\\RetroDash.xex") != (DWORD)-1)
-            folder = "hdd:\\Apps\\RetroDash";
+        if (GetFileAttributesA("usb:\\Apps\\SlopDash\\SlopDash.xex") != (DWORD)-1)
+            folder = "usb:\\Apps\\SlopDash";
+        else if (GetFileAttributesA("hdd:\\Apps\\SlopDash\\SlopDash.xex") != (DWORD)-1)
+            folder = "hdd:\\Apps\\SlopDash";
     }
     return folder;
 }
@@ -1489,7 +1489,7 @@ HRESULT OpenGameMenu(HXUIOBJ from, int game)
 
 // --- A game's screen asked for by the Xbox theme ----------------------------------------
 // Its per-game menu (X on a game) hands Achievements, Saved Games, Title
-// Updates, Downloadable Content and Trainers to Blades: RetroDash.ini's
+// Updates, Downloadable Content and Trainers to Blades: SlopDash.ini's
 // blades.opengame = <title ID, 8 hex digits>:<achievements|saves|updates|dlc|
 // trainers>, then a switch to Blades. Read once, as Blades starts (the main
 // scene's timer: blades1888.cpp), and removed; that game's Game Menu opens,

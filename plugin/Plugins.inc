@@ -1,34 +1,34 @@
 // --- Plugins (the user, 2026-10-22: "there should be a means to have greater
 // granular control of the plugins being run than meddling with the launch.ini")
 // ---------------------------------------------------------------------------------
-// launch.ini lists RetroGuide alone (Xbdm too, while it's being moved over);
-// RetroGuide loads the rest itself at start-up, as DashLaunch does
+// launch.ini lists SlopGuide alone (Xbdm too, while it's being moved over);
+// SlopGuide loads the rest itself at start-up, as DashLaunch does
 // (XexLoadImage, flags 8: a DLL; its DllMain runs), from its own list in
-// Hdd:\RetroDash\Plugins.ini:
+// Hdd:\SlopDash\Plugins.ini:
 //
 //   [Plugins]                      (loaded in this order)
-//   360Sync = on, Hdd:\RetroDash\Plugins\360Sync\360Sync.xex
+//   360Sync = on, Hdd:\SlopDash\Plugins\360Sync\360Sync.xex
 //   [Settings]
 //   DebugTools = off
 //
-// The files are on the hard drive: RetroGuide's file use on the stick has hung
+// The files are on the hard drive: SlopGuide's file use on the stick has hung
 // before (Guide1888.inc kPicDirs). The Guide's Personal Settings > Plugins
 // switches each one: on loads it there and then; off takes a restart (a
 // running plugin's hooks can't be taken out safely), so it says so.
 //
-// Debug Tools: RetroGuide's own diagnostics (the Guide's timing log, the
+// Debug Tools: SlopGuide's own diagnostics (the Guide's timing log, the
 // automation keys tools/xbauto.py presses), off unless switched on.
 namespace plugins {
 
 extern "C" NTSTATUS XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);
 
-const char kList[] = "RetroDashPics:\\Plugins.ini";
+const char kList[] = "SlopDashPics:\\Plugins.ini";
 const int kMax = 8;
 
 struct Plugin
 {
     char name[32];              // as listed ("360Sync")
-    char path[160];             // as listed ("Hdd:\RetroDash\Plugins\360Sync\360Sync.xex")
+    char path[160];             // as listed ("Hdd:\SlopDash\Plugins\360Sync\360Sync.xex")
     bool on;                    // listed on
     bool loaded;                // in memory (by us or before us)
 };
@@ -131,7 +131,7 @@ void Write()
 {
     static char text[4096];
     int n = _snprintf_s(text, sizeof(text), _TRUNCATE,
-                        "; RetroGuide's plugins, loaded in this order at start-up (on or off, then the file).\r\n"
+                        "; SlopGuide's plugins, loaded in this order at start-up (on or off, then the file).\r\n"
                         "; Switched in the Guide: Personal Settings > Plugins.\r\n[Plugins]\r\n");
     for (int i = 0; i < g_count && n > 0; i++)
         n += _snprintf_s(text + n, sizeof(text) - n, _TRUNCATE, "%s = %s, %s\r\n", g_list[i].name,
@@ -176,7 +176,7 @@ bool Load(Plugin& p)
 DWORD WINAPI Loader(LPVOID)
 {
     // The hard drive is there by now as a rule; a few tries in case it isn't.
-    for (int i = 0; i < 20 && !FileExists("\\Device\\Harddisk0\\Partition1\\RetroDash\\Plugins.ini"); i++)
+    for (int i = 0; i < 20 && !FileExists("\\Device\\Harddisk0\\Partition1\\SlopDash\\Plugins.ini"); i++)
         Sleep(500);
     Read();
     g_ready = 1;
@@ -193,10 +193,10 @@ DWORD WINAPI Loader(LPVOID)
 
 void Start()
 {
-    // (Install makes RetroDashPics: on 17559; plugins load on any system.)
+    // (Install makes SlopDashPics: on 17559; plugins load on any system.)
     KSTRING link, device;
-    RtlInitAnsiString(&link, "\\System??\\RetroDashPics:");
-    RtlInitAnsiString(&device, "\\Device\\Harddisk0\\Partition1\\RetroDash");
+    RtlInitAnsiString(&link, "\\System??\\SlopDashPics:");
+    RtlInitAnsiString(&device, "\\Device\\Harddisk0\\Partition1\\SlopDash");
     ObCreateSymbolicLink(&link, &device);
     HANDLE t = NULL;
     if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, Loader, NULL, 2)) && t)

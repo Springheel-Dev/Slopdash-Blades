@@ -244,10 +244,10 @@ void AddApp(const std::string& dir, const std::vector<std::string>& xexes, const
             pick = (int)i;
     if (pick < 0 && xexes.size() == 1)
         pick = 0;
-    // Never SlopDash itself (Apps\RetroDash on the console), nor a retail
+    // Never SlopDash itself (Apps\SlopDash on the console), nor a retail
     // dashboard (dash.xex: the 6717 Blades SlopDash reads its art from, which
     // froze the console when launched from here, 2026-10-07).
-    if (pick < 0 || !_stricmp(xexes[pick].c_str(), "RetroDash.xex") || !_stricmp(xexes[pick].c_str(), "SlopDash.xex") ||
+    if (pick < 0 || !_stricmp(xexes[pick].c_str(), "SlopDash.xex") || !_stricmp(xexes[pick].c_str(), "SlopDash.xex") ||
         !_stricmp(xexes[pick].c_str(), "dash.xex"))
         return;
     std::string full = dir + "\\" + xexes[pick];

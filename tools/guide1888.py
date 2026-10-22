@@ -1,6 +1,6 @@
 """Builds the Blades (launch) Guide for the console's own Guide code (system
 2.0.17559): blades1888.xzp, everything the 2.0.1888 Guide drew, in the format
-17559's xam reads (XUIB version 8, tools/xur5to8.py). RetroGuide (plugin/)
+17559's xam reads (XUIB version 8, tools/xur5to8.py). SlopGuide (plugin/)
 hands xam these scenes in place of its own, so no 17559 art is shown:
 
   hudbkgnd.xur   1888 xam's Guide blade (the frame xam hosts every Guide
@@ -163,7 +163,7 @@ def frame(scenes, shared):
     for i, (n, t, c, tg) in enumerate(raw["frames"]):
         if n in ("HalfToFull", "FullToHalf"):
             raw["frames"][i] = (n, pose - 1, c, tg)
-    # 1888's own Half <-> Full, under names of RetroGuide's: it plays them for
+    # 1888's own Half <-> Full, under names of SlopGuide's: it plays them for
     # the one 855-wide screen, the keyboard (1888 vk's CKeyboardScene: P0 2, Full).
     for n in ("HalfToFull", "EndHalfToFull", "FullToHalf", "EndFullToHalf"):
         raw["frames"].append(("RG_" + n, times[n], 1 if n.startswith("End") else 0, None))
@@ -301,12 +301,12 @@ def screen(scenes, name, shared):
     return xur5to8.Converter(r).convert(root)
 
 
-# --- The screen recorder (RetroGuide's: plugin/Recorder.inc) --------------------------
+# --- The screen recorder (SlopGuide's: plugin/Recorder.inc) --------------------------
 # The user, 2026-10-18: a recorder for the screen, with a Guide section to run
 # it. Personal Settings gets a row for it above Shut Down (as its own rows:
 # 45 apart); the row opens Screen Recorder, made of 1888's own parts:
 # Personal Settings' heading, legends and row button, and Voice's wrapping
-# text and one-line body label. Its button and status line are RetroGuide's
+# text and one-line body label. Its button and status line are SlopGuide's
 # (Guide1888.inc RecorderScreen).
 def recorder_row(root):
     scene = root["children"][0]
@@ -330,7 +330,7 @@ def recorder_panel(scenes, root):
     own parts: its pane (btn_MetaPane_static) and its song button
     (btn_single) as Record and Stop - 1888's Guide has no record or stop
     pictures - and a one-line label (Voice's Label_Body_1line) for the state.
-    Which one shows: RetroGuide (Guide1888.inc RecorderPanel)."""
+    Which one shows: SlopGuide (Guide1888.inc RecorderPanel)."""
     _, music = read(os.path.join(scenes, "hud#MiniMediaPlayer.xur"))
     _, voice = read(os.path.join(scenes, "hud#OptionsVoice.xur"))
     mkids = {c["props"].get("Id"): c for c in music["children"][0]["children"]}
@@ -368,7 +368,7 @@ def recorder_panel(scenes, root):
                         Width=n * REC_TILE_W + (n - 1) * REC_GAP, Height=REC_TILE_H + 6.0)
     row["props"]["DefaultFocus"] = "btnRecStart"   # (the panel's focus goes to the row, the row's to Record:
     row["props"].pop("NavDown", None)               #  named past the row, Record couldn't be reached, 0.97)
-    # Above the tiles, the highlighted one's name (RetroGuide RecorderScreen).
+    # Above the tiles, the highlighted one's name (SlopGuide RecorderScreen).
     state = copy.deepcopy(vkids["LabelSubHeader2"])
     state["props"].update(Id="txtRecordState", Text="Screen Recorder",
                           Position=("V", ix + REC_LABEL[0], iy + REC_LABEL[1], 0.0),
@@ -439,7 +439,7 @@ def no_recover(root):
 def streaming_screen(scenes, shared):
     """Screen Recorder's Stream (the Guide panel's third button): the streaming
     services to link, as Personal Settings' rows (Options.xur), each Not
-    Connected until linking is built (RetroGuide: Coming Soon)."""
+    Connected until linking is built (SlopGuide: Coming Soon)."""
     r, root = read(os.path.join(scenes, "hud#Options.xur"))
     _, voice = read(os.path.join(scenes, "hud#OptionsVoice.xur"))
     scene = root["children"][0]
@@ -499,7 +499,7 @@ def recorder_screen(scenes, shared):
     keep += [about]
     scene["children"] = keep
     scene["props"]["Id"] = "scnRecorder"
-    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: SlopGuide runs it)
     scene["props"]["DefaultFocus"] = "btnRecShow"
     adapt(root, False)
     own_legend(root, False)
@@ -508,13 +508,13 @@ def recorder_screen(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
-# --- Plugins (RetroGuide's: Plugins.inc, Guide1888.inc PluginsScreen) -------------
+# --- Plugins (SlopGuide's: Plugins.inc, Guide1888.inc PluginsScreen) -------------
 # The user, 2026-10-22: "there should be a means to have greater granular
 # control of the plugins being run than meddling with the launch.ini".
 # Personal Settings gets a row for it under Screen Recorder (above Shut Down,
 # 45 below); its screen is Screen Recorder's own make, with rows 45 apart:
 # Performance (all off), Debug (all on), Debug Tools, then a row per plugin
-# (RetroGuide words them, and hides the ones it doesn't need).
+# (SlopGuide words them, and hides the ones it doesn't need).
 PLUGIN_ROWS = 6
 
 
@@ -560,7 +560,7 @@ def plugins_screen(scenes, shared):
         keep.append(b)
     scene["children"] = keep
     scene["props"]["Id"] = "scnPlugins"
-    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: SlopGuide runs it)
     scene["props"]["DefaultFocus"] = "btnAllOff"
     adapt(root, False)
     own_legend(root, False)
@@ -569,7 +569,7 @@ def plugins_screen(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
-# --- Trainer (RetroGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
+# --- Trainer (SlopGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
 # The user, 2026-10-22: "rework the trainer as a Press Start/Select and then opt
 # to tick boxes". Start + Back in a game opens the Guide on this screen: 1888's
 # Notifications screen's own parts (its heading, its tick box, its line of
@@ -602,7 +602,7 @@ def trainer_screen(scenes, shared):
         keep.append(b)
     scene["children"] = keep
     scene["props"]["Id"] = "scnTrainer"
-    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: SlopGuide runs it)
     scene["props"]["DefaultFocus"] = rows[0]
     adapt(root, False)
     own_legend(root, False)
@@ -614,7 +614,7 @@ def trainer_screen(scenes, shared):
 # --- Sign In (signin.xex) -----------------------------------------------------------
 # The console's own sign-in (17559's signin.xex) creates the same three scenes
 # 1888's did: signin1.xur (the Guide page, its Scene_Pane0 empty), then
-# UserList.xur (or UserListSinglePane.xur) and status.xur in that pane. RetroGuide
+# UserList.xur (or UserListSinglePane.xur) and status.xur in that pane. SlopGuide
 # hands it 1888's (SI_*.xur here), so the console's code lists the profiles and
 # signs in; their classes stay for it (UserListScene, UserList, StatusScene,
 # SelectedProfile: the same names in both). 1888's page classes (SignIn,
@@ -681,7 +681,7 @@ def signin_part(scenes, name, shared):
 # 17559's createprofile.xex makes the same three scenes as 1888's, with the same
 # classes and parts (CreateGamerProfile.xur: GamerTagScene, nextButton,
 # gamerTagText; AddXboxLive.xur: AddXBoxLiveScene, waitCursorControl,
-# statusText, backButton; Congratulations.xur). RetroGuide hands it 1888's
+# statusText, backButton; Congratulations.xur). SlopGuide hands it 1888's
 # (CP_*.xur), classes kept for its code; their legends drawn as the frame did
 # (display only: the scenes' own buttons take the presses).
 CREATEPROFILE = ("CreateGamerProfile.xur", "AddXboxLive.xur", "Congratulations.xur")
@@ -833,7 +833,7 @@ def add_missing(mine, theirs):
 
 
 def offline_online_rows(root):
-    """Every profile gets 1888's online rows (RetroGuide GpOnlineRows: Motto and
+    """Every profile gets 1888's online rows (SlopGuide GpOnlineRows: Motto and
     Gamer Zone for offline profiles too, the user, 2026-10-17). Their Gamertag
     row renames the profile there (Profile Name's slot): labelled so. Privacy
     Settings is Xbox Live's, and 17559 never looks it up: hidden."""
@@ -868,7 +868,7 @@ def show_motto(root):
 def add_done(root):
     """Edit Gamer Profile's Done (the user, 2026-10-17: Save Gamer Profile has
     one, this screen had only B): a row under each button group's last, as
-    that row (its visual, size, spacing), going where B goes (RetroGuide)."""
+    that row (its visual, size, spacing), going where B goes (SlopGuide)."""
     for group in ("offlineButtonGroup", "onlineButtonGroup"):
         g = find_id(root, group)
         if not g or find_id(g, "doneButton"):
@@ -912,11 +912,11 @@ def gamerprofile(scenes, name, shared):
 # CKeyboardScene with a KeyboardPlaceholder, into which its code loads
 # KeyboardBase.xur, class KeyboardControl) drew 17559's in the 1888 Guide: its
 # text tiny, its right column outside the blade (Create Gamer Profile's gamertag,
-# the user, 2026-10-15). RetroGuide hands it these: 1888's keyboard (vk#Keyboard.xur),
+# the user, 2026-10-15). SlopGuide hands it these: 1888's keyboard (vk#Keyboard.xur),
 # its layout and art, with every part 17559's code looks up (Assets/17559/vk,
 # from the console's flash): its keys are KeysGroup\Key.<row>_<column>, 5 x 10,
 # and the specials keep their names. 1888's 4 x 10 grid takes rows 0-3 (its
-# letters 7 wide, then the digits 3 wide); row 4 is off-screen (RetroGuide gives
+# letters 7 wide, then the digits 3 wide); row 4 is off-screen (SlopGuide gives
 # 17559's pages 1888's characters, row 4 empty). The Japanese parts (KeysGroupJP,
 # CandidateListGroup) are there, hidden.
 VK_GRID = (("A", "B", "C", "D", "E", "F", "G", "1", "2", "3"),
@@ -1063,7 +1063,7 @@ def zone_row(parent, label_like, gs_parts, value_like, value_at, value_width, hi
     Gamerscore parts and the Achievements row hidden; a "Zone" label made as
     the card's other row labels (label_like, at the Gamerscore row's height),
     and its value "zoneValue" as the card's numbers (value_like), filled in by
-    RetroGuide (CardZoneInto)."""
+    SlopGuide (CardZoneInto)."""
     kids = {c["props"].get("Id"): c for c in parent["children"]}
     y = kids[gs_parts[0]]["props"]["Position"][2]
     for i in gs_parts + hide:
@@ -1105,9 +1105,9 @@ SKIN_NAMES = set()
 
 
 # The console's message boxes as 1888's: 17559's xam names a box's visual
-# "XuiMessageBox%d" (buttons + 1), which RetroGuide changes to "B8_MessageBox%d"
+# "XuiMessageBox%d" (buttons + 1), which SlopGuide changes to "B8_MessageBox%d"
 # (plugin/Guide1888.inc UseBladeBoxes); these are 1888's own XuiMessageBox2-4
-# under that name. RetroGuide hosts them on 1888's error blade (HostBox).
+# under that name. SlopGuide hosts them on 1888's error blade (HostBox).
 BOX_VISUALS = ("XuiMessageBox2", "XuiMessageBox3", "XuiMessageBox4")
 
 
@@ -1204,7 +1204,7 @@ def build(scenes, modules):
     shared = set()
     # The gamer zones' icons: 17559's code asks for them by these names
     # (gamerprofile 90103118..90103200: sharedres://ico_32x_Zone_*.png) and got
-    # 17559's art; 1888's own (its xam shrdres.bin), which RetroGuide answers
+    # 17559's art; 1888's own (its xam shrdres.bin), which SlopGuide answers
     # with (the zone list's pictures: the user, 2026-10-17).
     shared.update(ZONE_ICONS)
     skin_data = skin(scenes, shared)              # first: the screens point at its names
@@ -1253,7 +1253,7 @@ def build(scenes, modules):
             files.append((n, data))
             have.add(low)
     shrd = {n.lower(): (n, data) for n, data in package_files(os.path.join(modules, "xam", "shrdres.bin"))}
-    # 1888's gamer pictures (64_<picture key>.png): RetroGuide shows the
+    # 1888's gamer pictures (64_<picture key>.png): SlopGuide shows the
     # profile's own on the gamer card, by the key it reads from the profile.
     shared.update(n for n, _ in shrd.values() if n.lower().startswith("64_fffe07d1"))
     for name in sorted(shared):

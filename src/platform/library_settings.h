@@ -1,5 +1,5 @@
 // Games Library settings (Games Library > Y): where to look for games, and how
-// the library shows them. Kept in game:\RetroDash.ini.
+// the library shows them. Kept in game:\SlopDash.ini.
 #pragma once
 
 #include <string>

@@ -4,7 +4,7 @@
 #   ./build.sh            (Git Bash on Windows)
 #
 # XEDK: the XDK folder; defaults to the copy the 360Sync project extracted.
-# Output: build/SlopDash.xex. On the console it is Usb0:\Apps\RetroDash\RetroDash.xex
+# Output: build/SlopDash.xex. On the console it is Usb0:\Apps\SlopDash\SlopDash.xex
 # (launch.ini's Default): tools/xbdeploy.py copies it there.
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -12,7 +12,7 @@ menus' scripts (ported in src/theme/xbox), and the camera flies from level to
 level (Level.GoTo). The main menu is placed as the PC preview places it
 (tools/xbox_preview.py build_scene), which stays the reference for the look.
 The file holds Microsoft's meshes, textures and glyphs: it's made from the
-user's files, uploaded to their console (hdd:\\RetroDash\\Themes\\xbox\\scene.xds)
+user's files, uploaded to their console (hdd:\\SlopDash\\Themes\\xbox\\scene.xds)
 and never committed or shipped.
 
 Layout ("XDS1", every number big-endian, every block 4-byte aligned; a name is

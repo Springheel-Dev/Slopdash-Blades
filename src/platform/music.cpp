@@ -17,7 +17,7 @@ namespace {
 std::vector<Song> g_songs;
 const size_t kMost = 2000;
 std::vector<Group> g_views[5];              // by musiclib::View
-const char kPlaylists[] = "hdd:\\RetroDash\\Playlists";
+const char kPlaylists[] = "hdd:\\SlopDash\\Playlists";
 
 // The current playlist: its songs, the console player's playlist of them and
 // each song's handle in it (to tell which is playing).
@@ -38,7 +38,7 @@ bool IsSong(const char* name, bool& mp3)
 bool SkipFolder(const char* name)
 {
     static const char* const kSkip[] = { "Content", "Apps", "Games", "Emulators", "Cache", "Xbox360",
-                                         "$SystemUpdate", "RetroDash", "StoreDownloads", "Compatibility" };
+                                         "$SystemUpdate", "SlopDash", "StoreDownloads", "Compatibility" };
     for (size_t i = 0; i < sizeof(kSkip) / sizeof(kSkip[0]); i++)
         if (!_stricmp(name, kSkip[i]))
             return true;
@@ -477,7 +477,7 @@ SaveResult SavePlaylist(const std::wstring& name, bool replace)
             paths.push_back(g_queue[i].path);
     if (paths.empty())
         return kNothingToSave;
-    CreateDirectoryA("hdd:\\RetroDash", NULL);
+    CreateDirectoryA("hdd:\\SlopDash", NULL);
     CreateDirectoryA(kPlaylists, NULL);
     if (!WriteAll(path, musiclib::WriteM3u(paths)))
         return kSaveFailed;
