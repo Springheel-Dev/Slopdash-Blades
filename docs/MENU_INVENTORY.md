@@ -68,7 +68,7 @@ are marked *(fixed)*.
 | Console Settings: Display, Audio (Analog, Digital), Language, Clock (4 screens), Locale, Auto-Off, Screen Saver, Remote Control, System Info | All open and read the console's settings, and change them, except Display (shown only). *(fixed)* Language and Locale now change the console's (as 1888's dash writes them); Display shows 1888's TV picture with the mode. *(new)* System Info: 1888's serial number and console ID lines, then IP address, debug connection, temperatures (live), drives, video, language, dashboard build and system version; Y Power. |
 | Family Settings | *(fixed)* Every entry says "Not Available" (it opened empty rating screens); changing parental controls could lock games away. Done goes back. |
 | Memory | Works (drives with bars). *(fixed)* A on a drive opens the File Manager there; Y Device Options (not built) is no longer shown. |
-| Network Settings | *(fixed)* Test Xbox Live Connection runs SlopDash's own test on 1888's screen (adapter, IP, DNS, internet; MTU/ICMP/NAT "Not Run"); Edit Settings shows the connection's details; Test Media Connection and Restore to Factory Defaults say they aren't available. *(new)* Windows Connect Now is now Join a VPN ("Coming Soon"). |
+| Network Settings | *(fixed)* Test Xbox Live Connection runs SlopDash's own test on 1888's screen (adapter, IP, DNS, internet; MTU/ICMP/NAT "Not Run"); Edit Settings shows the connection's details; Test Media Connection and Restore to Factory Defaults say they aren't available. *(new)* Windows Connect Now is now Join a Service ("Coming Soon"). |
 | Computers | *(fixed)* Both entries say "Cannot Connect. Not Supported". |
 | Themes | Works. *(fixed)* Y Customize (no options for Blades Homebrew yet) no longer shown. |
 

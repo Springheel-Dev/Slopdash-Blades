@@ -21,12 +21,24 @@ struct ProfileEntry
 // The card numbers of a profile (any of -1 if unknown); false if no such profile.
 bool ProfileNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements);
 
+// The profile's gamer zone name as the Guide last read it (RetroGuide writes
+// cache\profiles\<XUID>.zone: XPROFILE_GAMERCARD_ZONE's number), or "Homebrew"
+// when there's none.
+const wchar_t* ProfileZoneName(XUID xuid);
+
+// The card numbers the Guide last read from the profile itself (cache\profiles\
+// <XUID>.card, RetroGuide): false if it hasn't.
+bool GuideCardNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements);
+
 // Finds the profiles on the HDD and USB (Content\<XUID>\FFFE07D1\00010000\<XUID>).
 // A signed-in profile's file is locked by the system: its name comes from
 // XUserGetName and its picture from game:\cache\profiles\, saved on an
 // earlier scan while it was readable.
 void ScanProfiles();
 const std::vector<ProfileEntry>& Profiles();
+// The BadAvatar exploit's profile (gamertag ABadAvatar), which Profiles()
+// leaves out: its XUID, or 0 if there's none.
+XUID HiddenProfile();
 
 // "slopdash://profile/<XUID>": that profile's picture, for the texture
 // loader. Empty if there's none.

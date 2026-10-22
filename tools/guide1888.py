@@ -217,6 +217,15 @@ def adapt(n, main):
 # screen's own units: the screen sits in AppHostElementId at (30, 15), scale 0.96.
 HOST_AT, HOST_SCALE = (30.0, 15.0), 0.96
 LEGEND_AT = {"btnA": (154.0, 650.0), "btnB": (140.0, 621.0), "btnX": (164.0, 650.0), "btnY": (180.0, 621.0)}
+# The Full layout's (the same keyframes at EndHalfToFull, frame 119): A and B
+# move right with the blade (589, 572); X and Y stay. For the Full screens
+# (HUDScene P0 2: the keyboard, Save Gamer Profile, Edit Gamer Profile...),
+# whose legends sat on the left under the Half positions (the user, 2026-10-17).
+LEGEND_AT_FULL = dict(LEGEND_AT, btnA=(589.0, 650.0), btnB=(572.0, 621.0))
+
+
+def legend_at(scene_props):
+    return LEGEND_AT_FULL if scene_props.get("P0") == 2 else LEGEND_AT
 LEGEND_SIZE = (420.0, 40.0)
 LEGEND_VISUAL = {"btnA": "legend_A", "btnB": "legend_B", "btnX": "legend_X", "btnY": "legend_Y"}
 
@@ -238,7 +247,7 @@ def own_legend(root, first_page=False):
             if key and texts.get(key):
                 c["props"]["Show"] = True
                 c["props"]["Text"] = texts[key]
-                fx, fy = LEGEND_AT[cid]
+                fx, fy = legend_at(sp)[cid]
                 sp_x, sp_y = sp.get("Position", ("V", 0.0, 0.0, 0.0))[1:3]
                 c["props"]["Position"] = ("V", (fx - HOST_AT[0]) / HOST_SCALE - sp_x,
                                           (fy - HOST_AT[1]) / HOST_SCALE - sp_y, 0.0)
@@ -278,8 +287,325 @@ def screen(scenes, name, shared):
         target["children"] = subroot["children"]
         if sub == "MiniMediaPlayer.xur":
             idle_player(target)
+    if name == "Options.xur":
+        recorder_row(root)
+        plugins_row(root)
+    if name in ("MainMenuSignedIn.xur", "MainMenuSignedOut.xur"):
+        recorder_panel(scenes, root)
+    if name == "MainMenuSignedOut.xur":
+        no_recover(root)
     adapt(root, name in MAIN_SCREENS)
     own_legend(root, name in MAIN_SCREENS)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
+# --- The screen recorder (RetroGuide's: plugin/Recorder.inc) --------------------------
+# The user, 2026-10-18: a recorder for the screen, with a Guide section to run
+# it. Personal Settings gets a row for it above Shut Down (as its own rows:
+# 45 apart); the row opens Screen Recorder, made of 1888's own parts:
+# Personal Settings' heading, legends and row button, and Voice's wrapping
+# text and one-line body label. Its button and status line are RetroGuide's
+# (Guide1888.inc RecorderScreen).
+def recorder_row(root):
+    scene = root["children"][0]
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    off, last = kids["btnTurnOff"], kids["btnPersonalization"]
+    row = copy.deepcopy(off)
+    y = off["props"]["Position"][2]
+    row["props"].update(Id="btnRecorder", Text="Screen Recorder", NavUp="btnPersonalization", NavDown="btnTurnOff")
+    p = off["props"]["Position"]
+    off["props"]["Position"] = ("V", p[1], y + 45.0, p[3])
+    off["props"]["NavUp"] = "btnRecorder"
+    last["props"]["NavDown"] = "btnRecorder"
+    scene["children"].append(row)
+
+
+def recorder_panel(scenes, root):
+    """The Guide main menu's Screen Recorder panel (the user, 2026-10-18: on
+    the Guide itself, in the XBOX 360 banner's place at the bottom - the
+    banner, btnGameBanner, stays under it for when the panel's hidden:
+    Personal Settings > Screen Recorder > Show on Guide). The music panel's
+    own parts: its pane (btn_MetaPane_static) and its song button
+    (btn_single) as Record and Stop - 1888's Guide has no record or stop
+    pictures - and a one-line label (Voice's Label_Body_1line) for the state.
+    Which one shows: RetroGuide (Guide1888.inc RecorderPanel)."""
+    _, music = read(os.path.join(scenes, "hud#MiniMediaPlayer.xur"))
+    _, voice = read(os.path.join(scenes, "hud#OptionsVoice.xur"))
+    mkids = {c["props"].get("Id"): c for c in music["children"][0]["children"]}
+    vkids = {c["props"].get("Id"): c for c in voice["children"][0]["children"]}
+    # The user's layout, from their mockup (2026-10-20), back to front: an
+    # outer frame (the music panel's own, btn_MetaPane_static: its outline and
+    # shadow) round the label and an inner frame (the same), the inner one
+    # holding four tiles that fill its width; the label top left, small. The
+    # panel's origin is the outer frame's corner.
+    def pane(x, y, w, h, id_):
+        p = copy.deepcopy(mkids["paneSongs"])
+        p["props"].update(Id=id_, Position=("V", x, y, 0.0), Width=w, Height=h)
+        return p
+    outer = pane(0.0, 0.0, REC_OUTER[0], REC_OUTER[1], "paneRecorder")
+    ix, iy = REC_INNER[0], REC_INNER[1]
+    inner = pane(ix, iy, REC_INNER[2], REC_INNER[3], "paneRecorderButtons")
+    # Four icon buttons (icons drawn in 1888's style, tools/recorder_icons.py:
+    # 1888 has no record, stop or stream picture), in the music panel's
+    # transport row container; their visual is recTile (recorder_visuals).
+    row = copy.deepcopy(mkids["sceneControlsContainer"])
+    template = next(c for c in row["children"] if c["props"].get("Id") == "btnPrev")
+    buttons = []
+    # (Screenshot added after Stop: the user, 2026-10-22, in-game screenshots.)
+    ids = ("btnRecStart", "btnRecStop", "btnRecShot", "btnRecStream", "btnRecSettings")
+    icons = ("recRecord.png", "recStop.png", "recShot.png", "recStream.png", "recSettings.png")
+    n = len(ids)
+    for i, (bid, icon) in enumerate(zip(ids, icons)):
+        b = copy.deepcopy(template)
+        b["props"].update(Id=bid, ImagePath=icon, Position=("V", (REC_TILE_W + REC_GAP) * i, 0.0, 0.0),
+                          Width=REC_TILE_W, Height=REC_TILE_H, Visual="recTile",
+                          NavLeft=ids[(i - 1) % n], NavRight=ids[(i + 1) % n])
+        buttons.append(b)
+    row["children"] = buttons
+    row["props"].update(Id="sceneRecorderButtons", Position=("V", ix + REC_ROW[0], iy + REC_ROW[1], 0.0),
+                        Width=n * REC_TILE_W + (n - 1) * REC_GAP, Height=REC_TILE_H + 6.0)
+    row["props"]["DefaultFocus"] = "btnRecStart"   # (the panel's focus goes to the row, the row's to Record:
+    row["props"].pop("NavDown", None)               #  named past the row, Record couldn't be reached, 0.97)
+    # Above the tiles, the highlighted one's name (RetroGuide RecorderScreen).
+    state = copy.deepcopy(vkids["LabelSubHeader2"])
+    state["props"].update(Id="txtRecordState", Text="Screen Recorder",
+                          Position=("V", ix + REC_LABEL[0], iy + REC_LABEL[1], 0.0),
+                          Width=REC_INNER[2] - 2 * REC_LABEL[0], Height=32.0, Visual="recLabel")
+    scene = root["children"][0]
+    banner = next(c for c in scene["children"] if c["props"].get("Id") == "btnGameBanner")
+    panel = node("XuiScene", "scnRecorderPanel", REC_OUTER[0], REC_OUTER[1], Position=banner["props"]["Position"],
+                 NavUp="scnMusic", DefaultFocus="sceneRecorderButtons")
+    panel["children"] = [outer, inner, row, state]
+    panel["has_children"] = True
+    banner["props"]["Show"] = False
+    for c in scene["children"]:
+        if c["props"].get("Id") == "scnMusic":
+            c["props"]["NavDown"] = "scnRecorderPanel"
+    scene["children"].append(panel)
+    place_recorder(scene)
+
+
+# The recorder panel's layout (the user's mockup, 2026-10-20, then evened out:
+# "clean and professional"), in scene units: the outer frame's size; the inner
+# frame (x, y, width, height), the tile row (x, y in the inner frame), the gap
+# between tiles, the label (x, y in the inner frame); the outer frame's corner
+# from the music panel's. The outer frame is the music panel's width, on its
+# left edge. Measured on the console (2026-10-20): the panes and tiles draw on
+# their boxes; a pane under about 50 high draws a dark notch mid-side; the
+# label's text (15 points) started 4.5 right of its box, its capitals 8 down,
+# its baseline 23; at 20 points, about 5, 10 and 28. So: the inner frame 7 in
+# from the outer on three sides and 7 under the label's baseline, the tiles 7
+# in from the inner frame all round, the label's text on the tiles' left edge.
+REC_OUTER = (420.0, 94.0)
+REC_INNER = (7.0, 35.0, 406.0, 52.0)
+REC_ROW = (7.0, 7.0)
+REC_GAP = 4.0
+REC_LABEL = (2.0, -37.0)
+REC_UNDER_MUSIC = (0.0, 112.0)
+
+
+def place_recorder(scene):
+    """Under the music panel (both menus), as in the user's mockup."""
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    at = kids["scnMusic"]["props"]["Position"]
+    kids["scnRecorderPanel"]["props"]["Position"] = ("V", at[1] + REC_UNDER_MUSIC[0], at[2] + REC_UNDER_MUSIC[1], 0.0)
+
+
+def no_recover(root):
+    """The signed-out main menu without Recover Gamertag (an Xbox Live
+    service, gone: the user, 2026-10-18), its other parts spread evenly down
+    the blade between Sign In's top and the bottom panel's bottom."""
+    scene = root["children"][0]
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    kids["btnRecoverProfile"]["props"].update(Show=False, Enabled=False, Position=OFF)
+    # Pulled up into Recover Gamertag's place with 1888's own steps between them
+    # (its Personal Settings sat 5 into the row above it, 346 under 277 + 74;
+    # the music panel 56 under it, the banner 109 under that). Spread out
+    # evenly, they floated (the user, 2026-10-18).
+    def move(i, y):
+        at = kids[i]["props"]["Position"]
+        kids[i]["props"]["Position"] = ("V", at[1], y, at[3])
+    new = kids["btnNewProfile"]["props"]
+    options = new["Position"][2] + new["Height"] - 5.0
+    move("btnOptions", options)
+    move("scnMusic", options + 56.0)
+    place_recorder(scene)
+    kids["btnNewProfile"]["props"]["NavDown"] = "btnOptions"
+    kids["btnOptions"]["props"]["NavUp"] = "btnNewProfile"
+
+
+def streaming_screen(scenes, shared):
+    """Screen Recorder's Stream (the Guide panel's third button): the streaming
+    services to link, as Personal Settings' rows (Options.xur), each Not
+    Connected until linking is built (RetroGuide: Coming Soon)."""
+    r, root = read(os.path.join(scenes, "hud#Options.xur"))
+    _, voice = read(os.path.join(scenes, "hud#OptionsVoice.xur"))
+    scene = root["children"][0]
+    vkids = {c["props"].get("Id"): c for c in voice["children"][0]["children"]}
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    keep = [kids["btnA"], kids["btnB"], kids["labelHeading"]]
+    kids["labelHeading"]["props"]["Text"] = "Streaming"
+    services = (("btnStreamTwitch", "Twitch"), ("btnStreamYouTube", "YouTube"), ("btnStreamKick", "Kick"))
+    ids = [i for i, _ in services]
+    for n, (bid, name) in enumerate(services):
+        row = copy.deepcopy(kids["btnOnlineStatus"])
+        row["props"].update(Id=bid, Text=name + ": Not Connected", Position=("V", 144.0, 195.0 + 45.0 * n, 0.0))
+        row["props"].pop("NavDown", None)
+        row["props"].pop("NavUp", None)
+        if n:
+            row["props"]["NavUp"] = ids[n - 1]
+        if n < len(ids) - 1:
+            row["props"]["NavDown"] = ids[n + 1]
+        keep.append(row)
+    about = copy.deepcopy(vkids["LabelSubHeader1"])
+    about["props"].update(Id="txtStreamAbout", Text="Link an account to stream from the Guide's Screen Recorder.")
+    state = copy.deepcopy(vkids["LabelSubHeader2"])
+    state["props"].update(Id="txtStreamState", Text="", Position=("V", 144.0, 340.0, 0.0))
+    keep += [about, state]
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnStreaming"
+    scene["props"].pop("ClassOverride", None)
+    scene["props"]["DefaultFocus"] = ids[0]
+    adapt(root, False)
+    own_legend(root, False)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
+def recorder_screen(scenes, shared):
+    r, root = read(os.path.join(scenes, "hud#Options.xur"))
+    _, voice = read(os.path.join(scenes, "hud#OptionsVoice.xur"))
+    scene = root["children"][0]
+    vkids = {c["props"].get("Id"): c for c in voice["children"][0]["children"]}
+    keep = []
+    for c in scene["children"]:
+        i = c["props"].get("Id")
+        if i in ("btnA", "btnB"):
+            keep.append(c)
+        elif i == "labelHeading":
+            c["props"]["Text"] = "Screen Recorder"
+            keep.append(c)
+        elif i == "btnOnlineStatus":
+            c["props"].update(Id="btnRecShow", Text="Show on Guide: On")
+            c["props"].pop("NavDown", None)
+            c["props"]["Position"] = ("V", 144.0, 195.0, 0.0)
+            keep.append(c)
+    about = copy.deepcopy(vkids["LabelSubHeader1"])
+    about["props"].update(Id="txtRecordAbout",
+                          Text="Record and Stop are on the Guide. Recordings are saved to Media > Recordings.")
+    keep += [about]
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnRecorder"
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"]["DefaultFocus"] = "btnRecShow"
+    adapt(root, False)
+    own_legend(root, False)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
+# --- Plugins (RetroGuide's: Plugins.inc, Guide1888.inc PluginsScreen) -------------
+# The user, 2026-10-22: "there should be a means to have greater granular
+# control of the plugins being run than meddling with the launch.ini".
+# Personal Settings gets a row for it under Screen Recorder (above Shut Down,
+# 45 below); its screen is Screen Recorder's own make, with rows 45 apart:
+# Performance (all off), Debug (all on), Debug Tools, then a row per plugin
+# (RetroGuide words them, and hides the ones it doesn't need).
+PLUGIN_ROWS = 6
+
+
+def plugins_row(root):
+    scene = root["children"][0]
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    off, rec = kids["btnTurnOff"], kids["btnRecorder"]
+    row = copy.deepcopy(rec)
+    p = off["props"]["Position"]
+    row["props"].update(Id="btnPlugins", Text="Plugins", NavUp="btnRecorder", NavDown="btnTurnOff",
+                        Position=p)
+    off["props"]["Position"] = ("V", p[1], p[2] + 45.0, p[3])
+    off["props"]["NavUp"] = "btnPlugins"
+    rec["props"]["NavDown"] = "btnPlugins"
+    scene["children"].append(row)
+
+
+def plugins_screen(scenes, shared):
+    r, root = read(os.path.join(scenes, "hud#Options.xur"))
+    scene = root["children"][0]
+    keep, button = [], None
+    for c in scene["children"]:
+        i = c["props"].get("Id")
+        if i in ("btnA", "btnB"):
+            keep.append(c)
+        elif i == "labelHeading":
+            c["props"]["Text"] = "Plugins"
+            keep.append(c)
+        elif i == "btnOnlineStatus":
+            button = c
+    rows = [("btnAllOff", "Performance: All Off"), ("btnAllOn", "Debug: All On"),
+            ("btnDebugTools", "Debug Tools: Off")]
+    rows += [("btnPlugin%d" % n, "") for n in range(PLUGIN_ROWS)]
+    for n, (rid, text) in enumerate(rows):
+        b = copy.deepcopy(button)
+        b["props"].update(Id=rid, Text=text, Position=("V", 144.0, 150.0 + 45.0 * n, 0.0))
+        b["props"].pop("NavUp", None)
+        b["props"].pop("NavDown", None)
+        if n:
+            b["props"]["NavUp"] = rows[n - 1][0]
+        if n + 1 < len(rows):
+            b["props"]["NavDown"] = rows[n + 1][0]
+        keep.append(b)
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnPlugins"
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"]["DefaultFocus"] = "btnAllOff"
+    adapt(root, False)
+    own_legend(root, False)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
+# --- Trainer (RetroGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
+# The user, 2026-10-22: "rework the trainer as a Press Start/Select and then opt
+# to tick boxes". Start + Back in a game opens the Guide on this screen: 1888's
+# Notifications screen's own parts (its heading, its tick box, its line of
+# text), a tick box a cheat, 37 apart from under the line to above the legends.
+CHEAT_ROWS = 12
+
+
+def trainer_screen(scenes, shared):
+    r, root = read(os.path.join(scenes, "hud#OptionsNotifications.xur"))
+    scene = root["children"][0]
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    keep = [kids[i] for i in ("artPanel", "legend_a", "btnB") if i in kids]
+    heading = kids["labelHeading"]
+    heading["props"]["Text"] = "Trainer"
+    keep.append(heading)
+    line = kids["XuiLabel1"]
+    line["props"].update(Id="txtTrainerName", Text="", Height=40.0)
+    keep.append(line)
+    box = kids["chkShow"]
+    rows = ["chkCheat%d" % n for n in range(CHEAT_ROWS)]
+    for n, rid in enumerate(rows):
+        b = copy.deepcopy(box)
+        b["props"].update(Id=rid, Text="", Height=36.0, Position=("V", 144.0, 150.0 + 37.0 * n, 0.0))
+        b["props"].pop("NavUp", None)
+        b["props"].pop("NavDown", None)
+        if n:
+            b["props"]["NavUp"] = rows[n - 1]
+        if n + 1 < len(rows):
+            b["props"]["NavDown"] = rows[n + 1]
+        keep.append(b)
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnTrainer"
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: RetroGuide runs it)
+    scene["props"]["DefaultFocus"] = rows[0]
+    adapt(root, False)
+    own_legend(root, False)
     local_paths(root, shared)
     guidens.point(r, root, SKIN_NAMES)
     return xur5to8.Converter(r).convert(root)
@@ -418,9 +744,27 @@ def deviceselector(scenes, name, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+def find_id(n, id_):
+    for c in n["children"]:
+        if c["props"].get("Id") == id_:
+            return c
+        f = find_id(c, id_)
+        if f:
+            return f
+    return None
+
+
 def createprofile(scenes, name, shared):
     r, root = read(os.path.join(scenes, "cp#" + name))
     keep_all_classes(root)
+    # Save Gamer Profile's "Customize Profile" opens Edit Gamer Profile: named
+    # as that screen's header (the user, 2026-10-17).
+    edit = find_id(root, "editProfileButton") if name == "Congratulations.xur" else None
+    if edit:
+        edit["props"]["Text"] = "Edit Gamer Profile"
+        # Its card: Zone in Gamerscore's place, no Achievements (zone_row).
+        zone_row(root["children"][0], "titlesPlayedLabel", ["GSTextnumber", "GSIcon", "GSText"], "GSTextnumber",
+                 789.0, 200.0, ["achievementsLabel", "achievementsnumber"])
     display_legends(root)
     local_paths(root, shared)
     guidens.point(r, root, SKIN_NAMES)
@@ -435,7 +779,8 @@ def createprofile(scenes, name, shared):
 # editor (a 17559 title, which left SlopDash for the 17559 dashboard: the user,
 # 2026-10-15) can't be reached. 17559's scenes: Assets/17559/gp (from the
 # console's flash).
-GAMERPROFILE = ("808_editProfile.xur",)
+GAMERPROFILE = ("808_editProfile.xur", "807_EditGamerTile.xur", "809_ChangeGamerTile.xur",
+                "SelectGamerzone.xur", "GamerZoneInfo.xur")
 SCHEMA_17559 = xur.Schema(os.path.join(HERE, "xui_schema_17559.txt"))
 
 
@@ -445,6 +790,19 @@ def read17559(path):
     extra = {"HUDScene": guideskin.HUD_SCENE,
              "XuiGamerCard": ("XuiControl", [xur.Prop(0, "P0", xur.STRING, 0), xur.Prop(1, "P1", xur.STRING, 0)])}
     return xur8.Reader(open(path, "rb").read(), SCHEMA_17559, extra).root()[0]
+
+
+FIGURE_POINTS = []      # an 1888 figure's outline, for stand-in figures (gamerprofile)
+
+
+def first_points(n):
+    for c in n["children"]:
+        if c["class"] == "XuiFigure" and c["props"].get("Points"):
+            return c["props"]["Points"]
+        p = first_points(c)
+        if p:
+            return p
+    return None
 
 
 def add_missing(mine, theirs):
@@ -463,17 +821,86 @@ def add_missing(mine, theirs):
             props["ClassOverride"] = c["props"]["ClassOverride"]
         if c["class"] in ("XuiButton", "XuiNavButton"):
             props["Enabled"] = False
-        stand_in = node(c["class"] if c["class"] in SCHEMA.bases else "XuiControl", cid, 40, 40, **props)
+        # A figure needs its outline: one without points crashed the
+        # dashboard (xam 17559 8178313C, reading the null points while
+        # scaling them: GamerCardBackground on Edit Gamer Profile and Change
+        # Gamer Picture, the user, 2026-10-17). 1888's own outline, borrowed.
+        if c["class"] == "XuiFigure" and FIGURE_POINTS:
+            props["Points"] = FIGURE_POINTS[0]
+        stand_in = node(c["class"] if c["class"] in SCHEMA.bases or c["class"] in EXTRA else "XuiControl", cid, 40, 40, **props)
         add_missing(stand_in, c)
         mine["children"].append(stand_in)
 
 
+def offline_online_rows(root):
+    """Every profile gets 1888's online rows (RetroGuide GpOnlineRows: Motto and
+    Gamer Zone for offline profiles too, the user, 2026-10-17). Their Gamertag
+    row renames the profile there (Profile Name's slot): labelled so. Privacy
+    Settings is Xbox Live's, and 17559 never looks it up: hidden."""
+    g = find_id(root, "onlineButtonGroup")
+    if not g:
+        return
+    tag, privacy = find_id(g, "gamerTagButton"), find_id(g, "privacySettingsButton")
+    if tag:
+        tag["props"]["Text"] = "Profile Name"
+        tag["props"].pop("NavDown", None)
+    if privacy:
+        privacy["props"].update(Show=False, Enabled=False, Position=OFF)
+        privacy["props"].pop("NavUp", None)
+
+
+def show_motto(root):
+    """The profile's motto, which 17559's code writes into labMotto (a hidden
+    stand-in here, so a saved motto showed nowhere: the user, 2026-10-17):
+    shown under 1888's gamer card, as a plain label like Save Gamer Profile's
+    text (no visual: the skin's default). The card draws its Status panel
+    below its own 134 high box, down to y 464 (the console's screen,
+    2026-10-17: the motto at the box's foot sat on "Status"): under that."""
+    lab = find_id(root, "labMotto")
+    card = find_id(root, "gamerCard")
+    if not lab or not card:
+        return
+    cx, cy = card["props"]["Position"][1], card["props"]["Position"][2]
+    lab["props"].update(Show=True, Position=("V", cx + 6.0, 472.0, 0.0),
+                        Width=card["props"]["Width"] - 12.0, Height=37.0)
+
+
+def add_done(root):
+    """Edit Gamer Profile's Done (the user, 2026-10-17: Save Gamer Profile has
+    one, this screen had only B): a row under each button group's last, as
+    that row (its visual, size, spacing), going where B goes (RetroGuide)."""
+    for group in ("offlineButtonGroup", "onlineButtonGroup"):
+        g = find_id(root, group)
+        if not g or find_id(g, "doneButton"):
+            continue
+        rows = [c for c in g["children"] if c["class"] == "XuiButton" and c["props"].get("Show", True) and
+                c["props"].get("Position") != OFF]      # (not the stand-ins: add_missing)
+        last = rows[-1]
+        y = last["props"]["Position"][2] if last["props"].get("Position") else 0.0
+        step = 45.0
+        done = copy.deepcopy(last)
+        done["props"]["Id"] = "doneButton"
+        done["props"]["Text"] = "Done"
+        done["props"]["Position"] = ("V", 0.0, y + step, 0.0)
+        done["props"]["NavUp"] = last["props"]["Id"]
+        done["props"].pop("NavDown", None)
+        last["props"]["NavDown"] = "doneButton"
+        g["children"].append(done)
+        g["props"]["Height"] = max(g["props"].get("Height", 0.0), y + step + done["props"].get("Height", 47.0))
+
+
 def gamerprofile(scenes, name, shared):
+    if not FIGURE_POINTS:
+        FIGURE_POINTS.append(first_points(read(os.path.join(scenes, "gp#809_ChangeGamerTile.xur"))[1]))
     r, root = read(os.path.join(scenes, "gp#" + name))
     keep_all_classes(root)
     theirs = read17559(os.path.join(HERE, "..", "Assets", "17559", "gp", name))
     for mine_scene, their_scene in zip(root["children"], theirs["children"]):
         add_missing(mine_scene, their_scene)
+    if name == "808_editProfile.xur":
+        offline_online_rows(root)
+        add_done(root)
+        show_motto(root)
     display_legends(root)
     local_paths(root, shared)
     guidens.point(r, root, SKIN_NAMES)
@@ -520,7 +947,7 @@ def vk_legends(scene, texts):
             continue
         p = c["props"]
         p["Show"], p["Text"], p["Visual"] = True, text, LEGEND_VISUAL[alias]
-        fx, fy = LEGEND_AT[alias]
+        fx, fy = LEGEND_AT_FULL[alias]          # (the keyboard is a Full screen)
         p["Position"] = ("V", (fx - HOST_AT[0]) / HOST_SCALE, (fy - HOST_AT[1]) / HOST_SCALE, 0.0)
         p["Width"], p["Height"] = LEGEND_SIZE
         p["Scale"] = ("V", 1.0 / HOST_SCALE, 1.0 / HOST_SCALE, 1.0)
@@ -630,6 +1057,29 @@ def notify(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+def zone_row(parent, label_like, gs_parts, value_like, value_at, value_width, hide):
+    """A card's Gamerscore row as its Zone row (the user, 2026-10-17: a new
+    profile's gamerscore and achievements say nothing; the zone does): the
+    Gamerscore parts and the Achievements row hidden; a "Zone" label made as
+    the card's other row labels (label_like, at the Gamerscore row's height),
+    and its value "zoneValue" as the card's numbers (value_like), filled in by
+    RetroGuide (CardZoneInto)."""
+    kids = {c["props"].get("Id"): c for c in parent["children"]}
+    y = kids[gs_parts[0]]["props"]["Position"][2]
+    for i in gs_parts + hide:
+        kids[i]["props"]["Show"] = False
+    label = copy.deepcopy(kids[label_like])
+    label["props"].update(Id="zoneLabel", Text="Zone")
+    p = label["props"]["Position"]
+    label["props"]["Position"] = ("V", p[1], y, p[3])
+    value = copy.deepcopy(kids[value_like])
+    value["props"].update(Id="zoneValue", Text="", Width=float(value_width))
+    q = value["props"]["Position"]
+    value["props"]["Position"] = ("V", value_at, y, q[3])
+    value["props"].pop("Show", None)
+    parent["children"] += [label, value]
+
+
 def gamercard(scenes, shared):
     """1888's gamer card, for 17559's GamerCardScene code to fill. That code
     requires two parts 1888's card never had (extendedScene's richPresenceText
@@ -641,6 +1091,10 @@ def gamercard(scenes, shared):
         node("XuiImage", "consoleTypeImage", 95, 95, Show=False),
         node("XuiImage", "gameImage", 42, 42, Show=False),
     ]
+    # The offline card (Edit Gamer Profile's): Zone in Gamerscore's place.
+    off = find(root, "offlineBaseScene")
+    zone_row(off, "titlesPlayedLabel", ["credText", "GSIcon", "GSText"], "credText", 125.0, 286.0,
+             ["achievementsText", "achievementsLabel"])
     local_paths(root, shared)
     guidens.point(r, root, SKIN_NAMES)
     return xur5to8.Converter(r).convert(root)
@@ -679,8 +1133,61 @@ def skin(scenes, shared):
             box["props"]["Id"] = guidens.PREFIX + name[len(guidens.PREFIX) + 3:]      # B8_MessageBox3
             root["children"].append(box)
             SKIN_NAMES.add(box["props"]["Id"])
+    recorder_visuals(root)
     local_paths(root, shared)
     return xur5to8.Converter(r).convert(root)
+
+
+# The recorder panel's tiles fill the panel's width (the user's mockup,
+# 2026-10-20), which the music panel's fixed-size tile can't: the Select Music
+# bar (btn_single, which stretches) with an icon in it. Its label: 1888's plain
+# label at Select Music's size (20 points: the user, 2026-10-20).
+# Five tiles since Screenshot (2026-10-22): (406 - 2 x 7 - 4 x 4) / 5 wide.
+REC_TILE_W, REC_TILE_H, REC_ICON = 75.2, 38.0, 38.0
+REC_LABEL_PT = 20.0
+REC_FADE = True         # (the icon dims with the tile, as the bar's text does)
+
+
+def recorder_visuals(root):
+    vis = {v["props"].get("Id"): v for v in root["children"] if v["class"] == "XuiVisual"}
+    pre = guidens.PREFIX
+    tile = copy.deepcopy(vis[pre + "btn_single"])
+    tile["props"].update(Id=pre + "recTile", Width=REC_TILE_W, Height=REC_TILE_H)
+    dw, dh = REC_TILE_W - 420.0, REC_TILE_H - 42.0
+    for c in tile["children"]:
+        p = c["props"]
+        a = p.get("Anchor", 0)                  # 1 left, 2 top, 4 right, 8 bottom
+        if "Width" in p and a & 5 == 5:
+            p["Width"] += dw
+        if "Height" in p and a & 10 == 10:
+            p["Height"] += dh
+        elif a & 8 and "Position" in p:
+            at = p["Position"]
+            p["Position"] = ("V", at[1], at[2] + dh, at[3])
+    # The icon, from the music tile (its presenter), centred; dimmed as the
+    # bar's text is when the tile's disabled (Stop, not recording).
+    music = vis[pre + "xuiButtonImageCenteredMusic"]
+    icon = copy.deepcopy(next(c for c in music["children"] if c["props"].get("Id") == "XuiImagePresenter1"))
+    icon["props"].update(Width=REC_ICON, Height=REC_ICON, Position=("V", (REC_TILE_W - REC_ICON) / 2.0,
+                                                                     (REC_TILE_H - REC_ICON) / 2.0, 0.0))
+    icon["props"].pop("Pivot", None)
+    tile["children"].append(icon)
+    text = next(t for t in tile["raw_timelines"]["timelines"] if t["target"] == "XuiTextPresenter1")
+    if not REC_FADE:
+        text = None
+    fade = copy.deepcopy(text) if text else None
+    if fade:
+        fade["target"] = "XuiImagePresenter1"
+        fade["paths"] = fade["paths"][:1]           # (opacity)
+        fade["keys"] = [(t, i, e, [1.0 if v[0] >= 0.5 else 0.25]) for t, i, e, v in text["keys"]]
+        tile["raw_timelines"]["timelines"].append(fade)
+    label = copy.deepcopy(vis[pre + "XuiLabel"])
+    label["props"]["Id"] = pre + "recLabel"
+    for c in label["children"]:
+        if c["class"] == "XuiTextPresenter":
+            c["props"]["PointSize"] = REC_LABEL_PT
+    root["children"] += [tile, label]
+    SKIN_NAMES.update(("recTile", "recLabel"))
 
 
 def package_files(path):
@@ -688,9 +1195,18 @@ def package_files(path):
     return [(n, d[o:o + s]) for n, o, s in xzp.entries(d)]
 
 
+ZONE_ICONS = ("ico_32x_Zone_RR.png", "ico_32x_Zone_Pro.png", "ico_32x_Zone_Family.png",
+              "ico_32x_Zone_Underground.png")
+
+
 def build(scenes, modules):
     files = []
     shared = set()
+    # The gamer zones' icons: 17559's code asks for them by these names
+    # (gamerprofile 90103118..90103200: sharedres://ico_32x_Zone_*.png) and got
+    # 17559's art; 1888's own (its xam shrdres.bin), which RetroGuide answers
+    # with (the zone list's pictures: the user, 2026-10-17).
+    shared.update(ZONE_ICONS)
     skin_data = skin(scenes, shared)              # first: the screens point at its names
     files.append(("skin.xur", skin_data))
     files.append(("hudbkgnd.xur", frame(scenes, shared)))
@@ -718,6 +1234,14 @@ def build(scenes, modules):
     for name in sorted(os.listdir(scenes)):
         if name.startswith("hud#") and name.endswith(".xur"):
             files.append((name[4:], screen(scenes, name[4:], shared)))
+    files.append(("Recorder.xur", recorder_screen(scenes, shared)))
+    files.append(("Streaming.xur", streaming_screen(scenes, shared)))
+    files.append(("Plugins.xur", plugins_screen(scenes, shared)))
+    files.append(("Trainer.xur", trainer_screen(scenes, shared)))
+    # The recorder panel's icons (tools/recorder_icons.py, kept in plugin/art).
+    art = os.path.join(HERE, "..", "plugin", "art")
+    for name in ("recRecord.png", "recStop.png", "recShot.png", "recStream.png", "recSettings.png"):
+        files.append((name, open(os.path.join(art, name), "rb").read()))
     have = {n.lower() for n, _ in files}
     # Their art: hud's and the skin's own files, then xam's (sounds, images).
     for pkg in (os.path.join(modules, "hud", "hud.bin"), os.path.join(modules, "huduiskin", "skin.bin"),
@@ -729,6 +1253,9 @@ def build(scenes, modules):
             files.append((n, data))
             have.add(low)
     shrd = {n.lower(): (n, data) for n, data in package_files(os.path.join(modules, "xam", "shrdres.bin"))}
+    # 1888's gamer pictures (64_<picture key>.png): RetroGuide shows the
+    # profile's own on the gamer card, by the key it reads from the profile.
+    shared.update(n for n, _ in shrd.values() if n.lower().startswith("64_fffe07d1"))
     for name in sorted(shared):
         if name.lower() in have:
             continue

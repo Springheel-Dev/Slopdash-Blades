@@ -22,5 +22,17 @@ void Blades1888Back();
 // A screen was opened from one open over the blades: play its frames now.
 void Blades1888ScreenOpened();
 
+// Screens opened one over another in one go (the Xbox theme's game screens,
+// blades.opengame: a game's menu, then its screen over it): each counted at
+// its own level, as if opened in turn (the blades only saw the last one, as
+// a first level: its screen was drawn over the blade still showing).
+// `focus`: what had the focus on the blades before (its blade's content is
+// hidden while they're open, as a press on a blade's button hides it).
+void Blades1888ScreensOpened(HXUIOBJ first, HXUIOBJ second, HXUIOBJ focus);
+
 // Test automation: the console's box SlopDash has open, if any, closed unanswered.
 void Blades1888CancelBox();
+
+// The Guide closed: the gamer cards' picture, gamerscore and zone filled again
+// from what the Guide read from the profile (it may have changed them there).
+void RefreshGamerCards1888();

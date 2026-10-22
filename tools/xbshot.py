@@ -73,24 +73,33 @@ FORMAT_8888 = 0x18280186     # the front buffer's format code with SlopDash's 8-
 
 
 def pick_format(info, buf):
-    """The decoding whose picture is smoother (neighbouring pixels closer).
-    A known format code wins: a smooth full-screen picture (a gradient, in
-    the picture viewer) fooled the guess into 10:10:10:2 stripes."""
-    if info.get("format") == FORMAT_8888:
-        return px_8888
+    """8:8:8:8 or 2:10:10:10. XBDM reports the same format code for both
+    (SlopDash's 8-bit buffer and Halo 3's 10-bit one, 2026-10-21), so the
+    pixels decide. 2:10:10:10 needs both: its 2 alpha bits (the top of the
+    word) all one value, and the clearly smoother picture. Measured on real
+    frames: Halo 3, alpha bits 100% one value and 2:10:10:10 0.18x as rough;
+    SlopDash, its top bits 73% one value and 2:10:10:10 9.9x as rough. (Smoothness
+    alone was once fooled by a smooth gradient in the picture viewer, and
+    SlopDash's top byte isn't a constant alpha.) Otherwise 8:8:8:8."""
     w, h, mem_w = info["width"], info["height"], info["pitch"] // 4
-    best, score = px_8888, None
-    for fn in (px_8888, px_2101010):
-        total = 0
-        for y in range(8, h - 8, max(1, h // 40)):
-            for x in range(8, w - 9, max(1, w // 40)):
-                a = tiled_offset(x, y, mem_w) * 4
-                c = tiled_offset(x + 1, y, mem_w) * 4
+    top2 = {}
+    rough = {px_8888: 0, px_2101010: 0}
+    for y in range(8, h - 8, max(1, h // 40)):
+        for x in range(8, w - 9, max(1, w // 40)):
+            a = tiled_offset(x, y, mem_w) * 4
+            c = tiled_offset(x + 1, y, mem_w) * 4
+            if c + 4 > len(buf) or a + 4 > len(buf):
+                continue
+            top2[buf[a + 3] >> 6] = top2.get(buf[a + 3] >> 6, 0) + 1
+            for fn in rough:
                 pa, pc = fn(buf[a:a + 4]), fn(buf[c:c + 4])
-                total += sum(abs(i - j) for i, j in zip(pa, pc))
-        if score is None or total < score:
-            best, score = fn, total
-    return best
+                rough[fn] += sum(abs(i - j) for i, j in zip(pa, pc))
+    if not top2:
+        return px_8888
+    alpha_constant = max(top2.values()) >= 0.99 * sum(top2.values())
+    if alpha_constant and rough[px_2101010] < 0.5 * rough[px_8888]:
+        return px_2101010
+    return px_8888
 
 
 def save(out, info, buf):

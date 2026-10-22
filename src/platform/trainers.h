@@ -21,8 +21,16 @@ struct Found
     bool valid;
     trainer::Info info;             // when valid
     std::string error;              // why not, when not
+    trainer::Fit fit;               // for the game as it is (kFits, kWrongUpdate, kUnknownUpdate)
 };
 
+// The installed game: which release it is (its package's or executable's
+// header) and the title update switched on (the number in its file's name,
+// tuNNNNNNNN_...; 0 for none, -1 if the files' names don't tell).
+trainer::GameVersion VersionOf(unsigned titleId);
+
+// The game's trainers. Ones for another release of it are left out (as
+// Aurora does); ones for another title update are listed with their fit.
 std::vector<Found> Find(unsigned titleId);
 std::string Folder(unsigned titleId);           // game:\Trainers\<TitleID>
 

@@ -382,6 +382,134 @@ void ApplyScope()
         }
 }
 
+// --- Pictures from elsewhere (the user, 2026-10-22: "a fallback parser that
+// looks up other game directory for images") ------------------------------------
+// For a game with no picture of its own, after the walk: a picture beside it
+// (an extracted game's or homebrew's folder: a cover, box art or icon file, or
+// else any one picture there), then the title's own tile from another package
+// with its title ID (a title update, downloadable content, a saved game: each
+// STFS header carries the title's picture). With none, the views show 1888's
+// games icon (main.cpp TextureLoader).
+
+bool IsPicture(const std::string& name, bool* png)
+{
+    size_t dot = name.find_last_of('.');
+    if (dot == std::string::npos)
+        return false;
+    const char* ext = name.c_str() + dot;
+    *png = !_stricmp(ext, ".png");
+    return *png || !_stricmp(ext, ".jpg") || !_stricmp(ext, ".jpeg");
+}
+
+bool PictureBeside(library::Game& g)
+{
+    size_t slash = g.path.find_last_of('\\');
+    size_t n = g.path.size();
+    bool executable = n > 4 && (!_stricmp(g.path.c_str() + n - 4, ".xex") || !_stricmp(g.path.c_str() + n - 4, ".xbe"));
+    if (!executable || slash == std::string::npos)
+        return false;
+    std::string dir = g.path.substr(0, slash);
+    static const char* const kNames[] = { "cover", "boxart", "front", "folder", "icon", "default", "title", "logo" };
+    std::string best, any;
+    int bestRank = 99;
+    bool bestPng = false, anyPng = false;
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    do
+    {
+        bool png = false;
+        std::string name = fd.cFileName;
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || name[0] == '.' || fd.nFileSizeHigh ||
+            fd.nFileSizeLow > 4 * 1024 * 1024 || !IsPicture(name, &png))
+            continue;
+        std::string stem = name.substr(0, name.find_last_of('.'));
+        for (int r = 0; r < (int)(sizeof(kNames) / sizeof(kNames[0])); r++)
+            if (!_stricmp(stem.c_str(), kNames[r]) && r < bestRank)
+            {
+                bestRank = r;
+                best = dir + "\\" + name;
+                bestPng = png;
+            }
+        if (any.empty())
+        {
+            any = dir + "\\" + name;
+            anyPng = png;
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    std::string file = best.empty() ? any : best;
+    bool png = best.empty() ? anyPng : bestPng;
+    if (file.empty())
+        return false;
+    if (png && ReadHead(file, 0, g.icon) && !g.icon.empty())
+        return true;
+    g.icon.clear();
+    g.art = file;                       // (a JPEG: XUI's own loader reads it, by path)
+    return true;
+}
+
+bool TileElsewhere(library::Game& g)
+{
+    if (!g.titleId)
+        return false;
+    char tid[12];
+    _snprintf_s(tid, sizeof(tid), _TRUNCATE, "%08X", g.titleId);
+    static const char* const kRoots[] = { "hdd:\\Content", "usb:\\Content" };
+    int looked = 0;
+    for (size_t r = 0; r < sizeof(kRoots) / sizeof(kRoots[0]); r++)
+    {
+        WIN32_FIND_DATAA owner;
+        HANDLE ho = FindFirstFileA((std::string(kRoots[r]) + "\\*").c_str(), &owner);
+        if (ho == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            if (!(owner.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || strlen(owner.cFileName) != 16)
+                continue;
+            std::string title = std::string(kRoots[r]) + "\\" + owner.cFileName + "\\" + tid;
+            WIN32_FIND_DATAA type;
+            HANDLE ht = FindFirstFileA((title + "\\*").c_str(), &type);
+            if (ht == INVALID_HANDLE_VALUE)
+                continue;
+            do
+            {
+                if (!(type.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || type.cFileName[0] == '.')
+                    continue;
+                std::string kind = title + "\\" + type.cFileName;
+                WIN32_FIND_DATAA pkg;
+                HANDLE hp = FindFirstFileA((kind + "\\*").c_str(), &pkg);
+                if (hp == INVALID_HANDLE_VALUE)
+                    continue;
+                do
+                {
+                    if ((pkg.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || pkg.cFileName[0] == '.' || ++looked > 40)
+                        continue;
+                    std::string file = kind + "\\" + pkg.cFileName;
+                    std::vector<unsigned char> head;
+                    library::ContentHeader c;
+                    if (_stricmp(file.c_str(), g.path.c_str()) && ReadHead(file, library::kStfsHeaderBytes, head) &&
+                        !head.empty() && library::ReadContentHeader(&head[0], head.size(), c) &&
+                        c.titleId == g.titleId && !c.titleIcon.empty())
+                    {
+                        g.icon = c.titleIcon;
+                        FindClose(hp);
+                        FindClose(ht);
+                        FindClose(ho);
+                        Log("library: %S: its picture from %s", g.name.c_str(), file.c_str());
+                        return true;
+                    }
+                } while (FindNextFileA(hp, &pkg));
+                FindClose(hp);
+            } while (FindNextFileA(ht, &type));
+            FindClose(ht);
+        } while (FindNextFileA(ho, &owner));
+        FindClose(ho);
+    }
+    return false;
+}
+
 // The drives walked, everything found put in `found`, by name.
 void WalkAll(std::vector<library::Game>& found)
 {
@@ -410,6 +538,9 @@ void WalkAll(std::vector<library::Game>& found)
     }
     g_place = kPlaceGames;
     g_found = NULL;
+    for (size_t i = 0; i < found.size(); i++)
+        if (found[i].icon.empty() && !PictureBeside(found[i]))
+            TileElsewhere(found[i]);
     std::sort(found.begin(), found.end(), ByName);
     Log("library: %u games in %u ms", (unsigned)found.size(), (unsigned)(GetTickCount() - t0));
     for (size_t i = 0; i < found.size(); i++)

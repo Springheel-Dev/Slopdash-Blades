@@ -606,6 +606,107 @@ public:
     }
 };
 
+// --- Presets (Customize > Presets): a look in one choice, set on Colours ----------
+// Dark Mode (the user, 2026-10-17): each blade its own colour darker, the
+// frames darker, the background black; 1888's shading and shines kept
+// (platform/blade_colours.cpp, "Dark").
+class BladePresetsScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Presets"; }
+    const wchar_t* CurrentHeading() { return L"Theme"; }
+    std::wstring Current() { return L"Blades Homebrew"; }
+    void Rebuild()
+    {
+        items.clear();
+        items.push_back(L"Original");
+        items.push_back(L"Dark Mode");
+    }
+    std::wstring About(int i)
+    {
+        return i == 0 ? L"The launch dashboard's own colours.\r\n\r\nA: set. Y: apply (SlopDash restarts)."
+                      : L"Each blade in its own colour, darker. Darker frames, a black background.\r\n\r\n"
+                        L"A: set. Y: apply (SlopDash restarts).";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        int dark = BladeColourIndex(L"Dark"), black = BladeColourIndex(L"Black");
+        for (int p = 0; p < BladeColourParts(); p++)
+            SetBladeColourChoice(p, i == 0 ? 0 : p == BladeColourParts() - 1 ? black : dark);
+        g_generation++;
+        SetStatus(scene, i == 0 ? L"Original set. Y applies." : L"Dark Mode set. Y applies.");
+    }
+    const wchar_t* YLabel() { return L"Apply"; }
+    void Y(HXUIOBJ, int)
+    {
+        RestartForBladeColours();
+    }
+};
+
+// --- Gamer Card (Customize > Gamer Card): the card's look -------------------------
+// 1888's own variations (the user, 2026-10-17): the Xbox Live Gold banner, the
+// Silver one, or the offline card. The dashboard's cards change at once; the
+// Guide's next time it opens.
+class GamerCardStyleScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Gamer Card"; }
+    const wchar_t* CurrentHeading() { return L"Gamer Card"; }
+    std::wstring Current() { return GamerCardStyleName(GamerCardStyle()); }
+    void Rebuild()
+    {
+        int now = GamerCardStyle();
+        items.clear();
+        for (int i = 0; i < GamerCardStyles(); i++)
+            items.push_back(std::wstring(GamerCardStyleName(i)) + (i == now ? L"  (Selected)" : L""));
+    }
+    int Initial() { return GamerCardStyle(); }
+    std::wstring About(int i)
+    {
+        if (i == 0)
+            return L"The gold Xbox Live banner.";
+        return i == 1 ? L"The silver Xbox Live banner." : L"1888's offline card: Gamerscore, Games, Achievements.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        SetGamerCardStyle(i);
+        RefreshGamerCards1888();
+        g_generation++;
+        SetStatus(scene, std::wstring(L"Gamer card: ") + GamerCardStyleName(i) + L".");
+    }
+};
+
+// --- Customize (System > Themes > X on Blades Homebrew) ---------------------------
+class BladesCustomizeScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Customize"; }
+    const wchar_t* CurrentHeading() { return L"Theme"; }
+    std::wstring Current() { return L"Blades Homebrew"; }
+    void Rebuild()
+    {
+        items.clear();
+        items.push_back(L"Colours");
+        items.push_back(L"Presets");
+        items.push_back(std::wstring(L"Gamer Card: ") + GamerCardStyleName(GamerCardStyle()));
+    }
+    std::wstring About(int i)
+    {
+        if (i == 0)
+            return L"Each blade's colour, the frames and the background.";
+        return i == 1 ? L"A whole look in one choice: Dark Mode." : L"Xbox Live Gold, Silver, or the offline card.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (i == 0)
+            OpenListScreen(scene, new BladeColoursScreen());
+        else if (i == 1)
+            OpenListScreen(scene, new BladePresetsScreen());
+        else
+            OpenListScreen(scene, new GamerCardStyleScreen());
+    }
+};
+
 // --- Themes (System > Themes) ---------------------------------------------------
 class ThemesScreen : public ListScreen
 {
@@ -662,7 +763,7 @@ public:
     {
         const ThemeInfo& t = Themes()[i];
         if (std::string(t.id) == "blades1888")
-            OpenListScreen(scene, new BladeColoursScreen());
+            OpenListScreen(scene, new BladesCustomizeScreen());
         else if (std::string(t.id) == "blades")
             OpenListScreen(scene, new BladesOptionsScreen());
         else
@@ -1061,6 +1162,7 @@ HRESULT OpenLibrarySettings(HXUIOBJ from)
 #include "theme/game_menu.inc"
 #include "theme/store_screens.inc"
 #include "theme/ra_screen.inc"
+#include "theme/services_screen.inc"
 
 // --- The scene and its list -------------------------------------------------------
 const wchar_t* const kLanguageNames[] = { L"English", L"Japanese", L"German", L"French", L"Spanish", L"Italian",

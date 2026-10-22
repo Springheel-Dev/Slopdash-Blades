@@ -48,11 +48,19 @@ HRESULT OpenStoreDownloads(HXUIOBJ from);
 HRESULT OpenStoreRepos(HXUIOBJ from);
 // RetroAchievements' sign-in and account (theme/ra_screen.inc).
 HRESULT OpenRetroAchievements(HXUIOBJ from);
+// Network Settings > Join a Service: XLink Kai, in progress (theme/services_screen.inc).
+HRESULT OpenJoinService(HXUIOBJ from);
 // Where a screen opened from the blades goes is the theme's: the opener
 // navigates to `scene` and returns S_OK (or a failure), or E_NOTIMPL when
 // `from` isn't on its blades.
 typedef HRESULT (*ScreenOpener)(HXUIOBJ from, HXUIOBJ scene);
 void SetScreenOpener(ScreenOpener opener);
+
+// A game's screen the Xbox theme asked Blades for (RetroDash.ini
+// blades.opengame = <title ID>:<achievements|saves|updates|dlc|trainers>,
+// read once and removed): its Game Menu, then that screen. False while the
+// game library isn't ready (asked again later). game_menu.inc.
+bool OpenGameFromBladesSetting(HXUIOBJ from);
 // The on-screen keyboard, XShowKeyboardUI's arguments and result: the theme's
 // own when it has one (the launch theme: 1888's, in its Guide), completing
 // `overlapped` as the system's does; else the system's.
