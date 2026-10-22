@@ -59,8 +59,9 @@ def node(cls, id_, x, y, w, h, **props):
     return {"class": cls, "props": p, "children": [], "has_children": False}
 
 
-def main():
-    src, out = sys.argv[1], sys.argv[2]
+def main(src=None, out=None):
+    if src is None:             # (the command line; the importer passes them)
+        src, out = sys.argv[1], sys.argv[2]
     r = xur.Reader(open(src, "rb").read(), SCHEMA, dict(EXTRA))
     root = xur5to8.resolve(r, r.obj())
     scene = root["children"][0]

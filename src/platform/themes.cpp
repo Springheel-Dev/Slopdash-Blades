@@ -82,6 +82,10 @@ bool SetDefaultTheme(const std::string& id)
 // --- where each theme's dashboard files are -------------------------------------
 std::string ThemeFolder(const std::string& id)
 {
+    std::string stick = std::string(kStickThemesDir) + "\\" + id;
+    DWORD a = GetFileAttributesA(stick.c_str());
+    if (a != (DWORD)-1 && (a & FILE_ATTRIBUTE_DIRECTORY))
+        return stick;
     return std::string(kThemesDir) + "\\" + id;
 }
 
