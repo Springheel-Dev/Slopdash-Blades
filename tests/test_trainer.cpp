@@ -57,6 +57,58 @@ int main(int argc, char** argv)
     Check(!ParseText("{\"x\": 1,}", v) && !ParseText("{\"x\" 1}", v) && !ParseText("[1, 2", v), "rejects broken JSON");
     Check(!ParseText("{\"x\": 1} y", v), "rejects text after the value");
 
+    // Which games a trainer suits (Aurora 0.7b's rule: trainer::Check).
+    {
+        trainer::Info t;
+        t.titleId = 0x4D5307E6;
+        t.mediaId = t.baseVersion = t.discNum = 0xFFFFFFFF;    // any
+        t.titleUpdates.push_back(3);
+        trainer::GameVersion g;
+        g.titleId = 0x4D5307E6;
+        g.mediaId = 0x699E0227;
+        g.discNum = 1;
+        g.titleUpdate = 3;
+        Check(trainer::Check(t, g) == trainer::kFits, "fits: the same title, any release, title update 3");
+        g.titleUpdate = 0;
+        Check(trainer::Check(t, g) == trainer::kWrongUpdate, "wrong update: the game has none");
+        g.titleUpdate = -1;
+        Check(trainer::Check(t, g) == trainer::kUnknownUpdate, "unknown update");
+        g.titleUpdate = 3;
+        t.mediaId = 0x11111111;
+        Check(trainer::Check(t, g) == trainer::kOtherGame, "another release (media ID)");
+        t.mediaId = 0x699E0227;
+        Check(trainer::Check(t, g) == trainer::kFits, "this release");
+        g.titleId = 0x4D5307DC;
+        Check(trainer::Check(t, g) == trainer::kOtherGame, "another title");
+        g.titleId = 0x4D5307E6;
+        t.titleUpdates.clear();
+        Check(trainer::Check(t, g) == trainer::kWrongUpdate, "no list: only the game without an update");
+        g.titleUpdate = 0;
+        Check(trainer::Check(t, g) == trainer::kFits, "no list, no update");
+        Check(t.UpdatesText() == L"No Title Update", "text: none");
+        unsigned list[] = { 4, 0, 1, 2, 3, 7 };
+        t.titleUpdates.assign(list, list + 6);
+        Check(t.UpdatesText() == L"Title Updates 0-4, 7", "text: runs");
+        t.titleUpdates.assign(1, 3);
+        Check(t.UpdatesText() == L"Title Update 3", "text: one");
+    }
+
+    // A shared pack's trainer (optional 2nd argument): "cheats" inside
+    // "metadata", "tuver" a list, -1 for any release.
+    if (argc >= 3)
+    {
+        std::vector<unsigned char> pack = ReadAll(argv[2]);
+        trainer::Info p;
+        std::string perr;
+        Check(!pack.empty() && trainer::Read(&pack[0], pack.size(), p, perr), "reads a pack trainer");
+        if (!perr.empty())
+            printf("        (%s)\n", perr.c_str());
+        printf("        %ls: %u cheats, %ls, media %08X\n", p.name.c_str(), (unsigned)p.cheats.size(),
+               p.UpdatesText().c_str(), p.mediaId);
+        Check(!p.cheats.empty() && p.mediaId == 0xFFFFFFFF && !p.titleUpdates.empty(),
+              "its cheats (in metadata), any release, its title updates");
+    }
+
     // The test trainer
     if (argc < 2)
     {
@@ -73,7 +125,9 @@ int main(int argc, char** argv)
         printf("        (%s)\n", err.c_str());
     Check(info.name == L"SlopDash Test Trainer" && info.author == L"Jakben Imbel" && info.version == L"1.0",
           "metadata");
-    Check(info.titleId == 0x555307D4 && info.discNum == 1 && info.tuVersion == 0, "execinfo");
+    Check(info.titleId == 0x555307D4 && info.discNum == 1 && info.titleUpdates.size() == 1 &&
+              info.titleUpdates[0] == 0,
+          "execinfo");
     Check(info.cheats.size() == 4 && info.cheats[3].button && !info.cheats[0].button, "cheats and their types");
     Check(info.DefaultMask() == 0x5 && info.Toggles() == 3, "default mask 0b0101, 3 toggles");
 

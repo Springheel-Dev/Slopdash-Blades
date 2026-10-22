@@ -176,7 +176,10 @@ HRESULT APIENTRY Proc(HXUIOBJ, XUIMessage*, void*)
 
 // Classes with behaviour: CreateInstance can't tell which class it's creating,
 // so each gets its own instantiation that records its handler.
-enum { kMaxProcClasses = 64 };   // one per class with a handler (1888's Console Settings: 22 of them)
+// (64 filled up as 1888's music area was added, 2026-10-21: every class after
+// the 64th failed to register, the blades' own among them, and the Games and
+// Media blades lost their setup.)
+enum { kMaxProcClasses = 160 };  // one per class with a handler (1888's Console Settings: 22 of them)
 StandInProc g_procs[kMaxProcClasses];
 int g_procCount = 0;
 
@@ -211,7 +214,26 @@ const CreateFn kCreateWithProc[kMaxProcClasses] = {
     CreateWithProc<45>, CreateWithProc<46>, CreateWithProc<47>, CreateWithProc<48>, CreateWithProc<49>,
     CreateWithProc<50>, CreateWithProc<51>, CreateWithProc<52>, CreateWithProc<53>, CreateWithProc<54>,
     CreateWithProc<55>, CreateWithProc<56>, CreateWithProc<57>, CreateWithProc<58>, CreateWithProc<59>,
-    CreateWithProc<60>, CreateWithProc<61>, CreateWithProc<62>, CreateWithProc<63> };
+    CreateWithProc<60>, CreateWithProc<61>, CreateWithProc<62>, CreateWithProc<63>, CreateWithProc<64>,
+    CreateWithProc<65>, CreateWithProc<66>, CreateWithProc<67>, CreateWithProc<68>, CreateWithProc<69>,
+    CreateWithProc<70>, CreateWithProc<71>, CreateWithProc<72>, CreateWithProc<73>, CreateWithProc<74>,
+    CreateWithProc<75>, CreateWithProc<76>, CreateWithProc<77>, CreateWithProc<78>, CreateWithProc<79>,
+    CreateWithProc<80>, CreateWithProc<81>, CreateWithProc<82>, CreateWithProc<83>, CreateWithProc<84>,
+    CreateWithProc<85>, CreateWithProc<86>, CreateWithProc<87>, CreateWithProc<88>, CreateWithProc<89>,
+    CreateWithProc<90>, CreateWithProc<91>, CreateWithProc<92>, CreateWithProc<93>, CreateWithProc<94>,
+    CreateWithProc<95>, CreateWithProc<96>, CreateWithProc<97>, CreateWithProc<98>, CreateWithProc<99>,
+    CreateWithProc<100>, CreateWithProc<101>, CreateWithProc<102>, CreateWithProc<103>, CreateWithProc<104>,
+    CreateWithProc<105>, CreateWithProc<106>, CreateWithProc<107>, CreateWithProc<108>, CreateWithProc<109>,
+    CreateWithProc<110>, CreateWithProc<111>, CreateWithProc<112>, CreateWithProc<113>, CreateWithProc<114>,
+    CreateWithProc<115>, CreateWithProc<116>, CreateWithProc<117>, CreateWithProc<118>, CreateWithProc<119>,
+    CreateWithProc<120>, CreateWithProc<121>, CreateWithProc<122>, CreateWithProc<123>, CreateWithProc<124>,
+    CreateWithProc<125>, CreateWithProc<126>, CreateWithProc<127>, CreateWithProc<128>, CreateWithProc<129>,
+    CreateWithProc<130>, CreateWithProc<131>, CreateWithProc<132>, CreateWithProc<133>, CreateWithProc<134>,
+    CreateWithProc<135>, CreateWithProc<136>, CreateWithProc<137>, CreateWithProc<138>, CreateWithProc<139>,
+    CreateWithProc<140>, CreateWithProc<141>, CreateWithProc<142>, CreateWithProc<143>, CreateWithProc<144>,
+    CreateWithProc<145>, CreateWithProc<146>, CreateWithProc<147>, CreateWithProc<148>, CreateWithProc<149>,
+    CreateWithProc<150>, CreateWithProc<151>, CreateWithProc<152>, CreateWithProc<153>, CreateWithProc<154>,
+    CreateWithProc<155>, CreateWithProc<156>, CreateWithProc<157>, CreateWithProc<158>, CreateWithProc<159>  };
 
 bool RegisterOne(const StandInInfo& info, CreateFn create, PFN_OBJECT_PROC proc)
 {
@@ -263,7 +285,10 @@ int RegisterStandIns(const StandInInfo* table, int count)
 bool RegisterStandInWithProc(const StandInInfo& info, StandInProc proc)
 {
     if (g_procCount >= kMaxProcClasses)
+    {
+        Log("stand-ins: no handler slot left for %S (%d used): raise kMaxProcClasses", info.name, g_procCount);
         return false;
+    }
     g_procs[g_procCount] = proc;
     if (!RegisterOne(info, kCreateWithProc[g_procCount], ProcWithHandler))
         return false;

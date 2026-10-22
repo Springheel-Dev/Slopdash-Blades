@@ -24,6 +24,7 @@
 // What happened is kept in memory (g_log), read over XBDM.
 
 #include <xtl.h>
+#include <xmp.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -177,7 +178,22 @@ void Log(const char* fmt, ...)
 
 // The log so far, written to RetroGuide:\RetroGuide.log (whole, each time): at
 // the steps a crash could follow (sign-in), so what led up to it survives.
+// Asked for (FlushLog) on the Guide's own thread, written by the automation
+// thread (Guide1888.inc AutoThread, every 30 ms): written there, each one held
+// the Guide up for tens of milliseconds - a USB write of the whole log, on
+// frame notifications too (the Guide's timing, 2026-10-17: up to 99 ms).
+// Now not written at all: from the automation thread (0.86-0.96) the write got
+// stuck in the stick's file system, as 0.4-0.8's log thread did, and the
+// automation thread with it - its commands (the recorder's test), the Guide's
+// open and closed, Done's close (2026-10-18). The log is read from memory
+// over XBDM (g_log); WriteLogNow stays for a test that wants the file.
+volatile LONG g_flushWanted = 0;
+
 void FlushLog()
+{
+}
+
+void WriteLogNow()
 {
     HANDLE h = CreateFileA("RetroGuide:\\RetroGuide.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0,
                            NULL);
@@ -284,6 +300,9 @@ bool Pointer(DWORD p)
 }
 
 volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (BladeFull)
+#include "Plugins.inc"
+#include "Recorder.inc"
+#include "Trainers.inc"
 #include "Guide1888.inc"
 
 DWORD Rebuild1888(PVOID)
@@ -484,25 +503,50 @@ void VkKeepKeys()
     Log("keyboard keys: Space and Backspace stay 1888's");
 }
 
+// --- No avatar picker at sign-in (17559 xam) ------------------------------------
+// Signing in a profile with no avatar opened 17559's "Express yourself with an
+// avatar" (Guide.AvatarMiniCreator.xex; the user, 2026-10-17): 1888 had no
+// avatars. xam 816C45F8 asks the Guide for it (request 21018h, the case at
+// 816C7A58 that loads the module) and returns 5 when the Guide can't take UI
+// (816C4628): it now always does that, before asking.
+const DWORD kAvatarPicker = 0x816C45F8;
+const DWORD kAvatarPickerWas[2] = { 0x7D8802A6, 0x9181FFF8 };   // mflr r12; stw r12, -8(r1)
+const DWORD kAvatarPickerNow[2] = { 0x38600005, 0x4E800020 };   // li r3, 5; blr
+
+void NoAvatarPicker()
+{
+    volatile DWORD* at = (volatile DWORD*)kAvatarPicker;
+    if (at[0] == kAvatarPickerNow[0] && at[1] == kAvatarPickerNow[1])
+        return;
+    if (at[0] != kAvatarPickerWas[0] || at[1] != kAvatarPickerWas[1])
+    {
+        Log("avatar picker: %08X isn't 17559's: left as it is", (unsigned)kAvatarPicker);
+        return;
+    }
+    at[1] = kAvatarPickerNow[1];        // (the return first: never half of it)
+    __dcbst(0, (void*)&at[1]);
+    __sync();
+    at[0] = kAvatarPickerNow[0];
+    __dcbst(0, (void*)at);
+    __sync();
+    __emit(0x4C00012C);                 // isync
+    Log("avatar picker: never shown (%08X)", (unsigned)kAvatarPicker);
+}
+
 // --- Create Profile without an avatar (17559 createprofile.xex) ---------------
-// 1888 had no avatars. After the gamertag, 17559's Create Profile picks the
-// step its "Signing in" screen (AddXboxLive) runs from the page it's on
-// (createprofile 90107FF8): page 0 (the gamertag) step 5, the avatar creator
-// (Guide.AvatarMiniCreator.xex, 90106688); page 5 step 4, the avatar editor
-// title (90106710: 0.57 took that, and the user got the full editor). Step 0
-// runs nothing: the screen's default (90105040), the profile's done-with-no-
-// app (its +2Ch with 0, 0). Page 0 takes step 0. (The module's own address:
-// gamerprofile.xex has the same preferred base, 90100000.)
-const DWORD kCpStepAt = 0x8000;                                  // 90108000 - 90100000
-const DWORD kCpStepWas[3] = { 0x2B1C0000, 0x409A000C, 0x39400005 };   // cmplwi r28, 0; bne; li r10, 5
-const DWORD kCpStepNow = 0x39400000;                             // li r10, 0
-// With no app run, the screen ends Create Profile with code 2 (its +2Ch with
-// flag 0: 90105044), and the console then started the avatar editor title
-// (FFFF07D1) for the profile with no avatar (0.59). After an app it ends with 1
-// (flag 1, as the avatar steps do): that's what it says now.
-const DWORD kCpEndAt = 0x5044;                                   // 90105044
-const DWORD kCpEndWas[3] = { 0x81630000, 0x38A00000, 0x38800000 };    // lwz r11, 0(r3); li r5, 0; li r4, 0
-const DWORD kCpEndNow = 0x38A00001;                              // li r5, 1
+// 1888 had no avatars: name, "Creating profile", then Save Gamer Profile
+// (Congratulations.xur: Done / Customize Profile / Join Xbox Live). 17559's
+// Create Profile, after the gamertag, loads the avatar creator
+// (Guide.AvatarMiniCreator.xex, step 5 at 90106688: its load, 901066B0); when
+// that isn't there, 17559 itself calls XamShowCreateProfileUI(user, 6)
+// (901066EC), which opens Create Profile again at page 6, Save Gamer Profile.
+// The load reads as "not there" (li r3, 0): the console's own way to the
+// screen 1888 had. (0.57-0.60 changed the step and the ending instead: no
+// avatar, but no Save Gamer Profile either - the user, 2026-10-17.)
+// (The module's own address: gamerprofile.xex has the same preferred base.)
+const DWORD kCpLoadAt = 0x66B0;                                  // 901066B0 - 90100000
+const DWORD kCpLoadWas[3] = { 0x386B0A58, 0x480061B9, 0x28030000 };   // addi r3, "Guide.AvatarMiniCreator.xex"; bl load; cmplwi r3, 0
+const DWORD kCpLoadNow = 0x38600000;                             // li r3, 0
 
 void CpNoAvatar()
 {
@@ -512,28 +556,130 @@ void CpNoAvatar()
         Log("create profile: module not found");
         return;
     }
-    volatile DWORD* at = (volatile DWORD*)((DWORD)((const KLDR_ENTRY*)h)->ImageBase + kCpStepAt);
-    if (at[0] == kCpStepNow && at[-1] == kCpStepWas[1] && at[-2] == kCpStepWas[0])
-        return;
-    if (at[-2] != kCpStepWas[0] || at[-1] != kCpStepWas[1] || at[0] != kCpStepWas[2])
+    volatile DWORD* at = (volatile DWORD*)((DWORD)((const KLDR_ENTRY*)h)->ImageBase + kCpLoadAt);
+    if (at[-1] != kCpLoadWas[0] || at[1] != kCpLoadWas[2] || (at[0] != kCpLoadWas[1] && at[0] != kCpLoadNow))
     {
         Log("create profile: %08X isn't 17559's: the avatar step stays", (unsigned)(DWORD)at);
         return;
     }
-    volatile DWORD* end = (volatile DWORD*)((DWORD)((const KLDR_ENTRY*)h)->ImageBase + kCpEndAt);
-    if (end[-1] != kCpEndWas[0] || end[1] != kCpEndWas[2] || (end[0] != kCpEndWas[1] && end[0] != kCpEndNow))
-    {
-        Log("create profile: %08X isn't 17559's: the avatar step stays", (unsigned)(DWORD)end);
+    if (at[0] == kCpLoadNow)
         return;
-    }
-    at[0] = kCpStepNow;
+    at[0] = kCpLoadNow;
     __dcbst(0, (void*)at);
-    end[0] = kCpEndNow;
-    __dcbst(0, (void*)end);
     __sync();
     __emit(0x4C00012C);                 // isync
-    Log("create profile: no avatar step (%08X, ends as after an app: %08X)", (unsigned)(DWORD)at,
-        (unsigned)(DWORD)end);
+    Log("create profile: no avatar creator: Save Gamer Profile next (%08X)", (unsigned)(DWORD)at);
+}
+
+// --- Motto and Gamer Zone for every profile (17559 gamerprofile.xex) ----------
+// 1888's Edit Gamer Profile had Motto and Gamer Zone; 17559 shows them only to
+// Live profiles, an offline one getting Gamer Picture and Profile Name (the
+// user wants them anyway, for nostalgia: 2026-10-17). In its scene set-up
+// (EditProfileScene, 9010CB80 on):
+//   9010CBE4 bt cr0.eq (the profile's flag 4 clear: offline rows) - nop: every
+//            profile gets the online rows;
+//   9010CBE8, 9010CC18 bl xam 2886 (nonzero: the datacenter rows, a stand-in in
+//            1888's screen) - li r3, 0: 1888's online rows;
+//   9010CC54 addi r5, r31, 49Ch (the Gamertag row's slot, for Live's gamertag
+//            change, 9010D030) - 4A0h, Profile Name's slot (9010B308, the
+//            offline path's 9010CE5C): that row, relabelled Profile Name
+//            (tools/guide1888.py), renames the profile as before.
+struct GpWord { DWORD at, was, now; };
+const GpWord kGpOnline[] = {
+    { 0xCBE4, 0x418201F0, 0x60000000 },
+    { 0xCBE8, 0x48019449, 0x38600000 },
+    { 0xCC18, 0x48019419, 0x38600000 },
+    { 0xCC54, 0x38BF049C, 0x38BF04A0 },
+    // Motto (9010C268) and Gamer Zone (9010C540) went on only with the
+    // user's Live bits (90121EC8 & Ch == Ch) and otherwise showed an error
+    // box: their edits, for every profile.
+    { 0xC2A0, 0x409A0240, 0x60000000 },
+    { 0xC568, 0x409A0070, 0x60000000 },
+    // A typed motto (9010D518, the keyboard's answer) went to Xbox Live's
+    // string check first when its setting's entry asks for one (90127378 +
+    // 44 x setting + 8): with no Live its start failed (9010C758) and the
+    // edit ended there, unsaved (the user, 2026-10-17). It's written as a
+    // setting without a check is (9010D5C8: XamUserWriteProfileSettings,
+    // 9010D634).
+    { 0xD548, 0x419A0080, 0x48000080 },
+    // Motto with no motto yet (a new profile's; none at all at 9010C424, or
+    // "" at 9010C448: compared with the empty string at 90100CA4) went to
+    // Xbox Live for the profile's details first (9010C464: 9011DD30, an
+    // answer it waits for) and, with no Live, nothing happened - no keyboard
+    // (the user, 2026-10-17). Both go to the keyboard (9010C44C), as a motto
+    // already set does.
+    { 0xC424, 0x419A0044, 0x48000028 },
+    { 0xC448, 0x4182001C, 0x60000000 },
+    // A profile with no motto showed 17559's "(No motto)" (gamerprofile's
+    // string at 9012D864; 1888 left it blank: the user, 2026-10-17): its
+    // first character ended, an empty string.
+    { 0x2D864, 0x284E6F20, 0x004E6F20 },
+};
+
+void GpOnlineRows()
+{
+    HANDLE h = NULL;
+    if (!NT_OK(XexGetModuleHandle("gamerprofile.xex", &h)) || !h)
+    {
+        Log("gamer profile: module not found");
+        return;
+    }
+    DWORD base = (DWORD)((const KLDR_ENTRY*)h)->ImageBase;
+    // All four or none: each word as 17559 has it, or as patched.
+    for (int i = 0; i < ARRAYSIZE(kGpOnline); i++)
+    {
+        DWORD w = *(volatile DWORD*)(base + kGpOnline[i].at);
+        if (w != kGpOnline[i].was && w != kGpOnline[i].now)
+        {
+            Log("gamer profile: %08X isn't 17559's: offline rows stay", (unsigned)(base + kGpOnline[i].at));
+            return;
+        }
+    }
+    bool changed = false;
+    for (int i = 0; i < ARRAYSIZE(kGpOnline); i++)
+    {
+        volatile DWORD* at = (volatile DWORD*)(base + kGpOnline[i].at);
+        if (*at == kGpOnline[i].now)
+            continue;
+        *at = kGpOnline[i].now;
+        __dcbst(0, (void*)at);
+        changed = true;
+    }
+    __sync();
+    __emit(0x4C00012C);                 // isync
+    if (changed)
+        Log("gamer profile: Motto and Gamer Zone for every profile (%08X)", (unsigned)base);
+    // The zone list's pictures: its table (90103240: per zone the name's and
+    // the description's string, then the picture's path; Recreation, Pro,
+    // Family, Underground) pointed at 17559's redrawn ones
+    // (sharedres://ico_32x_Zone_*.png); now at 1888's, in our package
+    // (g1888::kZones, same order). The list puts them in itself when its
+    // screen starts (9011C008), asking no one (the user saw 17559's, 0.76).
+    const DWORD kIconAt[] = { 0x3254, 0x3260, 0x326C, 0x3278 };
+    const DWORD kIconWas[] = { 0x3200, 0x31B8, 0x3170, 0x3118 };
+    int icons = 0;
+    for (int i = 0; i < ARRAYSIZE(kIconAt); i++)
+    {
+        volatile DWORD* at = (volatile DWORD*)(base + kIconAt[i]);
+        // No picture at all: the 2005 Gamer Zones list was text only (the
+        // user's reference, IGN's screenshot of the launch dashboard,
+        // 2026-10-17); an empty path, so the rows show none.
+        static const WCHAR kNoPicture[] = L"";
+        DWORD now = (DWORD)kNoPicture;
+        if (*at == now)
+            continue;
+        if (*at != base + kIconWas[i])
+        {
+            Log("gamer profile: zone picture %d at %08X isn't 17559's (%08X)", i, (unsigned)(DWORD)at, (unsigned)*at);
+            continue;
+        }
+        *at = now;
+        __dcbst(0, (void*)at);
+        icons++;
+    }
+    __sync();
+    if (icons)
+        Log("gamer profile: %d zone pictures taken out (text only, as 2005's)", icons);
 }
 
 void Vk1888Pages()
@@ -619,7 +765,7 @@ void BladeFull(bool full)
         g1888::PlayNamed(g1888::FrameRoot(), L"RG_HalfToFull", L"RG_EndHalfToFull");
     else
         g1888::PlayNamed(g1888::FrameRoot(), L"RG_FullToHalf", L"RG_EndFullToHalf");
-    Log("1888 Guide: blade %s", full ? "Full (keyboard)" : "Half");
+    Log("1888 Guide: blade %s", full ? "Full" : "Half");
 }
 
 // A screen the console's code opens by name next to one of ours (its base our
@@ -638,6 +784,10 @@ const OurName kOurNames[] = {
     { L"DeviceSelector.xur", L"DS_DeviceSelector.xur", true },
     { L"DeviceFull.xur", L"DS_DeviceFull.xur", true },
     { L"808_editProfile.xur", L"GP_808_editProfile.xur", true },
+    { L"807_EditGamerTile.xur", L"GP_807_EditGamerTile.xur", true },
+    { L"809_ChangeGamerTile.xur", L"GP_809_ChangeGamerTile.xur", true },
+    { L"SelectGamerzone.xur", L"GP_SelectGamerzone.xur", true },
+    { L"GamerZoneInfo.xur", L"GP_GamerZoneInfo.xur", true },
     { L"KeyboardBase.xur", L"VK_KeyboardBase.xur", false },
 };
 
@@ -722,7 +872,18 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             LPCWSTR name = file ? file + 1 : path;
             screen = true;
             if (!_wcsicmp(name, L"808_editProfile.xur"))
+            {
+                GpOnlineRows();
                 mine = L"GP_808_editProfile.xur";
+            }
+            else if (!_wcsicmp(name, L"807_EditGamerTile.xur"))
+                mine = L"GP_807_EditGamerTile.xur";
+            else if (!_wcsicmp(name, L"809_ChangeGamerTile.xur"))
+                mine = L"GP_809_ChangeGamerTile.xur";
+            else if (!_wcsicmp(name, L"SelectGamerzone.xur"))
+                mine = L"GP_SelectGamerzone.xur";
+            else if (!_wcsicmp(name, L"GamerZoneInfo.xur"))
+                mine = L"GP_GamerZoneInfo.xur";
         }
         else if (FromModule(base, path, L"vk"))
         {
@@ -736,12 +897,40 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             else if (!_wcsicmp(name, L"KeyboardBase.xur"))
                 mine = L"VK_KeyboardBase.xur";
         }
-        if (screen && g_vkFull)
+        // 1888's Full screens (their HUDScene P0 2, 855 wide): the keyboard, Save
+        // Gamer Profile, Edit Gamer Profile and its gamer picture screens. In
+        // the Half blade their gamer card was cut off (the user, 2026-10-17).
+        bool full = keyboard || (mine && (!wcscmp(mine, L"CP_Congratulations.xur") ||
+                                          !wcsncmp(mine, L"GP_", 3)));
+        // Create Profile's AddXboxLive comes and goes between two Full screens
+        // (the keyboard and Save Gamer Profile; Customize and Edit Gamer
+        // Profile): the blade stays as it is, not Half for a moment (the
+        // user, 2026-10-17).
+        bool passing = mine && !wcscmp(mine, L"CP_AddXboxLive.xur");
+        if (screen && !full && !passing && g_vkFull)
             BladeFull(false);
         if (mine)
         {
+            if (!wcscmp(mine, L"CP_CreateGamerProfile.xur"))
+                g1888::CreateProfileStarted();
+            else if (!wcsncmp(mine, L"MainMenuSigned", 14))
+                g1888::CreateProfileOver("the Guide's main menu");
             HRESULT hr = create(k1888Base, mine, init, 0, 0, scene);
-            if (keyboard && SUCCEEDED(hr))
+            if (SUCCEEDED(hr) && scene && *scene && !wcscmp(mine, L"notify.xur"))
+                g1888::HoldToast((HXUIOBJ)*scene);
+            if (SUCCEEDED(hr) && scene && *scene &&
+                (!wcscmp(mine, L"GamerCard.xur") || !wcscmp(mine, L"CP_Congratulations.xur")))
+                g1888::CardZoneInto((HXUIOBJ)*scene);
+            if (full && SUCCEEDED(hr) && g_vkFull)
+            {
+                // Full already, as far as RetroGuide knows - but the console's
+                // own frame code goes Half when its keyboard closes (Save
+                // Gamer Profile came up in a Half blade: the user,
+                // 2026-10-17). The Full pose again: nothing if it is Full.
+                g1888::PlayNamed(g1888::FrameRoot(), L"RG_EndHalfToFull", L"RG_EndHalfToFull");
+                Log("1888 Guide: blade Full (again)");
+            }
+            else if (full && SUCCEEDED(hr))
                 BladeFull(true);
             if (InterlockedIncrement(&g_scenes) <= 400 || SigninModule(base, path))
                 Log("1888 Guide: %S -> %08X", mine, (unsigned)hr);
@@ -826,6 +1015,16 @@ void Install()
     RtlInitAnsiString(&cacheLink, "\\System??\\RetroDashCache:");
     RtlInitAnsiString(&cacheDevice, "\\Device\\Mass0\\Apps\\RetroDash\\cache");
     Log("RetroDashCache: %08X", (unsigned)ObCreateSymbolicLink(&cacheLink, &cacheDevice));
+    // SlopDash's folder on the hard drive, for the user's own gamer pictures
+    // (RetroDashPics:\GamerPictures: PNG or JPG files put there over FTP or
+    // with SlopDash's File Manager, listed in Change Gamer Picture).
+    KSTRING picsLink, picsDevice;
+    RtlInitAnsiString(&picsLink, "\\System??\\RetroDashPics:");
+    RtlInitAnsiString(&picsDevice, "\\Device\\Harddisk0\\Partition1\\RetroDash");
+    Log("RetroDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
+    CreateDirectoryA("RetroDashPics:\\GamerPictures", NULL);
+    // (0.88-0.98 linked the USB stick's root too, for its GamerPictures: listed
+    // from the automation thread, the stick hung it. Guide1888.inc kPicDirs.)
 
     LONG offset = (LONG)((DWORD)RetroBuilder - kCallSite);
     if (offset < -0x2000000 || offset >= 0x2000000)
@@ -866,9 +1065,11 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 0.60 (for system 2.0.17559)");
+    Log("RetroGuide 1.07 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
+    NoAvatarPicker();
+    plugins::Start();               // the other plugins (Plugins.inc), on a thread of their own
     // No log file: a thread writing it to the stick got stuck in the file
     // system (0.4-0.8) holding its lock, and froze the Guide once it read the
     // signed-in profile. The log stays in memory (g_log), read over XBDM.

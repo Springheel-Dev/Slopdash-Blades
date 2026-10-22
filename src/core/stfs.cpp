@@ -190,9 +190,13 @@ bool GamerCardNumbers(const unsigned char* gpd, size_t size, int& gamerscore, in
         if (Be32(v) != idLow || v[8] != 1)          // type 1: int32
             continue;
         int value = (int)Be32(v + 0x10);
+        // XPROFILE_GAMERCARD_CRED 6, _TITLES_PLAYED 18, _ACHIEVEMENTS_EARNED 19
+        // (xonline.h); 7 and 8, read before, kept only where those are missing.
         if (idLow == 0x10040006) gamerscore = value;
-        else if (idLow == 0x10040007) played = value;
-        else if (idLow == 0x10040008) earned = value;
+        else if (idLow == 0x10040012) played = value;
+        else if (idLow == 0x10040013) earned = value;
+        else if (idLow == 0x10040007 && played < 0) played = value;
+        else if (idLow == 0x10040008 && earned < 0) earned = value;
     }
     return true;
 }
