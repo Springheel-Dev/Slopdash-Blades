@@ -56,7 +56,7 @@ HRESULT OpenJoinService(HXUIOBJ from);
 typedef HRESULT (*ScreenOpener)(HXUIOBJ from, HXUIOBJ scene);
 void SetScreenOpener(ScreenOpener opener);
 
-// A game's screen the Xbox theme asked Blades for (RetroDash.ini
+// A game's screen the Xbox theme asked Blades for (SlopDash.ini
 // blades.opengame = <title ID>:<achievements|saves|updates|dlc|trainers>,
 // read once and removed): its Game Menu, then that screen. False while the
 // game library isn't ready (asked again later). game_menu.inc.

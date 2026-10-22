@@ -1,6 +1,6 @@
 // Online details for the library, fetched once per title and cached.
 //
-// The cache is game:\cache\<key>\ (next to RetroDash.xex; the key is the title
+// The cache is game:\cache\<key>\ (next to SlopDash.xex; the key is the title
 // ID, or for an executable without one "HB" and a number made from its path):
 // info.txt (the details, or found=0), icon.png (XboxUnity), cover.jpg (a front
 // cover), wrap.jpg (a whole case wrap, until its front is cropped into

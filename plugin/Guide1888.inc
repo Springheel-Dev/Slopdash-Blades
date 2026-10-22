@@ -1,5 +1,5 @@
 // The 1888 Guide's behaviour, inside the console's own Guide (included by
-// RetroGuide.cpp). Everything here is what 2.0.1888's hud.xex and xam.xex did,
+// SlopGuide.cpp). Everything here is what 2.0.1888's hud.xex and xam.xex did,
 // read from their code (the 1888 files in SlopDash\Assets); the console's code
 // is only where it plugs in: its XUI, reached by export number (1888 xam's
 // export table names them: they're the same numbers on 17559), and a message
@@ -18,7 +18,7 @@
 //   Dashboard Trim (DashStyleSelect.xur, StyleListId; hud StyleList 913EDBE8):
 //     "Default Trim", "Carbon Trim", "Glass Trim": the DashStyle alone (no
 //     background). 1888's dash.xex loads dashskn<DashStyle>#BladeSkin.xur over
-//     its skin (920A43C4); SlopDash does from RetroDashPics:\Trims\<XUID>.txt.
+//     its skin (920A43C4); SlopDash does from SlopDashPics:\Trims\<XUID>.txt.
 //   Guide Background (TileSelect.xur, TileListId, PreviewId; hud TileList,
 //     913EC750 / 913EC830 / 913ECF18, tiles at 913E1488): "Custom Color",
 //     "Default", then Pearl, Smoke, Dew, Tangerine, Bubblegum, Stone, Wood.
@@ -35,7 +35,7 @@
 #include <stdlib.h>
 #include <string>
 
-void RunTask(PVOID fn);     // RetroGuide.cpp: runs fn as a xam task, on the Guide's side
+void RunTask(PVOID fn);     // SlopGuide.cpp: runs fn as a xam task, on the Guide's side
 
 namespace g1888 {
 
@@ -197,7 +197,7 @@ HXUIOBJ APIENTRY XuiGetOuter(HXUIOBJ hObj)
 namespace g1888 {
 
 // --- the background --------------------------------------------------------------
-const WCHAR kGlass[] = L"file://RetroGuide:/blades1888.xzp#glass.png";
+const WCHAR kGlass[] = L"file://SlopGuide:/blades1888.xzp#glass.png";
 BYTE* g_tilePng = NULL;     // the stored PNG, kept while it's shown (a memory:// locator)
 DWORD g_tilePngSize = 0;
 
@@ -212,7 +212,7 @@ HXUIOBJ FrameRoot()
 // Where the Guide sits across the screen. 1888's own place (xam 818D0248: 40
 // pixels left of the edge at 720 lines, -26.67 in the 852-wide canvas,
 // tools/guide1888.py FIT_AT) moved further left by the user's choice: by
-// RetroGuide:\guide_x.txt (canvas units, read each time the Guide opens, so it
+// SlopGuide:\guide_x.txt (canvas units, read each time the Guide opens, so it
 // can be tuned without a rebuild), else 75 (about a fifth of the panel).
 const float kFitX = -40.0f * 480.0f / 720.0f;
 struct RawVector { DWORD type; float x, y, z; DWORD pad[2]; };      // an XUIElementPropVal holding a vector
@@ -222,7 +222,7 @@ typedef HRESULT (APIENTRY *SetPropFn)(HXUIOBJ, DWORD, DWORD, const void*);
 float GuideShift()
 {
     float shift = 75.0f;
-    HANDLE h = CreateFileA("RetroGuide:\\guide_x.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE h = CreateFileA("SlopGuide:\\guide_x.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h != INVALID_HANDLE_VALUE)
     {
         char text[16] = { 0 };
@@ -306,7 +306,7 @@ void ShowBackground()
         _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"memory://%x,%x", (unsigned)(DWORD)g_tilePng,
                      (unsigned)g_tilePngSize);
     else if (g_bgKind == kBgFile)
-        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://RetroGuide:/blades1888.xzp#%s", g_bgFile);
+        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://SlopGuide:/blades1888.xzp#%s", g_bgFile);
     // Nothing chosen yet: the skin's own panels, untouched.
     if (!g_panelsChanged && g_bgKind == kBgDefault)
         return;
@@ -394,7 +394,7 @@ void StoreBackground(LPCWSTR png, const DWORD* colour)
     if (png)
     {
         WCHAR locator[96];
-        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://RetroGuide:/blades1888.xzp#%s", png);
+        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://SlopGuide:/blades1888.xzp#%s", png);
         BYTE* data = NULL;
         UINT size = 0;
         if (FAILED(((LoadAllFn)p_ResourceLoadAll)(locator, &data, &size)) || !data)
@@ -421,12 +421,12 @@ void Open(HXUIOBJ from, LPCWSTR file)
 }
 
 // The trim for SlopDash too (it can't open a signed-in profile itself):
-// RetroDashPics:\Trims\<XUID>.txt, "0" default, "1" Carbon, "2" Glass.
+// SlopDashPics:\Trims\<XUID>.txt, "0" default, "1" Carbon, "2" Glass.
 void WriteTrimFile(XUID xuid, DWORD style)
 {
-    CreateDirectoryA("RetroDashPics:\\Trims", NULL);
+    CreateDirectoryA("SlopDashPics:\\Trims", NULL);
     char path[64], text[4];
-    _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashPics:\\Trims\\%016I64X.txt", xuid);
+    _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashPics:\\Trims\\%016I64X.txt", xuid);
     _snprintf_s(text, sizeof(text), _TRUNCATE, "%u", (unsigned)style);
     HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
@@ -501,7 +501,7 @@ void Preview(HXUIOBJ list, int i)
     else if (i - 2 < kTileCount)
     {
         WCHAR locator[96];
-        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://RetroGuide:/blades1888.xzp#%s", kTiles[i - 2].png);
+        _snwprintf_s(locator, ARRAYSIZE(locator), _TRUNCATE, L"file://SlopGuide:/blades1888.xzp#%s", kTiles[i - 2].png);
         FillTexture(preview, locator);
     }
 }
@@ -549,7 +549,7 @@ bool Answer(XUIMessage* msg, const std::wstring& id)
 // The main menu's Sign In card (btnSignIn) or X (btnX: "Sign in" / "Switch
 // Profile") opens the console's own sign-in, as 1888's MainMenuSignedOut/In
 // opened its (xam's XamShowSigninUI, export 700: panes, flags); its scenes are
-// 1888's (RetroSceneCreate: SI_*.xur).
+// 1888's (SlopSceneCreate: SI_*.xur).
 typedef DWORD (*ShowSigninFn)(DWORD panes, DWORD flags);
 
 void OpenSignIn()
@@ -561,7 +561,7 @@ void OpenSignIn()
 
 // Create New Profile (the signed-out menu's btnNewProfile, Sign In's Y): the
 // console's own (xam's XamShowCreateProfileUI, export 719: user, flags; 1888
-// xam 818E6A08 took the user), its scenes 1888's (RetroSceneCreate: CP_*.xur).
+// xam 818E6A08 took the user), its scenes 1888's (SlopSceneCreate: CP_*.xur).
 typedef DWORD (*ShowCreateProfileFn)(DWORD user, DWORD flags);
 
 // The sign-in toast while a profile is made (the user, 2026-10-17: signed in
@@ -637,16 +637,16 @@ bool g_pickArmed = false;           // A pressed on the list: the next selection
 // each zone (1888 xam shrdres.bin's English strings, word for word).
 struct Zone { LPCWSTR icon, ours, about; };
 const Zone kZones[] = {
-    { L"ico_32x_Zone_RR.png", L"file://RetroGuide:/blades1888.xzp#ico_32x_Zone_RR.png",
+    { L"ico_32x_Zone_RR.png", L"file://SlopGuide:/blades1888.xzp#ico_32x_Zone_RR.png",
       L"It's not whether you win or lose, but that everyone enjoys the game.\r\n\r\n"
       L"Kick back, relax, be considerate, and have fun." },
-    { L"ico_32x_Zone_Pro.png", L"file://RetroGuide:/blades1888.xzp#ico_32x_Zone_Pro.png",
+    { L"ico_32x_Zone_Pro.png", L"file://SlopGuide:/blades1888.xzp#ico_32x_Zone_Pro.png",
       L"You aren't going to settle for anything less than first place, but you respect the game and "
       L"your competitors.\r\n\r\nPlay clean, play hard, play to win." },
-    { L"ico_32x_Zone_Family.png", L"file://RetroGuide:/blades1888.xzp#ico_32x_Zone_Family.png",
+    { L"ico_32x_Zone_Family.png", L"file://SlopGuide:/blades1888.xzp#ico_32x_Zone_Family.png",
       L"You want a zone you and your kids can enjoy. No mature language, no trash talk, no "
       L"super-competitive egos.\r\n\r\nIn short, fun for the whole family!" },
-    { L"ico_32x_Zone_Underground.png", L"file://RetroGuide:/blades1888.xzp#ico_32x_Zone_Underground.png",
+    { L"ico_32x_Zone_Underground.png", L"file://SlopGuide:/blades1888.xzp#ico_32x_Zone_Underground.png",
       L"If you aren't afraid of trash talk, the Underground is for you. Not for the faint of heart."
       L"\r\n\r\nYour battle cry: take no prisoners!" },
 };
@@ -664,14 +664,14 @@ int g_zoneCardFrames = 0;           // the gamer card to be read from the profil
 
 // A zone of the user's own (the user, 2026-10-17): the profile keeps only one
 // of the four (XPROFILE_GAMERCARD_ZONE), so its name is SlopDash's, kept with
-// the profile's card (RetroDashCache:\profiles\<XUID>.czone, UTF-16) and
+// the profile's card (SlopDashCache:\profiles\<XUID>.czone, UTF-16) and
 // shown on the Guide's and the dashboard's gamer cards in the zone's place.
-// The row is RetroGuide's: the console's code never sees it (its tables have
+// The row is SlopGuide's: the console's code never sees it (its tables have
 // the four).
 const WCHAR kCustomZone[] = L"New Zone...";
 const WCHAR kCustomAbout[] = L"Name a zone of your own.\r\n\r\nIt joins this list and shows on your gamer card.";
 const WCHAR kSavedAbout[] = L"A zone of your own.\r\n\r\nIt shows on your gamer card in place of the four above.";
-// The zones made so far, for every profile (RetroDashCache:\zones.txt:
+// The zones made so far, for every profile (SlopDashCache:\zones.txt:
 // UTF-16, one per line), listed after the four as rows of their own, then
 // "New Zone..." (the user, 2026-10-17: "insert custom zones").
 const int kMaxZones = 12;
@@ -688,7 +688,7 @@ int GuideUser();
 bool CustomZoneName(XUID xuid, WCHAR* out, DWORD count)
 {
     char path[96];
-    _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.czone", (unsigned __int64)xuid);
+    _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.czone", (unsigned __int64)xuid);
     HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return false;
@@ -702,14 +702,14 @@ bool CustomZoneName(XUID xuid, WCHAR* out, DWORD count)
 void ForgetCustomZone(XUID xuid)
 {
     char path[96];
-    _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.czone", (unsigned __int64)xuid);
+    _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.czone", (unsigned __int64)xuid);
     DeleteFileA(path);
 }
 
 void LoadZoneNames()
 {
     g_zoneNameCount = 0;
-    HANDLE h = CreateFileA("RetroDashCache:\\zones.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE h = CreateFileA("SlopDashCache:\\zones.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
     static WCHAR text[kMaxZones * 33];
@@ -732,7 +732,7 @@ void LoadZoneNames()
 
 void SaveZoneNames()
 {
-    HANDLE h = CreateFileA("RetroDashCache:\\zones.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    HANDLE h = CreateFileA("SlopDashCache:\\zones.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
     for (int i = 0; i < g_zoneNameCount; i++)
@@ -871,7 +871,7 @@ bool ZoneListMsg(HXUIOBJ list, XUIMessage* msg)
     return false;
 }
 
-// The list's notifications at its screen: "Custom" is RetroGuide's alone (the
+// The list's notifications at its screen: "Custom" is SlopGuide's alone (the
 // console's code would read its tables past their four); a built-in zone
 // pressed ends any custom name. True if handled here.
 // The zone list, known by its notifications (17559 fills it once, when its
@@ -1019,30 +1019,30 @@ void ZonePanel()
 }
 
 // --- The user's own gamer pictures (Change Gamer Picture) ----------------------------
-// PNG or JPG files in Hdd:\RetroDash\GamerPictures (RetroDashPics:, made at
-// start: RetroGuide.cpp), put there over FTP or with SlopDash's File Manager
+// PNG or JPG files in Hdd:\SlopDash\GamerPictures (SlopDashPics:, made at
+// start: SlopGuide.cpp), put there over FTP or with SlopDash's File Manager
 // (the user, 2026-10-17: "upload/select their own photos"), listed after
 // 1888's pictures in Change Gamer Picture's grid. The profile's gamer picture
 // itself is one of the console's keys (XPROFILE_GAMERCARD_PICTURE_KEY), so a
-// photo is SlopDash's: kept with the profile's card (RetroDashCache:\profiles\
+// photo is SlopDash's: kept with the profile's card (SlopDashCache:\profiles\
 // <XUID>.cpic, its file name; .png its bytes) and shown on the Guide's and the
 // dashboard's gamer cards. A picture of the console's picked ends it.
 const int kMaxPics = 32;
-WCHAR g_picFile[kMaxPics][128];     // the files' paths (RetroDashPics:\GamerPictures\a.png)
+WCHAR g_picFile[kMaxPics][128];     // the files' paths (SlopDashPics:\GamerPictures\a.png)
 WCHAR g_picPath[kMaxPics][160];     // and as XUI loads them
 int g_picCount = 0;
 int g_tileRows = -1;                // the console's own pictures; ours after them
 HXUIOBJ g_tileList = NULL;
 
-// The folder: the hard drive's (RetroDashPics: is Hdd:\RetroDash). Not the USB
+// The folder: the hard drive's (SlopDashPics: is Hdd:\SlopDash). Not the USB
 // stick's too (0.88-0.98): listed from the automation thread, the stick's file
 // system held FindFirstFile, and that thread with it, from the Guide's second
 // opening on - the recorder's commands, the Guide's open and closed (XBDM's
 // thread stack, 2026-10-18), as 0.4-0.8's log writes to the stick did.
-const char* const kPicDirs[] = { "RetroDashPics:\\GamerPictures" };
+const char* const kPicDirs[] = { "SlopDashPics:\\GamerPictures" };
 
-// A file's path as XUI loads it: "RetroDashPics:\GamerPictures\a.png" ->
-// "file://RetroDashPics:/GamerPictures/a.png".
+// A file's path as XUI loads it: "SlopDashPics:\GamerPictures\a.png" ->
+// "file://SlopDashPics:/GamerPictures/a.png".
 void PicXuiPath(const WCHAR* file, WCHAR* out, DWORD count)
 {
     _snwprintf_s(out, count, _TRUNCATE, L"file://%s", file);
@@ -1081,7 +1081,7 @@ void LoadPics()
 bool OwnPicture(XUID xuid, WCHAR* path, DWORD count)
 {
     char cpic[96];
-    _snprintf_s(cpic, sizeof(cpic), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.cpic", (unsigned __int64)xuid);
+    _snprintf_s(cpic, sizeof(cpic), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.cpic", (unsigned __int64)xuid);
     HANDLE h = CreateFileA(cpic, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return false;
@@ -1096,7 +1096,7 @@ bool OwnPicture(XUID xuid, WCHAR* path, DWORD count)
     if (wcschr(kept, L':'))
         wcscpy_s(file, ARRAYSIZE(file), kept);
     else                                // (0.83-0.87 kept the name alone: the hard drive's folder)
-        _snwprintf_s(file, ARRAYSIZE(file), _TRUNCATE, L"RetroDashPics:\\GamerPictures\\%s", kept);
+        _snwprintf_s(file, ARRAYSIZE(file), _TRUNCATE, L"SlopDashPics:\\GamerPictures\\%s", kept);
     char narrow[160];
     _snprintf_s(narrow, sizeof(narrow), _TRUNCATE, "%S", file);
     if (GetFileAttributesA(narrow) == (DWORD)-1)
@@ -1108,7 +1108,7 @@ bool OwnPicture(XUID xuid, WCHAR* path, DWORD count)
 void ForgetOwnPicture(XUID xuid)
 {
     char cpic[96];
-    _snprintf_s(cpic, sizeof(cpic), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.cpic", (unsigned __int64)xuid);
+    _snprintf_s(cpic, sizeof(cpic), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.cpic", (unsigned __int64)xuid);
     DeleteFileA(cpic);
 }
 
@@ -1294,7 +1294,7 @@ bool HideBadAvatar(HXUIOBJ list, XUIMessage* msg)
 // without filling them, so the card is filled here as SlopDash fills its own
 // (src/theme/blades1888.cpp BuildCard): the Live base, the gold banner, Rep
 // five stars, Zone "Homebrew"; the gamertag from the system, the gamerscore
-// and picture from SlopDash's profile cache (RetroDashCache: =
+// and picture from SlopDash's profile cache (SlopDashCache: =
 // game:\cache: profiles\<XUID>.card "gamerscore games achievements", .png).
 typedef HRESULT (APIENTRY *PlayTimelineFn)(HXUIOBJ, int, int, int, BOOL, BOOL);
 typedef HRESULT (APIENTRY *FindFrameFn)(HXUIOBJ, LPCWSTR, int*);
@@ -1350,7 +1350,7 @@ int GuideUser()
 // package). A new profile, signed in since it was made, never reached
 // SlopDash's cache (it reads a profile's file while it's signed out), so the
 // card had no gamerscore or picture (the user, 2026-10-17). What's read is
-// kept for SlopDash's card too (RetroDashCache:\profiles\<XUID>: .card
+// kept for SlopDash's card too (SlopDashCache:\profiles\<XUID>: .card
 // "score games achievements", .zone the number, .png the picture).
 struct CardInfo
 {
@@ -1416,7 +1416,7 @@ bool ReadCard(int user, CardInfo& c)
 void CacheWrite(XUID xuid, const char* ext, const void* data, DWORD size)
 {
     char path[96];
-    _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.%s", (unsigned __int64)xuid, ext);
+    _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.%s", (unsigned __int64)xuid, ext);
     HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -1432,14 +1432,14 @@ LPCWSTR ZoneName(int zone)
 }
 
 // The card's look, SlopDash's choice (System > Themes > X > Gamer Card, the
-// user, 2026-10-17: RetroDashCache:\gamercard.txt, "" Gold, "Silver", or
+// user, 2026-10-17: SlopDashCache:\gamercard.txt, "" Gold, "Silver", or
 // "Offline"): 1888's Xbox Live Gold or Silver banner on the Live card, or its
 // offline card (whose Gamerscore row is the Zone here: tools/guide1888.py
 // zone_row), filled as the Live card is.
 int CardStyleNow()
 {
     char text[16] = { 0 };
-    HANDLE h = CreateFileA("RetroDashCache:\\gamercard.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE h = CreateFileA("SlopDashCache:\\gamercard.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return 0;
     DWORD got = 0;
@@ -1562,7 +1562,7 @@ void FillCard(HXUIOBJ card)
     {
         // 1888's picture for the key, from our package; its bytes kept for
         // SlopDash's card.
-        _snwprintf_s(pic, ARRAYSIZE(pic), _TRUNCATE, L"file://RetroGuide:/blades1888.xzp#64_%s.png", c.key);
+        _snwprintf_s(pic, ARRAYSIZE(pic), _TRUNCATE, L"file://SlopGuide:/blades1888.xzp#64_%s.png", c.key);
         BYTE* data = NULL;
         UINT size = 0;
         if (SUCCEEDED(((LoadAllFn)p_ResourceLoadAll)(pic, &data, &size)) && data)
@@ -1576,9 +1576,9 @@ void FillCard(HXUIOBJ card)
     if (!pic[0] && xuid)
     {
         char path[96];
-        _snprintf_s(path, sizeof(path), _TRUNCATE, "RetroDashCache:\\profiles\\%016I64X.png", (unsigned __int64)xuid);
+        _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X.png", (unsigned __int64)xuid);
         if (GetFileAttributesA(path) != (DWORD)-1)
-            _snwprintf_s(pic, ARRAYSIZE(pic), _TRUNCATE, L"file://RetroDashCache:/profiles/%016I64X.png",
+            _snwprintf_s(pic, ARRAYSIZE(pic), _TRUNCATE, L"file://SlopDashCache:/profiles/%016I64X.png",
                          (unsigned __int64)xuid);
     }
     if (tile && pic[0])
@@ -1633,9 +1633,9 @@ extern DWORD g_recScreenTick;
 // --- Screen Recorder on the Guide (the user, 2026-10-18) ------------------------------
 // The main menus' recorder panel (Record, Stop and its state) in the XBOX 360
 // banner's place, or the banner again with it hidden: Personal Settings >
-// Screen Recorder > Show on Guide, kept in Hdd:\RetroDash\recorder.txt
+// Screen Recorder > Show on Guide, kept in Hdd:\SlopDash\recorder.txt
 // ("show=1" or "show=0"; shown when there's none). On the hard drive, not
-// the stick: RetroGuide's file use on the stick has hung before (kPicDirs).
+// the stick: SlopGuide's file use on the stick has hung before (kPicDirs).
 int g_recShow = -1;                 // -1: not read yet
 int g_recFocus = -1;                // the panel's highlighted button: 0 Record, 1 Stop, 2 Stream
 
@@ -1644,7 +1644,7 @@ bool RecorderShown()
     if (g_recShow < 0)
     {
         g_recShow = 1;
-        HANDLE h = CreateFileA("RetroDashPics:\\recorder.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        HANDLE h = CreateFileA("SlopDashPics:\\recorder.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
         if (h != INVALID_HANDLE_VALUE)
         {
             char text[32] = { 0 };
@@ -1661,7 +1661,7 @@ bool RecorderShown()
 void SetRecorderShown(bool show)
 {
     g_recShow = show ? 1 : 0;
-    HANDLE h = CreateFileA("RetroDashPics:\\recorder.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    HANDLE h = CreateFileA("SlopDashPics:\\recorder.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     if (h != INVALID_HANDLE_VALUE)
     {
         DWORD put = 0;
@@ -2181,7 +2181,7 @@ void ProfileCount(HXUIOBJ menu, bool fresh)
     static int n = -1;
     if (fresh || n < 0)
     {
-        HANDLE h = CreateFileA("RetroGuide:\\profiles.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        HANDLE h = CreateFileA("SlopGuide:\\profiles.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
         if (h == INVALID_HANDLE_VALUE)
             return;
         char text[16] = { 0 };
@@ -2219,7 +2219,7 @@ PFN_MESSAGE_FILTER g_previous = NULL;
 // Guide is open (XN_SYS_UI, AutoThread's listener): xam runs no task then, and
 // a task-delivered key (0.33) arrived after the Guide had closed and left the
 // controller dead. The Guide's own draws and timers came too seldom to carry
-// it (0.35-0.38): the frame gets a timer of RetroGuide's own (every 50 ms), a
+// it (0.35-0.38): the frame gets a timer of SlopGuide's own (every 50 ms), a
 // safe point to press it, and only within 6 s of its being written.
 volatile DWORD g_guideKey = 0;
 volatile DWORD g_guideKeyTime = 0;
@@ -2414,7 +2414,7 @@ void BoxGone()
 // XM_MSG_RETURN 913E6228, button 0: launch data of 1020 bytes (word 1 the
 // button's DashCommand, word 2 the user, 913E9378) to xam export 2105
 // (816A1330), which keeps it and calls XamLoaderLaunchTitleEx(NULL, ...)
-// unless the dashboard itself is running; then the Guide closes). RetroGuide
+// unless the dashboard itself is running; then the Guide closes). SlopGuide
 // only watches it: what the answer was, and whether the title changed after.
 // If after 12 s the same title still runs, the same launch is made again here.
 volatile DWORD g_dashUser = 0;         // the controller of the last key
@@ -2538,7 +2538,7 @@ bool RecorderSeen(XUINotify* n)
 
 // --- How long the Guide takes (the user, 2026-10-17: "why the xbox guide is
 // quite slow") --------------------------------------------------------------------
-// While the Guide is open, every 2 s: the messages through RetroGuide's
+// While the Guide is open, every 2 s: the messages through SlopGuide's
 // filter, the time spent in it and its slowest message; and the Guide's frames
 // (message 0 to its frame, once a frame), their count and longest gap.
 struct GuideTiming
@@ -2622,7 +2622,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...).
     // 17559's own frame code already puts it on 1888's error blade
     // (ErrorHostElement, in a scene of its own) and plays the blade's
-    // transitions (the test of 2026-10-14: a box RetroGuide hadn't touched sat
+    // transitions (the test of 2026-10-14: a box SlopGuide hadn't touched sat
     // there, the Guide's blade closed). 0.49-0.51 moved the box there itself:
     // out of xam's scene, so xam's clean-up missed it and it stayed on screen
     // under the next one. Nothing is moved now; the box's X and Y legends,
@@ -2682,7 +2682,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     if (m == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kKeyTimer)
     {
         DeliverGuideKey();
-        msg->bHandled = TRUE;               // RetroGuide's own: the Guide never sees it
+        msg->bHandled = TRUE;               // SlopGuide's own: the Guide never sees it
         return S_OK;
     }
     // B on the main screen closes the Guide. 17559's own main screen
@@ -2798,7 +2798,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     if (m == XM_GET_ITEMCOUNT || m == XM_GET_SOURCE_TEXT || m == XM_GET_SOURCE_IMAGE || m == XM_GET_CURSEL)
     {
         // (every list asks these while it draws: the name compared in place,
-        // no string made, unless it's one of RetroGuide's lists)
+        // no string made, unless it's one of SlopGuide's lists)
         LPCWSTR raw = NULL;
         if (obj && SUCCEEDED(((GetIdFn)p_GetId)(obj, &raw)) && raw)
         {
@@ -3048,14 +3048,14 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
 }
 
 // Test automation (tools/xbauto.py): a value written here over XBDM (setmem;
-// the address from build/RetroGuide.map) is acted on, then cleared: a key code
+// the address from build/SlopGuide.map) is acted on, then cleared: a key code
 // (VK_PAD_...) pressed and released in the Guide (xam's XuiProcessInput,
 // export 841, on the Guide's side), 0xF001 the console's Sign In, 0xF002 its
 // Create Profile.
 
 // The BadAvatar exploit's profile is never to be signed in (the user,
 // 2026-10-21): a sign-in of it, anywhere (the Guide, a game, the console's own
-// Sign In), is signed straight back out. Only sign-ins after RetroGuide loads:
+// Sign In), is signed straight back out. Only sign-ins after SlopGuide loads:
 // it loads after the exploit has done its work. The profile itself is left alone.
 void SignOutBadAvatar()
 {
@@ -3088,7 +3088,7 @@ DWORD WINAPI AutoThread(LPVOID)
     for (;;)
     {
         Sleep(30);
-        // The log to the stick, off the Guide's thread (RetroGuide.cpp FlushLog).
+        // The log to the stick, off the Guide's thread (SlopGuide.cpp FlushLog).
         if (InterlockedExchange(&g_flushWanted, 0))
             WriteLogNow();
         DWORD id = 0;

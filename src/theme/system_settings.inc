@@ -504,7 +504,7 @@ public:
     {
         if (i == 1)
             return L"The Xbox Guide's look while Blades is the default theme: the Blades Guide (2006), or the "
-                   L"system's own. It changes the next time the console starts.\r\n\r\nNeeds the RetroGuide "
+                   L"system's own. It changes the next time the console starts.\r\n\r\nNeeds the SlopGuide "
                    L"plugin and the Blades Guide skin in Guide\\blades.\r\n\r\nA: switch.";
         return L"Puts a Homebrew blade where the Marketplace blade is, the furthest left. For now it's the "
                L"Marketplace blade with the Homebrew name.\r\n\r\nA: switch it on or off.";

@@ -23,7 +23,7 @@ std::wstring Locator(size_t i, bool thumb);
 bool IsLocator(LPCWSTR name);
 
 // The screen recorder's clips (Media > Recordings: Motion-JPEG AVI, made by
-// RetroGuide, plugin/Recorder.inc): one of the list's a video, its frames and
+// SlopGuide, plugin/Recorder.inc): one of the list's a video, its frames and
 // speed, and a locator for each frame (its JPEG, read out of the AVI).
 bool IsVideo(size_t i);
 unsigned VideoFrames(size_t i);

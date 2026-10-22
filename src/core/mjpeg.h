@@ -1,6 +1,6 @@
 // Baseline JPEG encoding (one frame of a Motion-JPEG recording) and the AVI
-// file that holds them, for the screen recorder (plugin/RetroGuide: the
-// console's screen, recorded to Hdd:\RetroDash\Recordings; SlopDash's Media >
+// file that holds them, for the screen recorder (plugin/SlopGuide: the
+// console's screen, recorded to Hdd:\SlopDash\Recordings; SlopDash's Media >
 // Recordings plays them). Plain C++, no system calls: tested on the PC
 // (tests/test_mjpeg.cpp).
 #pragma once

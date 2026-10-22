@@ -1,6 +1,6 @@
 // The screen recorder (the user, 2026-10-18: record the screen, games
 // included, to the Media section; a Guide section to control it; video only
-// for now). Included by RetroGuide.cpp: RetroGuide is loaded system-wide, so
+// for now). Included by SlopGuide.cpp: SlopGuide is loaded system-wide, so
 // what's on the TV can be read in a game as on the dashboard.
 //
 // The screen: XBDM's own "screenshot" (xbdm.xex 17559, 9100D5D0) shows how -
@@ -14,7 +14,7 @@
 // XBDM stops the title while it copies; the recorder reads it as it is.
 //
 // Recorded as Motion-JPEG AVI (src/core/mjpeg.cpp: PC players and SlopDash's
-// Media > Recordings) to Hdd:\RetroDash\Recordings (RetroDashPics:).
+// Media > Recordings) to Hdd:\SlopDash\Recordings (SlopDashPics:).
 
 #include <new>
 #include "../src/core/mjpeg.cpp"
@@ -98,7 +98,7 @@ void Grab(const Screen& s, BYTE* rgb, int w, int h)
 }
 
 // The scaled picture's buffer (690 KB), only while it's used. Not part of
-// RetroGuide's image: there, it pushed RetroGuide over SlopDash's load address
+// SlopGuide's image: there, it pushed SlopGuide over SlopDash's load address
 // (0x82000000) and SlopDash couldn't start ("the game cannot be loaded",
 // 0.90-0.92). Not malloc: a system DLL's heap is too small, and 0.93's
 // capture quietly did nothing. The console's memory directly (XPhysicalAlloc).
@@ -141,8 +141,8 @@ void Still()
     std::vector<unsigned char> jpeg;
     mjpeg::Encode(rgb, kWidth, kHeight, kWidth * 3, 85, jpeg);
     QueryPerformanceCounter(&t2);
-    CreateDirectoryA("RetroDashPics:\\Recordings", NULL);
-    bool ok = WriteAll("RetroDashPics:\\Recordings\\capture.jpg", &jpeg[0], (DWORD)jpeg.size());
+    CreateDirectoryA("SlopDashPics:\\Recordings", NULL);
+    bool ok = WriteAll("SlopDashPics:\\Recordings\\capture.jpg", &jpeg[0], (DWORD)jpeg.size());
     Log("recorder: still %dx%d %s at %08X -> %u bytes %s (grab %.1f ms, encode %.1f ms)", s.width, s.height,
         s.tenBit ? "10-bit" : "8-bit", (unsigned)(DWORD)s.pixels, (unsigned)jpeg.size(), ok ? "saved" : "NOT saved",
         (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart, (double)(t2.QuadPart - t1.QuadPart) * 1000.0 / f.QuadPart);
@@ -160,7 +160,7 @@ const DWORD kSplitFrames = kFps * 60 * 15;
 
 // Everything a recording uses, taken once at its start from the console's
 // memory (XPhysicalAlloc) and nothing while it runs: 0.95-1.01 grew vectors
-// on the system heap RetroGuide shares (each frame's JPEG and chunk, the
+// on the system heap SlopGuide shares (each frame's JPEG and chunk, the
 // index), which slowed the recorder to about a frame a second and then hung
 // it inside an allocation, Stop and all (the user's 5-minute recording,
 // 2026-10-20).
@@ -198,11 +198,11 @@ bool OpenClip(Clip& c, int part)
 {
     SYSTEMTIME t;
     GetLocalTime(&t);
-    CreateDirectoryA("RetroDashPics:\\Recordings", NULL);
+    CreateDirectoryA("SlopDashPics:\\Recordings", NULL);
     char name[64];
     _snprintf_s(name, sizeof(name), _TRUNCATE, "%04u-%02u-%02u %02u.%02u.%02u%s", t.wYear, t.wMonth, t.wDay,
                 t.wHour, t.wMinute, t.wSecond, part ? " (more)" : "");
-    _snprintf_s(c.path, sizeof(c.path), _TRUNCATE, "RetroDashPics:\\Recordings\\%s.avi", name);
+    _snprintf_s(c.path, sizeof(c.path), _TRUNCATE, "SlopDashPics:\\Recordings\\%s.avi", name);
     if (!part)
         _snwprintf_s(g_recName, ARRAYSIZE(g_recName), _TRUNCATE, L"%S", name);
     c.file = CreateFileA(c.path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
@@ -380,7 +380,7 @@ bool Failed()
 // The screen as the Guide opens - the front buffer copied as it is (tiled),
 // before the Guide draws over it - kept while the Guide is open. The panel's
 // Screenshot tile saves it, full size, as a JPEG:
-// Hdd:\RetroDash\Screenshots\<TID>\<TID>YYYYMMDDhhmmssfff.jpg (RetroDashPics:),
+// Hdd:\SlopDash\Screenshots\<TID>\<TID>YYYYMMDDhhmmssfff.jpg (SlopDashPics:),
 // where SlopDash's Screenshots (Media > Pictures, a game's menu) look.
 BYTE* g_shotRaw = NULL;             // the copy (XPhysicalAlloc), while the Guide is open
 DWORD g_shotRawSize = 0;
@@ -452,11 +452,11 @@ DWORD WINAPI ShotThread(LPVOID)
         SYSTEMTIME t;
         GetLocalTime(&t);
         char dir[96], path[160];
-        _snprintf_s(dir, sizeof(dir), _TRUNCATE, "RetroDashPics:\\Screenshots\\%08X", (unsigned)g_shotTitle);
+        _snprintf_s(dir, sizeof(dir), _TRUNCATE, "SlopDashPics:\\Screenshots\\%08X", (unsigned)g_shotTitle);
         _snprintf_s(path, sizeof(path), _TRUNCATE, "%s\\%08X%04u%02u%02u%02u%02u%02u%03u.jpg", dir,
                     (unsigned)g_shotTitle, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
                     t.wMilliseconds);
-        CreateDirectoryA("RetroDashPics:\\Screenshots", NULL);
+        CreateDirectoryA("SlopDashPics:\\Screenshots", NULL);
         CreateDirectoryA(dir, NULL);
         ok = n && WriteAll(path, jpeg, (DWORD)n);
         Log("screenshot: %s, %d x %d, %u bytes: %s", path, w, h, (unsigned)n, ok ? "saved" : "FAILED");

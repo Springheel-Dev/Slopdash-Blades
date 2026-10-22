@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- imagexex config for RetroGuide.xex: a DashLaunch system DLL plugin.
+<!-- imagexex config for SlopGuide.xex: a DashLaunch system DLL plugin.
      baseaddr: must be within a bl's reach (32 MB) of xam's code at 0x816CEA2C,
      so it sits just above xam (0x815F0000-0x81C00000), clear of
      WirelessInput360 (0x81C00000). To be checked against the console's module

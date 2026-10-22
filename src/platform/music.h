@@ -5,7 +5,7 @@
 // console's own music player (XMP: the Guide's player shows them, and they
 // play on in games). The current playlist (1888's Music Player and Edit
 // Current Playlist) is kept here; saved playlists are .m3u files in
-// hdd:\RetroDash\Playlists.
+// hdd:\SlopDash\Playlists.
 #pragma once
 
 #include <string>

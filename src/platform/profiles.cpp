@@ -465,7 +465,7 @@ void ScanProfiles()
         } while (FindNextFileA(h, &fd));
         FindClose(h);
     }
-    // The count, for the console's Guide (RetroGuide: its signed-out main
+    // The count, for the console's Guide (SlopGuide: its signed-out main
     // menu's "N Profiles Found", the same number SlopDash's Sign In card shows).
     char count[16];
     int n = _snprintf_s(count, sizeof(count), _TRUNCATE, "%u", (unsigned)g_profiles.size());
@@ -516,7 +516,7 @@ const std::vector<ProfileEntry>& Profiles()
     return g_profiles;
 }
 
-// The picture and numbers the Guide read from the profile itself (RetroGuide
+// The picture and numbers the Guide read from the profile itself (SlopGuide
 // FillCard writes <XUID>.png and .card while it's signed in): newer than the
 // scan's, and the only ones a profile made since its sign-in has.
 bool GuidePicture(XUID xuid, std::vector<unsigned char>& png)

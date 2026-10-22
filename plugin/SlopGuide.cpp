@@ -1,19 +1,19 @@
-// RetroGuide: a DashLaunch plugin that gives the system Guide SlopDash's
+// SlopGuide: a DashLaunch plugin that gives the system Guide SlopDash's
 // theme skin (for Blades, the 2.0.6717 Blades Guide's), on system 2.0.17559
 // only. Copyright Jakben Imbel.
 //
 // Blades (launch), 0.16: with Guide\blades1888.xzp in place (tools/guide1888.py:
 // 2.0.1888's Guide blade, screens, skin and art, in 17559's scene format), the
 // console's Guide draws the 1888 Guide everywhere, games included, and none of
-// 17559's: see Rebuild1888 and RetroSceneCreate.
+// 17559's: see Rebuild1888 and SlopSceneCreate.
 //
 // How the Guide gets its skin (xam.xex 17559): at start-up a work item on the
 // Guide's thread loads \SystemRoot\huduiskin.xex, asks a locator builder
 // (0x816c8a48) for "section://<module>,skin#skin.xur", hands that to XUI's
-// skin loader, then unloads the module. RetroGuide changes the one call to the
+// skin loader, then unloads the module. SlopGuide changes the one call to the
 // builder (0x816cea2c) into a call to its own: if SlopDash has put a skin at
-// Usb:\Apps\RetroDash\Guide\skin.xzp, the locator becomes
-// "file://RetroGuide:/skin.xzp#skin.xur"; if not (no skin chosen, or the
+// Usb:\Apps\SlopDash\Guide\skin.xzp, the locator becomes
+// "file://SlopGuide:/skin.xzp#skin.xur"; if not (no skin chosen, or the
 // stick not ready yet) it calls xam's own builder and the Guide is untouched.
 //
 // Safety: nothing is changed unless every word it relies on is exactly the
@@ -87,7 +87,7 @@ const DWORD kSceneCreateEx = 0x817C47D8;    // the same with two more (0, 0) bef
 
 // The Guide's frame (xam#hudbkgnd.xur, class HUDBkgndScene). The start-up work
 // item creates it once (816929B8, right after the skin), before DashLaunch has
-// started RetroGuide; Rebuild1888 makes it again.
+// started SlopGuide; Rebuild1888 makes it again.
 const DWORD kFrameCreate = 0x816929B8;      // HRESULT (frame object, unused)
 const DWORD kFrameInstance = 0x81A9DE68;    // the HUDBkgndScene instance (its init stores it)
 const DWORD kXuiDestroy = 0x817B40D0;       // HRESULT XuiDestroyObject(HXUIOBJ)
@@ -138,22 +138,22 @@ typedef HRESULT (*SceneCreateExFn)(LPCWSTR, LPCWSTR, PVOID, DWORD, DWORD, PVOID*
 typedef HRESULT (*FrameCreateFn)(DWORD, DWORD);
 typedef HRESULT (*XuiDestroyFn)(PVOID);
 typedef HRESULT (*XuiChildByIdFn)(PVOID, LPCWSTR, PVOID*);
-const WCHAR kSkinUrl[] = L"file://RetroGuide:/skin.xzp#skin.xur";
+const WCHAR kSkinUrl[] = L"file://SlopGuide:/skin.xzp#skin.xur";
 // The system's own skin (17559's), in the same package: loaded after ours, it
 // brings back the visuals only it has, while the names both have stay ours.
 
-// The skin SlopDash chose: its folder becomes the RetroGuide: drive.
-const char kGuideDevice[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide";
-const char kGuideDrive[] = "\\System??\\RetroGuide:";
-const char kSkinFile[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\skin.xzp";
+// The skin SlopDash chose: its folder becomes the SlopGuide: drive.
+const char kGuideDevice[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide";
+const char kGuideDrive[] = "\\System??\\SlopGuide:";
+const char kSkinFile[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\skin.xzp";
 // Made by SlopDash (or over XBDM while testing): the skin is loaded again.
-const char kTrigger[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\reload";
+const char kTrigger[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\reload";
 // Blades (launch): one package, the frame, the screens, the skin and the art.
-const char k1888File[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\blades1888.xzp";
+const char k1888File[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\blades1888.xzp";
 // A new package, put in place at start-up (TakeNextPackage).
-const char k1888Next[] = "\\Device\\Mass0\\Apps\\RetroDash\\Guide\\blades1888.next.xzp";
-const WCHAR k1888Base[] = L"file://RetroGuide:/blades1888.xzp#";
-const WCHAR k1888Skin[] = L"file://RetroGuide:/blades1888.xzp#skin.xur";
+const char k1888Next[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\blades1888.next.xzp";
+const WCHAR k1888Base[] = L"file://SlopGuide:/blades1888.xzp#";
+const WCHAR k1888Skin[] = L"file://SlopGuide:/blades1888.xzp#skin.xur";
 volatile LONG g_1888 = 0;           // the package is there: the 1888 Guide is on
 
 // --- the log: kept in memory, written out by a thread once the stick is there
@@ -176,7 +176,7 @@ void Log(const char* fmt, ...)
         memcpy(g_log + at, line, n);
 }
 
-// The log so far, written to RetroGuide:\RetroGuide.log (whole, each time): at
+// The log so far, written to SlopGuide:\SlopGuide.log (whole, each time): at
 // the steps a crash could follow (sign-in), so what led up to it survives.
 // Asked for (FlushLog) on the Guide's own thread, written by the automation
 // thread (Guide1888.inc AutoThread, every 30 ms): written there, each one held
@@ -195,7 +195,7 @@ void FlushLog()
 
 void WriteLogNow()
 {
-    HANDLE h = CreateFileA("RetroGuide:\\RetroGuide.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0,
+    HANDLE h = CreateFileA("SlopGuide:\\SlopGuide.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0,
                            NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -232,7 +232,7 @@ bool FileExists(const char* path, bool emptyToo = false)
 // package; with no theme.txt yet (an older SlopDash), the package decides.
 bool Want1888()
 {
-    HANDLE h = CreateFileA("RetroGuide:\\theme.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE h = CreateFileA("SlopGuide:\\theme.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return FileExists(k1888File) || FileExists(k1888Next);
     char id[32] = { 0 };
@@ -246,12 +246,12 @@ bool Want1888()
 // --- the builder xam now calls ------------------------------------------------
 volatile LONG g_calls = 0;
 
-HRESULT RetroBuilder(HANDLE module, LPCWSTR name, LPCWSTR file, LPWSTR out, DWORD len)
+HRESULT SlopBuilder(HANDLE module, LPCWSTR name, LPCWSTR file, LPWSTR out, DWORD len)
 {
     InterlockedIncrement(&g_calls);
     if (out && len && !g_1888 && !Want1888() && FileExists(kSkinFile))
     {
-        _snwprintf_s(out, len, _TRUNCATE, L"file://RetroGuide:/skin.xzp#%s", file ? file : L"skin.xur");
+        _snwprintf_s(out, len, _TRUNCATE, L"file://SlopGuide:/skin.xzp#%s", file ? file : L"skin.xur");
         Log("Guide skin: %S", out);
         return S_OK;
     }
@@ -261,14 +261,14 @@ HRESULT RetroBuilder(HANDLE module, LPCWSTR name, LPCWSTR file, LPWSTR out, DWOR
 
 // --- install ------------------------------------------------------------------
 // --- loading the skin after start-up -----------------------------------------
-// When DashLaunch starts RetroGuide after xam has loaded the Guide's skin (it does
+// When DashLaunch starts SlopGuide after xam has loaded the Guide's skin (it does
 // that once, at start-up), the skin is loaded again here, on the Guide's side: a
 // xam task set up as the start-up's own (what 5 = function + parameters, params
 // {10h, 0}), which loads ours over the system's.
 // Bumped over XBDM (setmem) to load the skin again: file checks from this
 // plugin's threads proved unreliable after start-up (0.4, 0.5).
 volatile LONG g_reloadRequest = 0;
-// Set over XBDM while testing: the Blades Guide's screens (see RetroSceneCreate).
+// Set over XBDM while testing: the Blades Guide's screens (see SlopSceneCreate).
 volatile LONG g_bladesScreens = 0;
 
 DWORD ReloadTask(PVOID)
@@ -288,7 +288,7 @@ DWORD ReloadTask(PVOID)
 // On the Guide's side (a xam task, as the start-up's own work items run):
 // 1888's skin is added (its visuals named B8_..., beside 17559's), the frame
 // xam made at start-up is destroyed, and xam's own frame function makes it
-// again - through RetroSceneCreate, so from blades1888.xzp. xam then finds
+// again - through SlopSceneCreate, so from blades1888.xzp. xam then finds
 // AppHostElementId and the rest in it itself, and the class's init records the
 // new instance. Once per start-up, with the Guide closed (it is, this early).
 volatile LONG g_rebuilt = 0;
@@ -367,8 +367,8 @@ void TakeNextPackage()
 {
     if (!FileExists(k1888Next))
         return;
-    BOOL gone = DeleteFileA("RetroGuide:\\blades1888.xzp");
-    BOOL moved = MoveFileA("RetroGuide:\\blades1888.next.xzp", "RetroGuide:\\blades1888.xzp");
+    BOOL gone = DeleteFileA("SlopGuide:\\blades1888.xzp");
+    BOOL moved = MoveFileA("SlopGuide:\\blades1888.next.xzp", "SlopGuide:\\blades1888.xzp");
     Log("new package: old %s, new %s (%u)", gone ? "removed" : "not removed", moved ? "in place" : "NOT MOVED",
         (unsigned)GetLastError());
 }
@@ -416,7 +416,7 @@ DWORD WINAPI Reloader(LPVOID)
 // created instead, from guide.xzp (tools/guidepkg.py): signed in or out. If it
 // can't be, the system's is created as usual.
 volatile LONG g_scenes = 0;
-const WCHAR kGuideBase[] = L"file://RetroGuide:/guide.xzp#";
+const WCHAR kGuideBase[] = L"file://SlopGuide:/guide.xzp#";
 
 // Whether this base | path pair hasn't been logged yet (a small table of
 // hashes: the plugin keeps no heap of its own).
@@ -706,7 +706,7 @@ void Vk1888Pages()
     if (!change)
         return;
     // Read-only pages take the change as xam's code does (its pages read-only
-    // too, protection 20h: RetroGuide's own change at kCallSite): 0.54 saw 2
+    // too, protection 20h: SlopGuide's own change at kCallSite): 0.54 saw 2
     // (PAGE_READONLY) here. Anything else is left alone.
     DWORD prot = MmQueryAddressProtect((PVOID)kVkPages[0]), code = MmQueryAddressProtect((PVOID)kCallSite);
     if (!(prot & 0xCC) && prot != code && prot != PAGE_READONLY)
@@ -738,7 +738,7 @@ bool FromModule(LPCWSTR base, LPCWSTR path, LPCWSTR module)
     size_t n = wcslen(module);
     LPCWSTR in[2] = { base, path };
     for (int i = 0; i < 2; i++)
-        if (in[i] && !wcsstr(in[i], L"RetroGuide:"))
+        if (in[i] && !wcsstr(in[i], L"SlopGuide:"))
             for (LPCWSTR c = in[i]; *c; c++)
                 if (!_wcsnicmp(c, module, n) && c[n] == L'#')
                     return true;
@@ -769,7 +769,7 @@ void BladeFull(bool full)
 }
 
 // A screen the console's code opens by name next to one of ours (its base our
-// package: "file://RetroGuide:/blades1888.xzp#CP_CreateGamerProfile.xur",
+// package: "file://SlopGuide:/blades1888.xzp#CP_CreateGamerProfile.xur",
 // "AddXboxLive.xur") is ours by our name too: 0.57 asked the package for
 // AddXboxLive.xur, 80300013, and the Guide stayed blank (the user, 2026-10-15).
 struct OurName { LPCWSTR theirs, ours; bool screen; };
@@ -793,7 +793,7 @@ const OurName kOurNames[] = {
 
 const OurName* FromOurs(LPCWSTR base, LPCWSTR path)
 {
-    if (!base || !path || !wcsstr(base, L"RetroGuide:") || wcschr(path, L'#'))
+    if (!base || !path || !wcsstr(base, L"SlopGuide:") || wcschr(path, L'#'))
         return NULL;
     for (size_t i = 0; i < ARRAYSIZE(kOurNames); i++)
         if (!_wcsicmp(path, kOurNames[i].theirs))
@@ -801,7 +801,7 @@ const OurName* FromOurs(LPCWSTR base, LPCWSTR path)
     return NULL;
 }
 
-HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
+HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
 {
     SceneCreateExFn create = (SceneCreateExFn)kSceneCreateEx;
     if (g_1888 && path)
@@ -810,7 +810,7 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         LPCWSTR mine = NULL;
         bool keyboard = false, screen = false;     // the keyboard; a screen the blade hosts
         LPCWSTR file = wcsrchr(path, L'#');
-        bool own = !base && file && !wcsstr(path, L"RetroGuide:");     // xam's own section://
+        bool own = !base && file && !wcsstr(path, L"SlopGuide:");     // xam's own section://
         const OurName* ours = FromOurs(base, path);
         if (ours)
         {
@@ -923,7 +923,7 @@ HRESULT RetroSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 g1888::CardZoneInto((HXUIOBJ)*scene);
             if (full && SUCCEEDED(hr) && g_vkFull)
             {
-                // Full already, as far as RetroGuide knows - but the console's
+                // Full already, as far as SlopGuide knows - but the console's
                 // own frame code goes Half when its keyboard closes (Save
                 // Gamer Profile came up in a Half blade: the user,
                 // 2026-10-17). The Full pose again: nothing if it is Full.
@@ -1007,44 +1007,44 @@ void Install()
     RtlInitAnsiString(&link, kGuideDrive);
     RtlInitAnsiString(&device, kGuideDevice);
     LONG s = ObCreateSymbolicLink(&link, &device);
-    Log("RetroGuide: -> %s: %08X", kGuideDevice, (unsigned)s);
+    Log("SlopGuide: -> %s: %08X", kGuideDevice, (unsigned)s);
     if (!NT_OK(s))
         return;
     // SlopDash's cache (the profiles' gamerscore and pictures, for the Guide's gamer card).
     KSTRING cacheLink, cacheDevice;
-    RtlInitAnsiString(&cacheLink, "\\System??\\RetroDashCache:");
-    RtlInitAnsiString(&cacheDevice, "\\Device\\Mass0\\Apps\\RetroDash\\cache");
-    Log("RetroDashCache: %08X", (unsigned)ObCreateSymbolicLink(&cacheLink, &cacheDevice));
+    RtlInitAnsiString(&cacheLink, "\\System??\\SlopDashCache:");
+    RtlInitAnsiString(&cacheDevice, "\\Device\\Mass0\\Apps\\SlopDash\\cache");
+    Log("SlopDashCache: %08X", (unsigned)ObCreateSymbolicLink(&cacheLink, &cacheDevice));
     // SlopDash's folder on the hard drive, for the user's own gamer pictures
-    // (RetroDashPics:\GamerPictures: PNG or JPG files put there over FTP or
+    // (SlopDashPics:\GamerPictures: PNG or JPG files put there over FTP or
     // with SlopDash's File Manager, listed in Change Gamer Picture).
     KSTRING picsLink, picsDevice;
-    RtlInitAnsiString(&picsLink, "\\System??\\RetroDashPics:");
-    RtlInitAnsiString(&picsDevice, "\\Device\\Harddisk0\\Partition1\\RetroDash");
-    Log("RetroDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
-    CreateDirectoryA("RetroDashPics:\\GamerPictures", NULL);
+    RtlInitAnsiString(&picsLink, "\\System??\\SlopDashPics:");
+    RtlInitAnsiString(&picsDevice, "\\Device\\Harddisk0\\Partition1\\SlopDash");
+    Log("SlopDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
+    CreateDirectoryA("SlopDashPics:\\GamerPictures", NULL);
     // (0.88-0.98 linked the USB stick's root too, for its GamerPictures: listed
     // from the automation thread, the stick hung it. Guide1888.inc kPicDirs.)
 
-    LONG offset = (LONG)((DWORD)RetroBuilder - kCallSite);
+    LONG offset = (LONG)((DWORD)SlopBuilder - kCallSite);
     if (offset < -0x2000000 || offset >= 0x2000000)
     {
-        Log("RetroBuilder at %08X is out of branch range of %08X: not installed", (unsigned)(DWORD)RetroBuilder,
+        Log("SlopBuilder at %08X is out of branch range of %08X: not installed", (unsigned)(DWORD)SlopBuilder,
             (unsigned)kCallSite);
         return;
     }
     bool late = *(volatile DWORD*)kSkinStarted != 0;
     if (late)
-        Log("the Guide's skin was already loaded before RetroGuide: it loads again on request");
-    DWORD word = 0x48000001 | ((DWORD)offset & 0x03FFFFFC);     // bl RetroBuilder
+        Log("the Guide's skin was already loaded before SlopGuide: it loads again on request");
+    DWORD word = 0x48000001 | ((DWORD)offset & 0x03FFFFFC);     // bl SlopBuilder
     *(volatile DWORD*)kCallSite = word;
     __dcbst(0, (void*)kCallSite);
     __sync();
     __emit(0x4C00012C);                     // isync
-    Log("installed: %08X = %08X (bl %08X)", (unsigned)kCallSite, (unsigned)word, (unsigned)(DWORD)RetroBuilder);
+    Log("installed: %08X = %08X (bl %08X)", (unsigned)kCallSite, (unsigned)word, (unsigned)(DWORD)SlopBuilder);
     // One word: the wrapper's first instruction becomes a branch to ours, which
     // calls the full version itself (so nothing of the original is lost).
-    bool watched = Branch(kSceneCreate, (PVOID)RetroSceneCreate, false);
+    bool watched = Branch(kSceneCreate, (PVOID)SlopSceneCreate, false);
     Log("scene creation watched: %s", watched ? "yes" : "NO (out of range)");
     if (watched)
     {
@@ -1065,7 +1065,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
-    Log("RetroGuide 1.07 (for system 2.0.17559)");
+    Log("SlopGuide 1.07 (for system 2.0.17559)");
     // Synchronously: the change has to be in before the Guide's start-up runs.
     Install();
     NoAvatarPicker();
