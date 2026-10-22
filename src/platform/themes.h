@@ -29,9 +29,12 @@ const ThemeInfo* FindTheme(const std::string& id);
 // theme isn't available.
 bool SwitchTheme(const std::string& id);
 
-// Every theme's own dashboard files sit together on the hard drive, one folder
-// per theme (e.g. kThemesDir\blades1888\dash.xex). They are the user's own
-// files: SlopDash reads them and never ships them.
+// Every theme's own dashboard files sit in one folder per theme (e.g.
+// <Themes>\blades1888\dash.xex). They are the user's own files: SlopDash reads
+// them and never ships them. The SlopDash Importer puts them in SlopDash's own
+// folder on the USB stick, game:\Themes (the user, 2026-10-22); a theme that
+// isn't there is looked for on the hard drive, kThemesDir.
+static const char* const kStickThemesDir = "game:\\Themes";
 static const char* const kThemesDir = "hdd:\\SlopDash\\Themes";
 std::string ThemeFolder(const std::string& id);
 

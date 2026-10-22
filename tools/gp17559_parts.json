@@ -1,0 +1,348 @@
+{
+ "807_EditGamerTile.xur": {
+  "children": [
+   {
+    "ClassOverride": "EditGamerTileScene",
+    "Id": "editGamerTileScene",
+    "children": [
+     {
+      "Id": "graphic_metapane",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "GamerCardBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "gamerCard",
+      "class": "XuiGamerCard"
+     },
+     {
+      "ClassOverride": "MetaPanelScene",
+      "Id": "metaPanelScene",
+      "children": [
+       {
+        "Id": "Text2",
+        "class": "XuiLabel"
+       },
+       {
+        "Id": "Text1",
+        "class": "XuiLabel"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "changeGamerTileButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "changePersonalTileButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "downloadTilesButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "capturePictureButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "labHeader",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "808_editProfile.xur": {
+  "children": [
+   {
+    "ClassOverride": "EditProfileScene",
+    "Id": "Scene_Main",
+    "children": [
+     {
+      "Id": "graphic_metapane",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "GamerCardBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "gamerCard",
+      "class": "XuiGamerCard"
+     },
+     {
+      "Id": "scnBox_motto",
+      "class": "XuiScene"
+     },
+     {
+      "Id": "labMotto",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "onlinePersonalCardGroup",
+      "children": [
+       {
+        "class": "XuiFigure"
+       },
+       {
+        "Id": "scnBox",
+        "class": "XuiScene"
+       },
+       {
+        "ClassOverride": "CXuiEditAutoScroll",
+        "Id": "labBio",
+        "class": "XuiEdit"
+       },
+       {
+        "Id": "labLocation",
+        "class": "XuiLabel"
+       },
+       {
+        "Id": "labName",
+        "class": "XuiLabel"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "onlineButtonGroup",
+      "children": [
+       {
+        "Id": "gamerTagButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerTileButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerZoneButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerMottoButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "avatarEditorButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerNameButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerLocationButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerBioButton",
+        "class": "XuiButton"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "onlineDatacenterButtonGroup",
+      "children": [
+       {
+        "Id": "gamerTileButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerZoneButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerMottoButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerNameButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerLocationButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerBioButton",
+        "class": "XuiButton"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "offlineButtonGroup",
+      "children": [
+       {
+        "Id": "gamerTileButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "profileNameButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "avatarEditorButton",
+        "class": "XuiButton"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "waitCursorControl",
+      "class": "XuiControl"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "txt_Header",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "809_ChangeGamerTile.xur": {
+  "children": [
+   {
+    "ClassOverride": "ChangeGamerTileScene",
+    "Id": "Scene_Main",
+    "children": [
+     {
+      "Id": "graphic_metapane",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "GamerCardBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "gamerCard",
+      "class": "XuiGamerCard"
+     },
+     {
+      "ClassOverride": "GamerTileList",
+      "Id": "gamerTileList",
+      "class": "XuiList"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "waitCursorControl",
+      "class": "XuiControl"
+     },
+     {
+      "Id": "txt_Header",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "GamerZoneInfo.xur": {
+  "children": [
+   {
+    "Id": "Scene_Main",
+    "children": [
+     {
+      "Id": "txt_Header",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "txt_GamerZoneInfo",
+      "class": "XuiEdit"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "SelectGamerzone.xur": {
+  "children": [
+   {
+    "ClassOverride": "SelectGamerZoneScene",
+    "Id": "selectGamerZoneScene",
+    "children": [
+     {
+      "Id": "graphic_metapane",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "GamerCardBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "gamerCard",
+      "class": "XuiGamerCard"
+     },
+     {
+      "ClassOverride": "MetaPanelScene",
+      "Id": "metaPanelScene",
+      "children": [
+       {
+        "Id": "Text2",
+        "class": "XuiLabel"
+       },
+       {
+        "Id": "Text1",
+        "class": "XuiLabel"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "mp_bg",
+      "class": "XuiControl"
+     },
+     {
+      "Id": "zoneList",
+      "class": "XuiCommonList"
+     },
+     {
+      "Id": "txt_message",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "yButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "txt_header",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ }
+}

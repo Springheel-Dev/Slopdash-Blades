@@ -782,6 +782,18 @@ def createprofile(scenes, name, shared):
 GAMERPROFILE = ("808_editProfile.xur", "807_EditGamerTile.xur", "809_ChangeGamerTile.xur",
                 "SelectGamerzone.xur", "GamerZoneInfo.xur")
 SCHEMA_17559 = xur.Schema(os.path.join(HERE, "xui_schema_17559.txt"))
+# 17559's scenes' outline (tools/gp17559_parts.py writes it from them): each
+# part's Id, class and ClassOverride, as a tree. add_missing needs no more, so
+# the Guide builds without 17559's own files.
+GP_17559_PARTS = os.path.join(HERE, "gp17559_parts.json")
+
+
+def outline17559(name):
+    """A scene of the outline, in the shape read() gives (class, props, children)."""
+    def node_of(o):
+        props = {k: o[k] for k in ("Id", "ClassOverride") if k in o}
+        return {"class": o["class"], "props": props, "children": [node_of(c) for c in o.get("children", [])]}
+    return node_of(json.load(open(GP_17559_PARTS))[name])
 
 
 def read17559(path):
@@ -894,7 +906,7 @@ def gamerprofile(scenes, name, shared):
         FIGURE_POINTS.append(first_points(read(os.path.join(scenes, "gp#809_ChangeGamerTile.xur"))[1]))
     r, root = read(os.path.join(scenes, "gp#" + name))
     keep_all_classes(root)
-    theirs = read17559(os.path.join(HERE, "..", "Assets", "17559", "gp", name))
+    theirs = outline17559(name)
     for mine_scene, their_scene in zip(root["children"], theirs["children"]):
         add_missing(mine_scene, their_scene)
     if name == "808_editProfile.xur":
@@ -1199,7 +1211,9 @@ ZONE_ICONS = ("ico_32x_Zone_RR.png", "ico_32x_Zone_Pro.png", "ico_32x_Zone_Famil
               "ico_32x_Zone_Underground.png")
 
 
-def build(scenes, modules):
+def build(scenes, modules, art=None):
+    """The package's bytes. art: the recorder icons' folder (plugin/art when
+    not given)."""
     files = []
     shared = set()
     # The gamer zones' icons: 17559's code asks for them by these names
@@ -1239,7 +1253,7 @@ def build(scenes, modules):
     files.append(("Plugins.xur", plugins_screen(scenes, shared)))
     files.append(("Trainer.xur", trainer_screen(scenes, shared)))
     # The recorder panel's icons (tools/recorder_icons.py, kept in plugin/art).
-    art = os.path.join(HERE, "..", "plugin", "art")
+    art = art or os.path.join(HERE, "..", "plugin", "art")
     for name in ("recRecord.png", "recStop.png", "recShot.png", "recStream.png", "recSettings.png"):
         files.append((name, open(os.path.join(art, name), "rb").read()))
     have = {n.lower() for n, _ in files}
