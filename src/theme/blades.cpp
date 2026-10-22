@@ -603,8 +603,7 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
         for (int i = 0; i < 4; i++)
             if (HXUIOBJ part = Child(panel, kChrome[i]))
                 XuiElementSetShow(part, i < 3);
-        std::vector<unsigned char> fetched;
-        bool hasIcon = !g.icon.empty() || !FetchedIconFile(index).empty() || FetchedIcon(index, fetched);
+        const bool hasIcon = true;      // (one of its own, fetched, found beside it, or 1888's placeholder)
         Place(icon, 12, 52, 64, 64, !hasShot && hasIcon);
         if (icon && !hasShot && hasIcon)
             XuiImageElementSetImagePath(icon, IconLocator(index).c_str());
@@ -1916,6 +1915,11 @@ public:
 
 }  // namespace
 
+bool OpenGameFromBladesSetting(HXUIOBJ from)
+{
+    return OpenGameFromSetting(from);
+}
+
 // Blades' options (System > Themes > Y): the Homebrew blade takes the
 // Marketplace blade's place, left of Xbox LIVE. For now only its name changes:
 // the tab's label (blade_0_txt) and its header (Tab1 > scMarketplace > txt_Header).
@@ -2018,9 +2022,8 @@ HRESULT OpenThemesScreen(HXUIOBJ from)
 }
 
 // The File Manager over whole drives: the drives first (the Marketplace's File
-// Manager link), or one drive's root (System > Memory, A on a device). Looking
-// only, as a game's File Manager is; copying and deleting come with the File
-// Manager itself (docs/ROADMAP.md).
+// Manager link), or one drive's root (System > Memory, A on a device). Its
+// folders copy, move, rename and delete (game_menu.inc FilesScreen).
 class DrivesScreen : public ListScreen
 {
 public:
@@ -2093,6 +2096,11 @@ HRESULT OpenStoreRepos(HXUIOBJ from)
 HRESULT OpenRetroAchievements(HXUIOBJ from)
 {
     return OpenListScreen(from, new RetroAchievementsScreen());
+}
+
+HRESULT OpenJoinService(HXUIOBJ from)
+{
+    return OpenListScreen(from, new ServicesScreen());
 }
 
 

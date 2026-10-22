@@ -14,6 +14,7 @@
 #include <xaudio2.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <algorithm>
 #include <map>
 #include <set>
 #include <vector>
@@ -24,6 +25,8 @@
 #include "platform/pictures.h"
 #include "platform/retroachievements.h"
 #include "platform/trainers.h"
+#include "platform/movie.h"
+#include "platform/storage.h"
 #include "platform/log.h"
 #include "platform/blade_colours.h"
 #include "platform/resources.h"
@@ -279,6 +282,8 @@ static void DumpSchema()
 }
 
 // --- the app -----------------------------------------------------------------
+bool g_guideUp = false;             // the Guide (system UI) is open: XN_SYS_UI
+
 class App : public CXuiModule
 {
 protected:
@@ -622,6 +627,43 @@ public:
         return (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)f.QuadPart;
     }
 
+    // While the Guide is open (the user, 2026-10-17: "why the xbox guide is
+    // quite slow"; the console draws it in this program's frames, so their
+    // length is the Guide's too), every 2 s: the frames, their average and
+    // longest, and how much of them was this program's drawing and its step.
+    void GuideFrameTiming(const LARGE_INTEGER& now)
+    {
+        static LARGE_INTEGER last = {0}, since = {0};
+        static unsigned frames = 0;
+        static double sum = 0, longest = 0, draw = 0, step = 0;
+        if (!g_guideUp)
+        {
+            last.QuadPart = since.QuadPart = 0;
+            return;
+        }
+        if (last.QuadPart)
+        {
+            double ms = Ms(last, now);
+            frames++;
+            sum += ms;
+            draw += m_drawMs;
+            step += m_stepMs;
+            if (ms > longest)
+                longest = ms;
+        }
+        else
+            since = now;
+        last = now;
+        if (frames && Ms(since, now) >= 2000.0)
+        {
+            Log("Guide up: %u frames, %.1f ms average (longest %.1f): drawing %.1f, step %.1f, rest %.1f",
+                frames, sum / frames, longest, draw / frames, step / frames, (sum - draw - step) / frames);
+            frames = 0;
+            sum = longest = draw = step = 0;
+            since = now;
+        }
+    }
+
     virtual void RunFrame()
     {
         LARGE_INTEGER t0;
@@ -634,6 +676,7 @@ public:
                     all - m_stepMs - m_drawMs);
         }
         m_tFrame = t0;
+        GuideFrameTiming(t0);
         RunFrameInner();
         LARGE_INTEGER t1;
         QueryPerformanceCounter(&t1);
@@ -844,6 +887,7 @@ public:
         // The system's notifications: sign-ins (the "signed in" toast) and
         // storage changes (a disc in or out: the tray looks again).
         static HANDLE notify = NULL;
+        static bool trimRestart = false;
         if (!notify)
         {
             notify = XNotifyCreateListener(XNOTIFY_SYSTEM);
@@ -854,14 +898,32 @@ public:
         while (notify && XNotifyGetNext(notify, 0, &id, &param))
         {
             Log("notification %08X (%08X)", (unsigned)id, (unsigned)param);
+            if (id == XN_SYS_UI)
+                g_guideUp = param != 0;     // (RunFrame times the frames while it's up)
             if (id == XN_SYS_SIGNINCHANGED)
                 SigninChanged(true);
+            else if (id == XN_SYS_UI && !param && g_launch)
+                RefreshGamerCards1888();    // (the Guide may have changed the profile's card)
             else if (id == XN_SYS_STORAGEDEVICESCHANGED)
             {
                 if (!g_launch)
                     RequestDiscCheck();
                 m_storageAt = GetTickCount() | 1;
             }
+            // A trim chosen in the Guide (1888 hud's broadcast, 0x8000000F) or
+            // a profile signed in (and, in case a title doesn't get that
+            // broadcast, the Guide closing): a different trim shows after a
+            // restart, once the Guide is closed.
+            if (g_launch && (id == 0x8000000F || id == XN_SYS_SIGNINCHANGED || (id == XN_SYS_UI && !param)) &&
+                TrimChanged())
+                trimRestart = true;
+        }
+
+        if (trimRestart && !g_guideUp)
+        {
+            Log("trim changed: restarting to show it");
+            RestartForBladeColours();
+            trimRestart = false;
         }
 
         // A drive plugged in or out: once the notifications have stopped for
@@ -963,7 +1025,28 @@ public:
             Log("frame %u: render", m_frame);
         LARGE_INTEGER t0, t1;
         QueryPerformanceCounter(&t0);
-        HRESULT hr = CXuiModule::Render();
+        HRESULT hr = S_OK;
+        if (movie::Active())
+        {
+            // A video (Media > Videos): XUI's frame (its black screen), the
+            // video's frame over it, then the present (CXuiModule::Render's
+            // own steps, with the video between). Before XuiRenderEnd: drawn
+            // after it, the frame never reached the screen (it's resolved
+            // out of the GPU's tile memory there).
+            hr = XuiRenderBegin(m_hDC, D3DCOLOR_ARGB(255, 0, 0, 0));
+            if (SUCCEEDED(hr))
+            {
+                XUIMessage msg;
+                XUIMessageRender msgRender;
+                XuiMessageRender(&msg, &msgRender, m_hDC, 0xffffffff, XUI_BLEND_NORMAL);
+                XuiSendMessage(m_hObjRoot, &msg);
+                movie::Draw();
+                XuiRenderEnd(m_hDC);
+                XuiRenderPresent(m_hDC, NULL, NULL, NULL);
+            }
+        }
+        else
+            hr = CXuiModule::Render();
         QueryPerformanceCounter(&t1);
         m_drawMs = Ms(t0, t1);
         if (detail)
@@ -1096,6 +1179,7 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
     unsigned size = 0;
     bool isIcon = !wcsncmp(name, kIcon, ARRAYSIZE(kIcon) - 1);
     if ((LocatorBytes(path, &data, &size) || IconPng(name, &data, &size) || ProfilePng(name, &data, &size) ||
+         storage::ContentPng(name, &data, &size) ||
          AchievementPng(name, &data, &size)) && png::IsPng(data, size))
     {
         HRESULT hr = PngTexture(device, data, size, info, tex);
@@ -1120,6 +1204,25 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
         std::wstring jpg = FetchedIconFile(game);       // (XboxUnity's, for homebrew)
         if (!jpg.empty())
             return XuiD3DXTextureLoader(device, jpg.c_str(), info, tex);
+        const std::vector<library::Game>& games = Games();
+        if (game < games.size() && !games[game].art.empty())
+        {
+            // A picture found beside it (scanner.cpp PictureBeside), a JPEG.
+            std::string p = games[game].art;
+            std::replace(p.begin(), p.end(), '\\', '/');
+            HRESULT hr = XuiD3DXTextureLoader(device, (L"file://" + std::wstring(p.begin(), p.end())).c_str(), info, tex);
+            if (SUCCEEDED(hr))
+                return hr;
+        }
+        // Nothing at all: 1888's own games icon (the folder and controller,
+        // dashcomm's ico_64x_games.png; an arcade game, the arcade blade's
+        // joystick one, GameImg.png): the user's placeholder, 2026-10-22.
+        bool arcade = game < games.size() && games[game].kind == library::kArcade;
+        std::wstring base;
+        if (PackageLocator(arcade ? L"arcade" : L"dashcomm", base) &&
+            LocatorBytes((base + (arcade ? L"GameImg.png" : L"ico_64x_games.png")).c_str(), &data, &size) &&
+            png::IsPng(data, size))
+            return PngTexture(device, data, size, info, tex);
         return E_FAIL;
     }
     HRESULT hr = XuiD3DXTextureLoader(device, path, info, tex);
@@ -1267,6 +1370,7 @@ int __cdecl main()
         xuiDevice->GetRenderState(D3DRS_PRESENTINTERVAL, &was);
         xuiDevice->SetRenderState(D3DRS_PRESENTINTERVAL, D3DPRESENT_INTERVAL_ONE);
         Log("present interval %08X -> one", (unsigned)was);
+        movie::Attach(xuiDevice, audio);    // (Media > Videos' player draws on it)
     }       // (no reference added: the XDK's samples don't release it)
 
     // Fonts: the dashboard's text uses "ConvectionUI", which is XenonCLatin.xtt
@@ -1307,6 +1411,9 @@ int __cdecl main()
         hr = g_app.LoadSkin(skin.c_str());
         Log("skin %S: %08X", skin.c_str(), (unsigned)hr);
     }
+    // The profile's Dashboard Trim (the Guide's Customize): its blade visuals over the skin's.
+    if (g_launch)
+        LoadTrim();
     // 6717's skin, under its own prefix: the Marketplace blade's visuals (blades1888.cpp).
     if (g_launch && PackageLocator(L"dashuisk6717", base))
     {

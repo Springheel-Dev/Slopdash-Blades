@@ -1,5 +1,7 @@
 #include "core/library.h"
 
+#include <ctype.h>
+#include <wctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -148,6 +150,72 @@ bool ReadContentHeader(const u8* data, size_t size, ContentHeader& out)
         TakePng(data, size, 0x171A, thumb, out.icon);
     if (titleThumb && titleThumb <= maxImage)
         TakePng(data, size, 0x571A, titleThumb, out.titleIcon);
+    return true;
+}
+
+bool ReadExecution(const u8* data, size_t size, Execution& out)
+{
+    out = Execution();
+    const u8* e = NULL;
+    if (size >= 0x368 && (!memcmp(data, "CON ", 4) || !memcmp(data, "LIVE", 4) || !memcmp(data, "PIRS", 4)))
+        e = data + 0x354;
+    else if (size >= 24 && !memcmp(data, "XEX2", 4))
+    {
+        const unsigned count = Be32(data + 20);
+        for (unsigned i = 0; i < count && 24 + i * 8 + 8 <= size && !e; i++)
+        {
+            unsigned key = Be32(data + 24 + i * 8), value = Be32(data + 28 + i * 8);
+            if (key == 0x40006 && value + 0x14 <= size)
+                e = data + value;
+        }
+    }
+    if (!e)
+        return false;
+    out.mediaId = Be32(e);
+    out.version = Be32(e + 4);
+    out.baseVersion = Be32(e + 8);
+    out.titleId = Be32(e + 12);
+    out.discNum = e[18];
+    out.discCount = e[19];
+    return true;
+}
+
+int TitleUpdateNumber(const std::string& name)
+{
+    // "tu" + 8 hex digits + "_" + 8 hex digits, any case.
+    if (name.size() != 19 || (name[0] != 't' && name[0] != 'T') || (name[1] != 'u' && name[1] != 'U') ||
+        name[10] != '_')
+        return -1;
+    unsigned n = 0;
+    for (size_t i = 2; i < 19; i++)
+    {
+        if (i == 10)
+            continue;
+        if (!isxdigit((unsigned char)name[i]))
+            return -1;
+        if (i < 10)
+            n = n * 16 + (isdigit((unsigned char)name[i]) ? name[i] - '0' : (tolower((unsigned char)name[i]) - 'a' + 10));
+    }
+    return n > 0x7FFFFFFF ? -1 : (int)n;
+}
+
+bool ReadTitleUpdate(const u8* data, size_t size, TitleUpdate& out)
+{
+    out = TitleUpdate();
+    if (size < 0x491 || (memcmp(data, "LIVE", 4) && memcmp(data, "PIRS", 4) && memcmp(data, "CON ", 4)) ||
+        Be32(data + 0x344) != 0xB0000)
+        return false;
+    out.mediaId = Be32(data + 0x354);
+    out.titleId = Be32(data + 0x360);
+    std::wstring name = Utf16(data + 0x411, 0x80, true);
+    size_t hash = name.rfind(L'#');
+    if (hash != std::wstring::npos && hash + 1 < name.size() && iswdigit(name[hash + 1]))
+    {
+        int n = 0;
+        for (size_t i = hash + 1; i < name.size() && iswdigit(name[i]) && n < 100000; i++)
+            n = n * 10 + (name[i] - L'0');
+        out.number = n;
+    }
     return true;
 }
 

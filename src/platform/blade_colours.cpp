@@ -1,10 +1,13 @@
 #include "platform/blade_colours.h"
 
 #include <xtl.h>
+#include <xui.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "platform/log.h"
+#include "platform/profiles.h"
 #include "platform/resources.h"
 #include "platform/settings.h"
 
@@ -29,12 +32,14 @@ const Part kParts[kColourGroups] = {
     { "background", L"Background", false },
 };
 
-// The colours: a hue (degrees), or none (greys) with a lightness change.
+// The colours: a hue (degrees), or none (greys) with a lightness change, or
+// the part's own colour darker (kOwnHue: Dark Mode's, the user, 2026-10-17).
+const float kOwnHue = -2;
 struct Colour
 {
     const wchar_t* name;
-    float hue;              // < 0: grey
-    float light;            // greys: 0 keeps the lightness; < 0 darker, > 0 lighter
+    float hue;              // degrees; < 0: grey; kOwnHue: the part's own hue
+    float light;            // greys and own hue: 0 keeps the lightness; < 0 darker, > 0 lighter
 };
 const Colour kColours[] = {
     { L"Original", -1, 0 },
@@ -44,6 +49,7 @@ const Colour kColours[] = {
     { L"Indigo", 240, 0 },     { L"Purple", 272, 0 },     { L"Magenta", 300, 0 },
     { L"Pink", 330, 0 },
     { L"Silver", -1, 0.25f },  { L"Charcoal", -1, -0.55f }, { L"Black", -1, -0.85f },
+    { L"Dark", kOwnHue, -0.5f },
 };
 const int kColourCount = sizeof(kColours) / sizeof(kColours[0]);
 
@@ -114,7 +120,9 @@ unsigned Recolour(unsigned argb, const Part& part, const Colour& c, bool backgro
     ToHsl(r, g, b, h, s, l);
     if (part.hued && s < 0.15f)
         return argb;
-    if (c.hue < 0)
+    if (c.hue == kOwnHue)
+        l = l * (1 + c.light);      // its own hue and saturation, darker
+    else if (c.hue < 0)
     {
         s = 0;
         l = c.light < 0 ? l * (1 + c.light) : l + (1 - l) * c.light;
@@ -152,6 +160,14 @@ int BladeColourCount(int)
 const wchar_t* BladeColourName(int, int colour)
 {
     return colour >= 0 && colour < kColourCount ? kColours[colour].name : L"";
+}
+
+int BladeColourIndex(const wchar_t* name)
+{
+    for (int i = 0; i < kColourCount; i++)
+        if (!wcscmp(kColours[i].name, name))
+            return i;
+    return 0;
 }
 
 int BladeColourChoice(int part)
@@ -228,4 +244,96 @@ void RestartForBladeColours()
     Log("blade colours: restarting to show them");
     LogFlush();
     XLaunchNewImage("game:\\RetroDash.xex", 0);
+}
+
+// --- The gamer card's look (Customize > Gamer Card, the user, 2026-10-17) ----------
+// 1888's gamer card has an Xbox Live Gold banner, a Silver one (GamerCard.xur's
+// membershipTierScene: graphic_gold, graphic_silver) and an offline card
+// (offlineBaseScene: Gamerscore, Games, Achievements). Kept in the settings and
+// in cache\gamercard.txt (its name), where RetroGuide's Guide card reads it.
+namespace {
+const wchar_t* const kCardStyles[] = { L"Xbox Live Gold", L"Xbox Live Silver", L"Offline" };
+const char* const kCardKeys[] = { "", "Silver", "Offline" };
+const int kCardStyleCount = sizeof(kCardStyles) / sizeof(kCardStyles[0]);
+}
+
+int GamerCardStyles()
+{
+    return kCardStyleCount;
+}
+
+const wchar_t* GamerCardStyleName(int style)
+{
+    return style >= 0 && style < kCardStyleCount ? kCardStyles[style] : L"";
+}
+
+int GamerCardStyle()
+{
+    std::string v = GetSetting("blades1888.gamercard");
+    for (int i = 1; i < kCardStyleCount; i++)
+        if (v == kCardKeys[i])
+            return i;
+    return 0;
+}
+
+bool SetGamerCardStyle(int style)
+{
+    if (style < 0 || style >= kCardStyleCount)
+        return false;
+    CreateDirectoryA("game:\\cache", NULL);
+    HANDLE h = CreateFileA("game:\\cache\\gamercard.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        DWORD put = 0;
+        WriteFile(h, kCardKeys[style], (DWORD)strlen(kCardKeys[style]), &put, NULL);
+        CloseHandle(h);
+    }
+    return SetSetting("blades1888.gamercard", kCardKeys[style]);
+}
+
+// --- Dashboard Trim ------------------------------------------------------------
+namespace {
+int g_trimLoaded = 0;
+}
+
+int ProfileTrim()
+{
+    for (DWORD i = 0; i < XUSER_MAX_COUNT; i++)
+    {
+        XUID xuid = 0;
+        if (XUserGetSigninState(i) == eXUserSigninState_NotSignedIn || XUserGetXUID(i, &xuid) != ERROR_SUCCESS ||
+            xuid == HiddenProfile())
+            continue;
+        char path[64], text[4] = "";
+        _snprintf_s(path, sizeof(path), _TRUNCATE, "hdd:\\RetroDash\\Trims\\%016I64X.txt", xuid);
+        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE)
+            return 0;
+        DWORD got = 0;
+        ReadFile(h, text, sizeof(text) - 1, &got, NULL);
+        CloseHandle(h);
+        int trim = atoi(text);
+        return trim == 1 || trim == 2 ? trim : 0;
+    }
+    return 0;
+}
+
+void LoadTrim()
+{
+    // (Kept even if it fails to load: TrimChanged mustn't restart SlopDash
+    // over and over for a trim that can't show.)
+    int trim = g_trimLoaded = ProfileTrim();
+    std::wstring base;
+    if (!trim || !PackageLocator(trim == 1 ? L"dashskn1" : L"dashskn2", base))
+        return;
+    // As 1888 (920D0750): its visuals over the skin's, under no prefix. (Not
+    // LoadSkin: that moves the skin's base path to this package.)
+    std::wstring file = base + L"BladeSkin.xur";
+    HRESULT hr = XuiLoadVisualFromBinary(file.c_str(), NULL);
+    Log("trim %d %S: %08X", trim, file.c_str(), (unsigned)hr);
+}
+
+bool TrimChanged()
+{
+    return ProfileTrim() != g_trimLoaded;
 }

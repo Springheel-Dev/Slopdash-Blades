@@ -3,8 +3,11 @@
 #include <xtl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "core/library.h"
 #include "platform/log.h"
+#include "platform/scanner.h"
 #include "platform/settings.h"
 
 extern "C" {
@@ -98,7 +101,126 @@ bool OnSystemThread(LPTHREAD_START_ROUTINE fn, LoadJob* job)
     return true;
 }
 
+// The first bytes of a file (up to `size`).
+bool ReadHead(const std::string& path, size_t size, std::vector<unsigned char>& out)
+{
+    HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    out.resize(size);
+    DWORD got = 0;
+    bool ok = ::ReadFile(h, &out[0], (DWORD)size, &got, NULL) && got > 0;
+    out.resize(got);
+    CloseHandle(h);
+    return ok;
+}
+
+// The title updates switched on (in a drive's Content; SlopDash keeps the
+// ones switched off elsewhere): the highest number among Microsoft-named
+// files (tu00000003_00000000), 0 if there are none, -1 if there are only
+// files it can't tell the number of.
+int ActiveTitleUpdate(unsigned titleId, unsigned mediaId)
+{
+    static const char* const kDrives[] = { "hdd:", "usb:" };
+    int best = 0;
+    bool unknown = false;
+    for (int d = 0; d < 2; d++)
+    {
+        std::string content = std::string(kDrives[d]) + "\\Content";
+        WIN32_FIND_DATAA owner;
+        HANDLE o = FindFirstFileA((content + "\\*").c_str(), &owner);
+        if (o == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            if (!(owner.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                continue;
+            std::string dir = content + "\\" + owner.cFileName + "\\" + Hex(titleId) + "\\000B0000";
+            WIN32_FIND_DATAA tu;
+            HANDLE t = FindFirstFileA((dir + "\\*").c_str(), &tu);
+            if (t == INVALID_HANDLE_VALUE)
+                continue;
+            do
+            {
+                if (tu.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    continue;
+                int n = library::TitleUpdateNumber(tu.cFileName);
+                if (n < 0)
+                    unknown = true;
+                else if (n > best)
+                    best = n;
+                Log("trainers: title update %s\\%s: %d", dir.c_str(), tu.cFileName, n);
+            } while (FindNextFileA(t, &tu));
+            FindClose(t);
+        } while (FindNextFileA(o, &owner));
+        FindClose(o);
+    }
+    // "Cache" title updates (<drive>:\Cache\TU_..., the form the No-Intro
+    // set and Aurora's downloads keep): each one's header says its game,
+    // release and number ("... Title Update #3"). Only those for this game's
+    // own release count (another release's would never be applied).
+    for (int d = 0; d < 2; d++)
+    {
+        std::string cache = std::string(kDrives[d]) + "\\Cache";
+        WIN32_FIND_DATAA tu;
+        HANDLE t = FindFirstFileA((cache + "\\TU_*").c_str(), &tu);
+        if (t == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            if (tu.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+            std::vector<unsigned char> head;
+            library::TitleUpdate u;
+            std::string path = cache + "\\" + tu.cFileName;
+            if (!ReadHead(path, 0x1000, head) || !library::ReadTitleUpdate(&head[0], head.size(), u) ||
+                u.titleId != titleId || (mediaId && u.mediaId != mediaId))
+                continue;
+            if (u.number < 0)
+                unknown = true;
+            else if (u.number > best)
+                best = u.number;
+            Log("trainers: cache title update %s: %08X media %08X #%d", path.c_str(), u.titleId, u.mediaId, u.number);
+        } while (FindNextFileA(t, &tu));
+        FindClose(t);
+    }
+    return best == 0 && unknown ? -1 : best;
+}
+
 }  // namespace
+
+trainer::GameVersion VersionOf(unsigned titleId)
+{
+    trainer::GameVersion v;
+    v.titleId = titleId;
+    const std::vector<library::Game>& games = AllGames();
+    for (size_t i = 0; i < games.size(); i++)
+    {
+        if (games[i].titleId != titleId || games[i].path.empty())
+            continue;
+        // A package's header, or an executable's headers (the XEX header's
+        // size is at 8).
+        std::vector<unsigned char> head;
+        library::Execution e;
+        if (ReadHead(games[i].path, 0x1000, head) && head.size() >= 12 && !memcmp(&head[0], "XEX2", 4))
+        {
+            size_t need = ((size_t)head[8] << 24) | ((size_t)head[9] << 16) | ((size_t)head[10] << 8) | head[11];
+            if (need > head.size() && need <= 0x100000)
+                ReadHead(games[i].path, need, head);
+        }
+        if (!head.empty() && library::ReadExecution(&head[0], head.size(), e))
+        {
+            v.mediaId = e.mediaId;
+            v.baseVersion = e.baseVersion;
+            v.discNum = e.discNum;
+            break;
+        }
+    }
+    v.titleUpdate = ActiveTitleUpdate(titleId, v.mediaId);
+    Log("trainers: %08X is media %08X, base %08X, disc %u, title update %d", titleId, v.mediaId, v.baseVersion,
+        v.discNum, v.titleUpdate);
+    return v;
+}
 
 std::string Folder(unsigned titleId)
 {
@@ -113,6 +235,7 @@ std::vector<Found> Find(unsigned titleId)
     HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE)
         return out;
+    trainer::GameVersion game = VersionOf(titleId);
     do
     {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
@@ -128,6 +251,14 @@ std::vector<Found> Find(unsigned titleId)
             f.valid = trainer::Read(&data[0], data.size(), f.info, f.error);
         if (!f.valid)
             Log("trainers: %s: %s", f.path.c_str(), f.error.c_str());
+        f.fit = f.valid ? trainer::Check(f.info, game) : trainer::kOtherGame;
+        // Another release of the game's (another media ID, base version or
+        // disc): left out, as Aurora leaves it out.
+        if (f.valid && f.fit == trainer::kOtherGame)
+        {
+            Log("trainers: %s is for another release of the game", f.path.c_str());
+            continue;
+        }
         out.push_back(f);
     } while (FindNextFileA(h, &fd));
     FindClose(h);
@@ -181,6 +312,16 @@ bool LoadFor(unsigned titleId, std::wstring& why)
     {
         Log("trainers: %s isn't a trainer: %s", path.c_str(), error.c_str());
         why = L"Trainer Not Loaded";
+        return false;
+    }
+    // Only for the game as it is (Aurora's rule, trainer::Check): a trainer
+    // for another release or title update patches the wrong code.
+    trainer::Fit fit = trainer::Check(info, VersionOf(titleId));
+    if (fit == trainer::kOtherGame || fit == trainer::kWrongUpdate)
+    {
+        Log("trainers: %s isn't for this version of the game (%d)", path.c_str(), (int)fit);
+        why = fit == trainer::kOtherGame ? L"Trainer Not Loaded. Wrong Game Version"
+                                         : L"Trainer Not Loaded. Needs " + info.UpdatesText();
         return false;
     }
     Found f;

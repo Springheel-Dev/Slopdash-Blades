@@ -369,7 +369,9 @@ private:
     std::wstring m_note;
 };
 
-// --- Screenshots (SlopDash's: game:\Screenshots\<TID>\*.bmp) ---------------------------
+// --- Screenshots (RetroGuide's: Hdd:\RetroDash\Screenshots\<TID>\*.jpg) ---------------
+// Taken in the game from the Guide: the recorder panel's Screenshot tile
+// (plugin/Recorder.inc). Named <TID>YYYYMMDDhhmmssfff.
 class ScreenshotsScreen : public ListScreen
 {
 public:
@@ -384,7 +386,10 @@ public:
     }
     void Rebuild()
     {
-        m_files = FindFiles(GameDataDir("Screenshots", m_tid), "*.bmp");
+        std::string dir = "hdd:\\RetroDash\\Screenshots\\" + TitleHex(m_tid);
+        m_files = FindFiles(dir, "*.jpg");
+        std::vector<FoundFile> bmp = FindFiles(dir, "*.bmp");
+        m_files.insert(m_files.end(), bmp.begin(), bmp.end());
         items.clear();
         for (size_t i = 0; i < m_files.size(); i++)
             items.push_back(When(m_files[i].name));
@@ -394,8 +399,8 @@ public:
     std::wstring About(int i)
     {
         if (i < 0 || i >= (int)m_files.size())
-            return L"SlopDash keeps this game's screenshots in its Screenshots folder. Taking them during a "
-                   L"game needs SlopDash's own in-game plugin, which isn't built yet.";
+            return L"To take one in the game: open the Guide, then Screenshot on the recorder panel. It saves "
+                   L"the game as it was when the Guide opened.";
         return std::wstring(L"X: delete this screenshot.");
     }
     void Preview(HXUIOBJ scene, int i)
@@ -649,6 +654,8 @@ public:
             std::wstring row = t.valid ? t.info.name + L"  " + t.info.version : Widen(t.file);
             if (!t.valid)
                 row += L"  (Not a Trainer)";
+            else if (t.fit == trainer::kWrongUpdate)
+                row += L"  (Needs " + t.info.UpdatesText() + L")";
             else if (t.file == m_chosen)
                 row += L"  (On)";
             items.push_back(row);
@@ -664,10 +671,15 @@ public:
         const trainers::Found& t = m_found[i];
         if (!t.valid)
             return Widen(t.file) + L"\r\n\r\nNot a trainer SlopDash can load (" + Widen(t.error) + L").";
-        wchar_t b[96];
-        _snwprintf_s(b, 96, _TRUNCATE, L"For title update %u\r\n%u cheats, %d to switch\r\n", t.info.tuVersion,
-                     (unsigned)t.info.cheats.size(), t.info.Toggles());
-        std::wstring s = L"By " + t.info.author + L"\r\n" + b;
+        wchar_t b[64];
+        _snwprintf_s(b, 64, _TRUNCATE, L"%u cheats, %d to switch\r\n", (unsigned)t.info.cheats.size(),
+                     t.info.Toggles());
+        std::wstring s = L"By " + t.info.author + L"\r\nFor " + t.info.UpdatesText() + L"\r\n" + b;
+        // (The game's own title update: Aurora's rule, trainer::Check.)
+        if (t.fit == trainer::kWrongUpdate)
+            s += L"Doesn't match this game's title update: it can't start with it.\r\n";
+        else if (t.fit == trainer::kUnknownUpdate)
+            s += L"This game's title update can't be told: it may not work.\r\n";
         if (trainers::AnyLoaded())
             s += L"A trainer is loaded until the console restarts.\r\n";
         std::wstring d = t.info.description;
@@ -692,6 +704,11 @@ public:
         if (i < 0 || i >= (int)m_found.size() || !m_found[i].valid)
             return;
         bool off = m_found[i].file == m_chosen;
+        if (!off && m_found[i].fit == trainer::kWrongUpdate)
+        {
+            SetStatus(scene, L"Needs " + m_found[i].info.UpdatesText() + L".");
+            return;
+        }
         trainers::Choose(m_tid, off ? "" : m_found[i].file);
         g_generation++;
         SetStatus(scene, m_found[i].info.name + (off ? L" won't start with the game." : L" starts with the game."));
@@ -703,11 +720,391 @@ private:
     std::string m_chosen;
 };
 
-// --- File manager (the game's own folder; looking only) --------------------------------
+// --- File manager: copy, move, rename, delete (the user, 2026-10-22) -------------------
+// A folder's list: A opens a folder, Y the highlighted entry's options (Copy,
+// Move, Rename, Delete), X pastes what Copy or Move picked up into the folder
+// on screen. Copies, moves and deletes run on a thread of their own; the
+// screen shows how far along they are.
+//
+// What the console needs to start is never moved, renamed or deleted: the
+// softmod's BadUpdatePayload, launch.ini, SlopDash's own folder and files,
+// and the BadAvatar exploit's profile content (hidden everywhere else too).
+namespace fileops {
+
+enum Op { kNone, kCopy, kMove, kDelete };
+
+struct Job
+{
+    Op op;
+    std::string from, to;
+    ULONGLONG total, done;
+    bool ok;
+};
+Job g_job = { kNone, "", "", 0, 0, false };
+volatile LONG g_busy = 0;
+volatile LONG g_finished = 0;       // a job ended since the screen last looked
+
+// What Copy or Move picked up.
+std::string g_clip;
+bool g_clipMove = false;
+
+std::string Lower(std::string s)
+{
+    for (size_t i = 0; i < s.size(); i++)
+        s[i] = (char)tolower((unsigned char)s[i]);
+    return s;
+}
+
+std::string NameOf(const std::string& path)
+{
+    size_t slash = path.find_last_of('\\');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string ParentOf(const std::string& path)
+{
+    size_t slash = path.find_last_of('\\');
+    return slash == std::string::npos ? path : path.substr(0, slash);
+}
+
+// "usb:\a\b" or "game:\b" -> the drive it's on, lower case ("usb:").
+std::string DriveOf(const std::string& path)
+{
+    size_t colon = path.find(':');
+    return colon == std::string::npos ? "" : Lower(path.substr(0, colon + 1));
+}
+
+bool Inside(const std::string& path, const std::string& folder)
+{
+    std::string p = Lower(path), f = Lower(folder);
+    return p == f || (p.size() > f.size() && !p.compare(0, f.size(), f) && p[f.size()] == '\\');
+}
+
+// SlopDash's own folder, as a drive path ("usb:\Apps\RetroDash").
+std::string OwnFolder()
+{
+    static std::string folder;
+    if (folder.empty())
+    {
+        // (game: is SlopDash's folder; the file manager shows drive paths)
+        if (GetFileAttributesA("usb:\\Apps\\RetroDash\\RetroDash.xex") != (DWORD)-1)
+            folder = "usb:\\Apps\\RetroDash";
+        else if (GetFileAttributesA("hdd:\\Apps\\RetroDash\\RetroDash.xex") != (DWORD)-1)
+            folder = "hdd:\\Apps\\RetroDash";
+    }
+    return folder;
+}
+
+// Why a path can't be changed ("" if it can).
+std::wstring Protected(const std::string& path)
+{
+    std::string p = Lower(path);
+    if (p.find("\\badupdatepayload") != std::string::npos)
+        return L"Protected. The Softmod Needs It";
+    if (NameOf(p) == "launch.ini" && Lower(ParentOf(p)).find('\\') == std::string::npos)
+        return L"Protected. DashLaunch Needs It";
+    std::string own = OwnFolder();
+    if (!own.empty() && (Lower(own) == p || Inside(own, p) ||
+                         (Inside(p, own) && p.size() > 4 && !p.compare(p.size() - 4, 4, ".xex"))))
+        return L"Protected. SlopDash Needs It";
+    if (!_stricmp(p.substr(0, 5).c_str(), "game:"))
+        return L"Protected. SlopDash Needs It";
+    XUID hidden = HiddenProfile();
+    if (hidden)
+    {
+        char owner[32];
+        _snprintf_s(owner, sizeof(owner), _TRUNCATE, "\\content\\%016I64x", hidden);
+        if (p.find(Lower(owner)) != std::string::npos)
+            return L"Protected";
+    }
+    if (p.find('\\') == std::string::npos)
+        return L"Protected";            // (a drive itself)
+    return L"";
+}
+
+ULONGLONG TreeSize(const std::string& path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &a))
+        return 0;
+    if (!(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return ((ULONGLONG)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+    ULONGLONG total = 0;
+    std::vector<FoundFile> inside = FindFiles(path);
+    for (size_t i = 0; i < inside.size(); i++)
+        total += inside[i].dir ? TreeSize(inside[i].path) : inside[i].size;
+    return total;
+}
+
+bool CopyFileTracked(const std::string& from, const std::string& to)
+{
+    HANDLE in = CreateFileA(from.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (in == INVALID_HANDLE_VALUE)
+        return false;
+    HANDLE out = CreateFileA(to.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+    if (out == INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(in);
+        return false;
+    }
+    std::vector<unsigned char> buf(1024 * 1024);
+    bool ok = true;
+    for (;;)
+    {
+        DWORD got = 0, put = 0;
+        if (!ReadFile(in, &buf[0], (DWORD)buf.size(), &got, NULL))
+        {
+            ok = false;
+            break;
+        }
+        if (!got)
+            break;
+        if (!WriteFile(out, &buf[0], got, &put, NULL) || put != got)
+        {
+            ok = false;
+            break;
+        }
+        g_job.done += got;
+    }
+    CloseHandle(out);
+    CloseHandle(in);
+    if (!ok)
+        DeleteFileA(to.c_str());
+    return ok;
+}
+
+bool CopyTreeTracked(const std::string& from, const std::string& to)
+{
+    DWORD attr = GetFileAttributesA(from.c_str());
+    if (attr == (DWORD)-1)
+        return false;
+    if (!(attr & FILE_ATTRIBUTE_DIRECTORY))
+        return CopyFileTracked(from, to);
+    if (!CreateDirectoryA(to.c_str(), NULL))
+        return false;
+    std::vector<FoundFile> inside = FindFiles(from);
+    for (size_t i = 0; i < inside.size(); i++)
+        if (!CopyTreeTracked(inside[i].path, to + "\\" + inside[i].name))
+            return false;
+    return true;
+}
+
+DWORD WINAPI Work(LPVOID)
+{
+    Job& j = g_job;
+    bool ok = true;
+    if (j.op == kMove && DriveOf(j.from) == DriveOf(j.to))
+        ok = MoveFileA(j.from.c_str(), j.to.c_str()) != FALSE;      // (same drive: one rename)
+    else
+    {
+        if (j.op == kCopy || j.op == kMove)
+        {
+            ok = CopyTreeTracked(j.from, j.to);
+            if (!ok)
+                DeleteTree(j.to);                                   // (no half copy left behind)
+        }
+        if (ok && (j.op == kMove || j.op == kDelete))
+            ok = DeleteTree(j.from);
+    }
+    j.ok = ok;
+    Log("file manager: %s %s%s%s: %s", j.op == kCopy ? "copy" : j.op == kMove ? "move" : "delete", j.from.c_str(),
+        j.op == kDelete ? "" : " to ", j.op == kDelete ? "" : j.to.c_str(), ok ? "done" : "FAILED");
+    InterlockedExchange(&g_finished, 1);
+    InterlockedExchange(&g_busy, 0);
+    return 0;
+}
+
+bool Start(Op op, const std::string& from, const std::string& to)
+{
+    if (InterlockedCompareExchange(&g_busy, 1, 0))
+        return false;
+    g_job.op = op;
+    g_job.from = from;
+    g_job.to = to;
+    g_job.done = 0;
+    g_job.total = op == kDelete ? 0 : TreeSize(from);
+    g_job.ok = false;
+    HANDLE t = CreateThread(NULL, 128 * 1024, Work, NULL, CREATE_SUSPENDED, NULL);
+    if (!t)
+    {
+        InterlockedExchange(&g_busy, 0);
+        return false;
+    }
+    XSetThreadProcessor(t, 4);
+    ResumeThread(t);
+    CloseHandle(t);
+    return true;
+}
+
+// "Copying 45%", "Moving", "Deleting".
+std::wstring Progress()
+{
+    const wchar_t* verb = g_job.op == kCopy ? L"Copying" : g_job.op == kMove ? L"Moving" : L"Deleting";
+    if (!g_job.total)
+        return verb;
+    wchar_t b[48];
+    _snwprintf_s(b, ARRAYSIZE(b), _TRUNCATE, L"%s %u%%", verb, (unsigned)(g_job.done * 100 / g_job.total));
+    return b;
+}
+
+std::wstring Result()
+{
+    if (g_job.op == kCopy)
+        return g_job.ok ? L"Copied" : L"Cannot Copy";
+    if (g_job.op == kMove)
+        return g_job.ok ? L"Moved" : L"Cannot Move";
+    return g_job.ok ? L"Deleted" : L"Cannot Delete";
+}
+
+// A name the drives take (FATX: 1-42 characters, none of these).
+bool GoodName(const std::string& name)
+{
+    if (name.empty() || name.size() > 42 || name == "." || name == "..")
+        return false;
+    for (size_t i = 0; i < name.size(); i++)
+    {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 0x20 || c > 0x7E || strchr("<>:\"/\\|?*", c))
+            return false;
+    }
+    return true;
+}
+
+}  // namespace fileops
+
+// Y on an entry: what can be done with it.
+class FileOptionsScreen : public ListScreen
+{
+public:
+    FileOptionsScreen(const FoundFile& f) : m_f(f), m_typing(false), m_gone(false)
+    {
+        memset(&m_ov, 0, sizeof(m_ov));
+        m_text[0] = 0;
+    }
+    const wchar_t* Header() { return L"File Options"; }
+    const wchar_t* CurrentHeading() { return m_f.dir ? L"Folder" : L"File"; }
+    std::wstring Current() { return Widen(m_f.name); }
+    void Rebuild()
+    {
+        items.clear();
+        items.push_back(L"Copy");
+        items.push_back(L"Move");
+        items.push_back(L"Rename");
+        items.push_back(L"Delete");
+    }
+    std::wstring About(int i)
+    {
+        std::wstring path = Widen(m_f.path) + (m_f.dir ? L"" : L"\r\n" + SizeText(m_f.size));
+        if (i == 0)
+            return path + L"\r\n\r\nPick it up to copy: then open a folder and press X to paste.";
+        if (i == 1)
+            return path + L"\r\n\r\nPick it up to move: then open a folder and press X to paste.";
+        if (i == 2)
+            return path + L"\r\n\r\nGive it a new name.";
+        return path + L"\r\n\r\nDelete it for good. Press A twice.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (m_gone)
+            return;
+        if (fileops::g_busy)
+        {
+            SetStatus(scene, fileops::Progress());
+            return;
+        }
+        std::wstring why = fileops::Protected(m_f.path);
+        if (i == 0)
+        {
+            fileops::g_clip = m_f.path;
+            fileops::g_clipMove = false;
+            SetStatus(scene, L"Ready to Copy. Open a Folder, Press X");
+            return;
+        }
+        if (!why.empty())
+        {
+            SetStatus(scene, why);
+            return;
+        }
+        if (i == 1)
+        {
+            fileops::g_clip = m_f.path;
+            fileops::g_clipMove = true;
+            SetStatus(scene, L"Ready to Move. Open a Folder, Press X");
+        }
+        else if (i == 2 && !m_typing)
+        {
+            memset(&m_ov, 0, sizeof(m_ov));
+            std::wstring now = Widen(m_f.name);
+            int user = SignedInUser();
+            DWORD r = ShowKeyboard(user < 0 ? 0 : user, VKBD_DEFAULT, now.c_str(), L"Rename",
+                                   L"Up to 42 letters, numbers and symbols.", m_text, 43, &m_ov);
+            m_typing = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
+        }
+        else if (i == 3)
+        {
+            if (!m_confirm.Ask(i))
+            {
+                SetStatus(scene, L"Press A Again to Delete");
+                return;
+            }
+            if (fileops::Start(fileops::kDelete, m_f.path, ""))
+            {
+                m_gone = true;
+                SetStatus(scene, fileops::Progress());
+            }
+        }
+    }
+    void Tick(HXUIOBJ scene)
+    {
+        if (m_gone && InterlockedExchange(&fileops::g_finished, 0))
+        {
+            g_generation++;
+            SetStatus(scene, fileops::Result());
+        }
+        else if (m_gone && fileops::g_busy)
+            SetStatus(scene, fileops::Progress());
+        if (!m_typing || !XHasOverlappedIoCompleted(&m_ov))
+            return;
+        m_typing = false;
+        if (XGetOverlappedExtendedError(&m_ov) != ERROR_SUCCESS || !m_text[0])
+            return;
+        char name[64];
+        WideCharToMultiByte(CP_ACP, 0, m_text, -1, name, sizeof(name), NULL, NULL);
+        if (!fileops::GoodName(name))
+        {
+            SetStatus(scene, L"Cannot Use That Name");
+            return;
+        }
+        std::string to = fileops::ParentOf(m_f.path) + "\\" + name;
+        if (GetFileAttributesA(to.c_str()) != (DWORD)-1)
+        {
+            SetStatus(scene, L"That Name Is Taken");
+            return;
+        }
+        bool ok = MoveFileA(m_f.path.c_str(), to.c_str()) != FALSE;
+        Log("file manager: rename %s to %s: %s", m_f.path.c_str(), to.c_str(), ok ? "done" : "FAILED");
+        if (ok)
+        {
+            m_f.path = to;
+            m_f.name = name;
+            g_generation++;
+        }
+        SetStatus(scene, ok ? L"Renamed" : L"Cannot Rename");
+    }
+
+private:
+    FoundFile m_f;
+    bool m_typing, m_gone;
+    XOVERLAPPED m_ov;
+    wchar_t m_text[64];
+    Confirm m_confirm;
+};
+
+// A folder's list (a game's own folder, or a whole drive's).
 class FilesScreen : public ListScreen
 {
 public:
-    FilesScreen(const std::string& root) : m_root(root), m_dir(root), m_jump(false) {}
+    FilesScreen(const std::string& root) : m_root(root), m_dir(root), m_jump(false), m_watching(false) {}
     const wchar_t* Header() { return L"File Manager"; }
     const wchar_t* CurrentHeading() { return L"Looking In"; }
     std::wstring Current() { return Widen(m_dir); }
@@ -758,6 +1155,62 @@ public:
         m_jump = true;
         g_generation++;
     }
+    const wchar_t* YLabel() { return L"Options"; }
+    void Y(HXUIOBJ scene, int i)
+    {
+        if (i < 0 || i >= (int)m_entries.size() || m_entries[i].name == "..")
+            return;
+        OpenListScreen(scene, new FileOptionsScreen(m_entries[i]));
+    }
+    const wchar_t* XLabel() { return fileops::g_clip.empty() ? NULL : L"Paste"; }
+    void X(HXUIOBJ scene, int)
+    {
+        const std::string& from = fileops::g_clip;
+        if (from.empty())
+            return;
+        if (fileops::g_busy)
+        {
+            SetStatus(scene, fileops::Progress());
+            return;
+        }
+        std::string to = m_dir + "\\" + fileops::NameOf(from);
+        if (fileops::Inside(m_dir, from))
+        {
+            SetStatus(scene, L"Cannot Paste a Folder Into Itself");
+            return;
+        }
+        if (GetFileAttributesA(to.c_str()) != (DWORD)-1)
+        {
+            SetStatus(scene, L"Already Here");
+            return;
+        }
+        std::wstring why = fileops::Protected(to);
+        if (!why.empty())
+        {
+            SetStatus(scene, why);
+            return;
+        }
+        if (fileops::Start(fileops::g_clipMove ? fileops::kMove : fileops::kCopy, from, to))
+        {
+            if (fileops::g_clipMove)
+                fileops::g_clip.clear();        // (it's moving: nothing left to paste)
+            m_watching = true;
+            SetStatus(scene, fileops::Progress());
+        }
+    }
+    void Tick(HXUIOBJ scene)
+    {
+        if (!m_watching)
+            return;
+        if (InterlockedExchange(&fileops::g_finished, 0))
+        {
+            m_watching = false;
+            g_generation++;
+            SetStatus(scene, fileops::Result());
+        }
+        else if (fileops::g_busy)
+            SetStatus(scene, fileops::Progress());
+    }
     int SelectAfter(int i)
     {
         bool jump = m_jump;
@@ -768,7 +1221,7 @@ public:
 private:
     std::string m_root, m_dir;
     std::vector<FoundFile> m_entries;
-    bool m_jump;
+    bool m_jump, m_watching;
 };
 
 // The folder a game lives in: a package's title folder (Content\...\<TID>), an
@@ -1032,6 +1485,71 @@ HRESULT OpenGameMenu(HXUIOBJ from, int game)
     if (game < 0 || game >= (int)Games().size())
         return E_INVALIDARG;
     return OpenListScreen(from, new GameMenuScreen(game));
+}
+
+// --- A game's screen asked for by the Xbox theme ----------------------------------------
+// Its per-game menu (X on a game) hands Achievements, Saved Games, Title
+// Updates, Downloadable Content and Trainers to Blades: RetroDash.ini's
+// blades.opengame = <title ID, 8 hex digits>:<achievements|saves|updates|dlc|
+// trainers>, then a switch to Blades. Read once, as Blades starts (the main
+// scene's timer: blades1888.cpp), and removed; that game's Game Menu opens,
+// then the screen over it (B goes back to the menu). A title not in the
+// library: nothing. Returns false while the library isn't ready yet.
+bool OpenGameFromSetting(HXUIOBJ from)
+{
+    std::string v = GetSetting("blades.opengame");
+    if (v.empty())
+        return true;
+    const std::vector<library::Game>& games = Games();
+    if (games.empty())
+        return false;                           // (the library's still loading: asked again)
+    SetSetting("blades.opengame", "");
+    size_t colon = v.find(':');
+    unsigned tid = (unsigned)strtoul(v.substr(0, colon).c_str(), NULL, 16);
+    std::string what = colon == std::string::npos ? "" : v.substr(colon + 1);
+    int at = -1;
+    for (size_t i = 0; i < games.size() && at < 0 && tid; i++)
+        if (games[i].titleId == tid)
+            at = (int)i;
+    if (at < 0)
+    {
+        Log("blades.opengame %s: not in the library", v.c_str());
+        return true;
+    }
+    // The Game Menu, then (over it) the screen: its scene is the one opened now.
+    HXUIOBJ focusBefore = XuiElementGetFocus();     // (on the blade they open over)
+    std::set<HXUIOBJ> before;
+    for (std::map<HXUIOBJ, OpenScreen>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)
+        before.insert(it->first);
+    HRESULT hr = OpenGameMenu(from, at);
+    HXUIOBJ menu = NULL;
+    for (std::map<HXUIOBJ, OpenScreen>::iterator it = g_screens.begin(); it != g_screens.end() && !menu; ++it)
+        if (!before.count(it->first))
+            menu = it->first;
+    ListScreen* next = NULL;
+    if (what == "achievements")
+        next = new AchievementsScreen(tid);
+    else if (what == "saves")
+        next = new ContentScreen(tid, kSavesKind);
+    else if (what == "updates")
+        next = new ContentScreen(tid, kUpdatesKind);
+    else if (what == "dlc")
+        next = new ContentScreen(tid, kDlcKind);
+    else if (what == "trainers")
+        next = new TrainersScreen(tid);
+    before.clear();
+    for (std::map<HXUIOBJ, OpenScreen>::iterator it = g_screens.begin(); it != g_screens.end(); ++it)
+        before.insert(it->first);
+    HRESULT hr2 = next ? OpenListScreen(menu ? menu : from, next) : S_FALSE;
+    HXUIOBJ screen = NULL;
+    for (std::map<HXUIOBJ, OpenScreen>::iterator it = g_screens.begin(); it != g_screens.end() && !screen; ++it)
+        if (!before.count(it->first))
+            screen = it->first;
+    // Both counted, so the blades go away as when they're opened in turn.
+    Blades1888ScreensOpened(menu, screen, focusBefore);
+    Log("blades.opengame %s: %S's menu %08X, %s %08X", v.c_str(), games[at].name.c_str(), (unsigned)hr, what.c_str(),
+        (unsigned)hr2);
+    return true;
 }
 
 // --- The game played last (Xbox LIVE blade's billboard: dashcomm#TitleMetadata.xur) ---

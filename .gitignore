@@ -17,3 +17,6 @@ Assets/UIX-Lite/
 # Images fetched from the Wayback Machine for choosing (tools/wayback_images.py);
 # the chosen ones go into the theme.
 Assets/xboxcom/
+
+# Test recordings pulled off the console (the Screen Recorder's AVIs): not source.
+recordings/

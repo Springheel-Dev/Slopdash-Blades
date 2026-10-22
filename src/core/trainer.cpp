@@ -1,6 +1,8 @@
 #include "core/trainer.h"
 
+#include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 
 #include "core/json.h"
 #include "core/xex.h"
@@ -22,6 +24,52 @@ int Info::Toggles() const
     for (size_t i = 0; i < cheats.size(); i++)
         n += cheats[i].button ? 0 : 1;
     return n;
+}
+
+std::wstring Info::UpdatesText() const
+{
+    if (titleUpdates.empty())
+        return L"No Title Update";
+    // Runs of numbers: "Title Updates 0-4", "Title Updates 1, 3".
+    std::vector<unsigned> u(titleUpdates);
+    for (size_t i = 1; i < u.size(); i++)
+        for (size_t j = i; j > 0 && u[j - 1] > u[j]; j--)
+        {
+            unsigned t = u[j];
+            u[j] = u[j - 1];
+            u[j - 1] = t;
+        }
+    std::wstring s = u.size() == 1 ? L"Title Update " : L"Title Updates ";
+    wchar_t b[24];
+    for (size_t i = 0; i < u.size();)
+    {
+        size_t j = i;
+        while (j + 1 < u.size() && u[j + 1] <= u[j] + 1)
+            j++;
+        if (j > i && u[j] != u[i])
+            swprintf(b, 24, L"%ls%u-%u", i ? L", " : L"", u[i], u[j]);
+        else
+            swprintf(b, 24, L"%ls%u", i ? L", " : L"", u[i]);
+        s += b;
+        i = j + 1;
+    }
+    return s;
+}
+
+Fit Check(const Info& t, const GameVersion& g)
+{
+    const unsigned kAny = 0xFFFFFFFFu;
+    if (t.titleId != g.titleId || (t.mediaId != kAny && t.mediaId != g.mediaId) ||
+        (t.baseVersion != kAny && t.baseVersion != g.baseVersion) || (t.discNum != kAny && t.discNum != g.discNum))
+        return kOtherGame;
+    if (g.titleUpdate < 0)
+        return kUnknownUpdate;
+    if (t.titleUpdates.empty())
+        return g.titleUpdate == 0 ? kFits : kWrongUpdate;
+    for (size_t i = 0; i < t.titleUpdates.size(); i++)
+        if (t.titleUpdates[i] == (unsigned)g.titleUpdate)
+            return kFits;
+    return kWrongUpdate;
 }
 
 static unsigned Be32(const unsigned char* p)
@@ -74,6 +122,8 @@ bool Read(const unsigned char* file, size_t size, Info& out, std::string& error)
     const json::Value* exec = root.Get("execinfo");
     const json::Value* meta = root.Get("metadata");
     const json::Value* cheats = root.Get("cheats");
+    if (!cheats && meta)
+        cheats = meta->Get("cheats");       // (where the shared packs have it)
     if (!exec || !meta || !cheats || cheats->type != json::Value::kArray)
     {
         error = "its JSON lacks execinfo, metadata or cheats";
@@ -85,7 +135,14 @@ bool Read(const unsigned char* file, size_t size, Info& out, std::string& error)
     out.mediaId = NumberOf(exec, "mediaid");
     out.baseVersion = NumberOf(exec, "basever");
     out.discNum = NumberOf(exec, "discnum");
-    out.tuVersion = NumberOf(exec, "tuver");
+    if (const json::Value* tu = exec->Get("tuver"))
+    {
+        if (tu->type == json::Value::kArray)
+            for (size_t i = 0; i < tu->items.size(); i++)
+                out.titleUpdates.push_back(tu->items[i].Unsigned());
+        else
+            out.titleUpdates.push_back(tu->Unsigned());
+    }
     out.name = TextOf(meta, "displayname");
     out.author = TextOf(meta, "author");
     out.version = TextOf(meta, "version");
