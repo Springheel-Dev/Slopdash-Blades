@@ -1267,6 +1267,61 @@ static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* e)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+static bool FileThere(const char* path)
+{
+    DWORD a = GetFileAttributesA(path);
+    return a != (DWORD)-1 && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// The theme's files aren't there (a stick the SlopDash Importer hasn't filled,
+// or a file missing): the console's own message box says so over a plain
+// screen, then the Xbox dashboard (the user, 2026-10-22: never just exit).
+static int MissingTheme(const char* file)
+{
+    Log("theme files missing: %s", file);
+    LogFlush();
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    (void)d3d;
+    D3DPRESENT_PARAMETERS pp;
+    ZeroMemory(&pp, sizeof(pp));
+    pp.BackBufferWidth = 1280;
+    pp.BackBufferHeight = 720;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.BackBufferCount = 1;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+    IDirect3DDevice9* device = NULL;
+    if (SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &device)))
+    {
+        static WCHAR text[256];
+        _snwprintf_s(text, ARRAYSIZE(text), _TRUNCATE,
+                     L"SlopDash's Blades theme needs your own dashboard files (%S is missing).\n\n"
+                     L"Run SlopDash Importer on a PC to put them on this USB stick.", file);
+        static LPCWSTR buttons[] = { L"Xbox Dashboard" };
+        MESSAGEBOX_RESULT result;
+        XOVERLAPPED ov;
+        ZeroMemory(&result, sizeof(result));
+        ZeroMemory(&ov, sizeof(ov));
+        bool shown = false;
+        for (DWORD start = GetTickCount();;)
+        {
+            device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+            device->Present(NULL, NULL, NULL, NULL);
+            if (!shown)
+            {
+                DWORD r = XShowMessageBoxUI(XUSER_INDEX_ANY, L"Theme Files Missing", text, 1, buttons, 0,
+                                            XMB_ALERTICON, &result, &ov);
+                shown = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
+                if (!shown && GetTickCount() - start > 10000)
+                    break;
+            }
+            else if (XHasOverlappedIoCompleted(&ov))
+                break;
+        }
+    }
+    XLaunchNewImage(XLAUNCH_KEYWORD_DASH, 0);      // (doesn't return)
+}
+
 int __cdecl main()
 {
     SetUnhandledExceptionFilter(CrashFilter);
@@ -1276,13 +1331,34 @@ int __cdecl main()
     Mount("sysext:", "\\Device\\Harddisk0\\SystemExtPartition");
     Mount("usb:", "\\Device\\Mass0");
     Mount("dvd:", "\\Device\\Cdrom0");          // the disc tray
+    // SlopDash's and SlopGuide's own folder on the hard drive (settings they
+    // make, screenshots, recordings, Plugins.ini): a fresh console has none.
+    CreateDirectoryA("hdd:\\SlopDash", NULL);
 
-    // The Original Xbox theme draws its own 3D scene, without XUI.
+    // The Original Xbox theme draws its own 3D scene, without XUI. (Its files
+    // not there - the theme is optional in the SlopDash Importer: Blades.)
     if (StartupTheme() == "xbox")
-        return RunXboxDash(ThemeFolder("xbox"));
-    g_launch = StartupTheme() == "blades1888";
+    {
+        if (FileThere((ThemeFolder("xbox") + "\\dash.xpk").c_str()))
+            return RunXboxDash(ThemeFolder("xbox"));
+        Log("Original Xbox theme: no dash.xpk in %s: Blades instead", ThemeFolder("xbox").c_str());
+    }
+    g_launch = StartupTheme() != "blades";
     if (g_launch)
     {
+        // Blades needs the user's 1888 and 6717 files (the SlopDash Importer
+        // puts them in <Themes>\blades1888, 6717's dash.xex in its 6717
+        // folder; before the importer, 6717's sat in hdd:\Apps\6717).
+        std::string folder = ThemeFolder("blades1888");
+        static std::string dash6717 = folder + "\\6717\\dash.xex";
+        if (!FileThere(dash6717.c_str()))
+            dash6717 = kDashPath;
+        const char* const kNeeded[] = { "dash.xex", "xam.xex", "hud.xex", "huduiskin.xex" };
+        for (size_t i = 0; i < ARRAYSIZE(kNeeded); i++)
+            if (!FileThere((folder + "\\" + kNeeded[i]).c_str()))
+                return MissingTheme(kNeeded[i]);
+        if (!FileThere(dash6717.c_str()))
+            return MissingTheme("6717 dash.xex");
         std::vector<xur::CustomClass> custom;
         for (size_t i = 0; i < ARRAYSIZE(kBlades1888Classes); i++)
         {
@@ -1294,8 +1370,8 @@ int __cdecl main()
             custom.push_back(c);
         }
         SoundTestArm();
-        if (!LoadDashboard1888(ThemeFolder("blades1888"), custom, kDashPath))
-            return 1;
+        if (!LoadDashboard1888(folder, custom, dash6717.c_str()))
+            return MissingTheme("dash.xex");
     }
     else if (!LoadDashboard(kDashPath, kSharedResPath))
         return 1;

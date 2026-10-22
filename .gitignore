@@ -20,3 +20,7 @@ Assets/xboxcom/
 
 # Test recordings pulled off the console (the Screen Recorder's AVIs): not source.
 recordings/
+
+# SlopDash Importer test set: the user's own Microsoft files and the importer's
+# output. Never committed.
+ImporterAssets/

@@ -1,0 +1,483 @@
+{
+ "sets": {
+  "1888": "Xbox 360 dashboard 2.0.1888 (2005)",
+  "6717": "Xbox 360 dashboard 2.0.6717 (2006)",
+  "OriginalXbox": "Original Xbox dashboard (5960)"
+ },
+ "files": [
+  {
+   "set": "1888",
+   "name": "dash.xex",
+   "need": "required",
+   "for": "The dashboard: the blades, their screens and skin",
+   "size": 2588672,
+   "sha1": [
+    "b8f9644a54b23ea4533e01055ac8c57716f43c06"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "xam.xex",
+   "need": "required",
+   "for": "Gamer cards, notifications, shared pictures; the Guide's frame",
+   "size": 1222656,
+   "sha1": [
+    "b27f2ceab83257bf066adac1f2a81d867aaef648"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "hud.xex",
+   "need": "required",
+   "for": "The Guide's screens",
+   "size": 124928,
+   "sha1": [
+    "25fd1be4c8effb89eb7312adddc16010e3768e04"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "huduiskin.xex",
+   "need": "required",
+   "for": "The Guide's skin",
+   "size": 77824,
+   "sha1": [
+    "25f7415f437dd3c8a385f3aae4b47638e84f3bcc"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "signin.xex",
+   "need": "required",
+   "for": "Sign In",
+   "size": 47104,
+   "sha1": [
+    "aa439ac3b5ebcec3a346757a8bfd592bd3e4bb1d"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "createprofile.xex",
+   "need": "required",
+   "for": "Create Gamer Profile",
+   "size": 38912,
+   "sha1": [
+    "59ed0bc0b5a6750e67a23de5069177fe5825c21e"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "gamerprofile.xex",
+   "need": "required",
+   "for": "Gamer Profile and gamer pictures",
+   "size": 77824,
+   "sha1": [
+    "22e1b4d94cdc8ad284b29f8f9e324bb6c38fa837"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "vk.xex",
+   "need": "required",
+   "for": "The on-screen keyboard",
+   "size": 110592,
+   "sha1": [
+    "05cc6d7a488fc1426024f8d12fbeb4302d097d57"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "deviceselector.xex",
+   "need": "required",
+   "for": "Choosing a storage device",
+   "size": 18432,
+   "sha1": [
+    "aa87545ece744fba07cca2a7f1918e50b66d33f3"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "xenonclatin.xtt",
+   "need": "recommended",
+   "for": "The 2005 dashboard's font (else the console's own)",
+   "size": 1159168,
+   "sha1": [
+    "4b639a429853e4e85357b1c7bc93ca48b5e4e221"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "minimediaplayer.xex",
+   "need": "recommended",
+   "for": "The music player's screens",
+   "size": 36864,
+   "sha1": [
+    "5db4e7e5fc149edabb6c44abe451c4d361b5812d"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "friends.xex",
+   "need": "recommended",
+   "for": "Friends",
+   "size": 108544,
+   "sha1": [
+    "c666c841197683e002f666771e5d931743d2e941"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "voicemail.xex",
+   "need": "recommended",
+   "for": "Voice messages",
+   "size": 83968,
+   "sha1": [
+    "6c2b2f2e5a520988aa752ab49934fe2612f0c1dc"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "quickchat.xex",
+   "need": "recommended",
+   "for": "Quick chat",
+   "size": 28672,
+   "sha1": [
+    "7fe162f0d14e00c1ed05a19a7603ecb8b59cc62a"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "feedback.xex",
+   "need": "recommended",
+   "for": "Player feedback",
+   "size": 69632,
+   "sha1": [
+    "43400b385b627608d88e77e4ac8622c22f67f364"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "marketplace.xex",
+   "need": "recommended",
+   "for": "Marketplace screens",
+   "size": 143360,
+   "sha1": [
+    "9da82ef8b397f07540a2d9c755922120c599d711"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "updater.xex",
+   "need": "recommended",
+   "for": "System update screens",
+   "size": 20480,
+   "sha1": [
+    "7d49ab31ae86af8d575fa40f056d9729ce490911"
+   ]
+  },
+  {
+   "set": "6717",
+   "name": "dash.xex",
+   "need": "required",
+   "for": "The Marketplace blade (2.0.6717's dashboard)",
+   "size": 4374528,
+   "sha1": [
+    "75a0bc115396db7aa719ad35dd1d8c3cfe48b88a"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "xboxdash.xbe",
+   "need": "optional",
+   "for": "The Original Xbox dashboard",
+   "size": 1961984,
+   "sha1": [
+    "4d8d6b1d3f7ace05cbaf03565382b0e6e40c706c"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "Xbox.xtf",
+   "need": "optional",
+   "for": "Its heading font",
+   "size": 15613736,
+   "sha1": [
+    "f957c9aedd8ea478dafd98babe41faec7f339d8a"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "XBox Book.xtf",
+   "need": "optional",
+   "for": "Its body font",
+   "size": 17068868,
+   "sha1": [
+    "833d2f985be95411c6c49fd3beb88e7c88794185"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "accountselection.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1322518,
+   "sha1": [
+    "90a9b894713993e71979b953ba12db560b7b71bd"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "default.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1619954,
+   "sha1": [
+    "58339c06c655c5406198c22de5a56200d3a37878"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "dvd.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 167045,
+   "sha1": [
+    "287b94e140992896a63c65b161e847f40fc069e6"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "jkeyboard.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 732966,
+   "sha1": [
+    "508d4313a363a1f2a56264fb8ecff71116e33782"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "keyboard.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 658238,
+   "sha1": [
+    "b106a360d45ff59348c3800531ac3a399e717f49"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "livetoday.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1226668,
+   "sha1": [
+    "6dedba737f838485aec8f2b32ceb9e37a9fc117f"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "mainmenu5.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2300516,
+   "sha1": [
+    "5c28a0e66e5730091ae1cdcd65299e313697d8f1"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "memory2.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2218462,
+   "sha1": [
+    "1d404e2ff20bca5b18d385f89adc83b964090000"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "memory_files2.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2708134,
+   "sha1": [
+    "0953c2dc886243f35e4d6db1d6e5b3105322fb92"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "message.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 801609,
+   "sha1": [
+    "938436d01b2031f6b1769eee673f48da1ed6872a"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "music2.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2007578,
+   "sha1": [
+    "d6a00f737a098c1495b2eaae4fa2a46869275122"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "music_copy3.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1618605,
+   "sha1": [
+    "2d4ae3b0606584c91f82627dfccf10622de5ec2c"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "music_playedit2.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2593642,
+   "sha1": [
+    "d9197e764fd710a55b3eb743da7da4ca98ca2f24"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "passcodeverify.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2813123,
+   "sha1": [
+    "b8fd2ac2da1f4dba405db3afcda4fcd492f70026"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings3.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2966303,
+   "sha1": [
+    "95764709ee53bd723452798122841f4c2ea68848"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_adoc.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 4208200,
+   "sha1": [
+    "2baeefa2b1b72d3a8cb37ad12519d2bbd001ea69"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_clock.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1684098,
+   "sha1": [
+    "561c4126885fc06c51e3da723c5916ffcc041852"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_language.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1429750,
+   "sha1": [
+    "99ff6a180430162df7a58fe885143e718da9ceec"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_list.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2928635,
+   "sha1": [
+    "6a0c0cd67e632d885d30f7bc23a0c6fff12eaa0d"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_panel.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 2813123,
+   "sha1": [
+    "b8fd2ac2da1f4dba405db3afcda4fcd492f70026"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_parental.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1008362,
+   "sha1": [
+    "124b27728cb9f0153f0391ed7f1a59353dcce6e4"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_timezone.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1371154,
+   "sha1": [
+    "eb05b5207dc39ca0f3972e1bb10c1c3ac2e8f9ed"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "settings_video.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 1978178,
+   "sha1": [
+    "58e54bf9bacff7d5759388b9fd13467348847481"
+   ]
+  },
+  {
+   "set": "OriginalXbox",
+   "name": "waitcursor.xip",
+   "need": "optional",
+   "for": "Original Xbox dashboard archive",
+   "folder": "xboxdashdata.185ead00",
+   "size": 33641,
+   "sha1": [
+    "1f8cf10a96ad89202553bd821f036ada2bcdf11c"
+   ]
+  }
+ ]
+}
