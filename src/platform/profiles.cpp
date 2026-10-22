@@ -16,6 +16,7 @@ LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
 namespace {
 
 std::vector<ProfileEntry> g_profiles;
+XUID g_hiddenProfile = 0;              // the BadAvatar exploit's profile (not listed)
 const char* const kCacheDir = "game:\\cache\\profiles";
 
 std::string XuidHex(XUID x)
@@ -453,9 +454,13 @@ void ScanProfiles()
                 read ? "read" : "locked", (unsigned)p.picture.size(), p.signedInAs >= 0 ? "signed in" : "signed out",
                 p.gamerscore, p.gamesPlayed, p.achievements);
             // The BadAvatar exploit's profile (it starts the hack; it isn't
-            // meant to be signed in): not offered.
-            if (p.signedInAs < 0 && !_wcsicmp(p.gamertag.c_str(), L"ABadAvatar"))
+            // meant to be signed in): never offered, signed in or not
+            // (SigninChanged signs it out).
+            if (!_wcsicmp(p.gamertag.c_str(), L"ABadAvatar"))
+            {
+                g_hiddenProfile = p.xuid;   // (System > Memory leaves it, and what it owns, out)
                 continue;
+            }
             g_profiles.push_back(p);
         } while (FindNextFileA(h, &fd));
         FindClose(h);
@@ -466,6 +471,11 @@ void ScanProfiles()
     int n = _snprintf_s(count, sizeof(count), _TRUNCATE, "%u", (unsigned)g_profiles.size());
     CreateDirectoryA("game:\\Guide", NULL);
     WriteFileBytes("game:\\Guide\\profiles.txt", count, n > 0 ? (size_t)n : 0);
+}
+
+XUID HiddenProfile()
+{
+    return g_hiddenProfile;
 }
 
 bool ProfileNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements)
@@ -481,13 +491,59 @@ bool ProfileNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achieveme
     return false;
 }
 
+const wchar_t* ProfileZoneName(XUID xuid)
+{
+    // XPROFILE_GAMERCARD_ZONE (xonline.h): 0 Xbox 1, 1 Recreation, 2 Pro, 3 Family, 4 Underground.
+    static const wchar_t* const kNames[] = { NULL, L"Recreation", L"Pro", L"Family", L"Underground" };
+    // A zone of the user's own first (the Guide's Gamer Zone > Custom: .czone, UTF-16).
+    static std::wstring custom;
+    std::vector<unsigned char> own;
+    if (xuid && ReadFileBytes(std::string(kCacheDir) + "\\" + XuidHex(xuid) + ".czone", 0, own) && own.size() >= 2)
+    {
+        custom.assign((const wchar_t*)&own[0], own.size() / sizeof(wchar_t));
+        return custom.c_str();
+    }
+    std::vector<unsigned char> text;
+    if (!xuid || !ReadFileBytes(std::string(kCacheDir) + "\\" + XuidHex(xuid) + ".zone", 0, text) || text.empty())
+        return L"None";
+    text.push_back(0);
+    int zone = atoi((const char*)&text[0]);
+    return zone >= 1 && zone < (int)(sizeof(kNames) / sizeof(kNames[0])) ? kNames[zone] : L"None";
+}
+
 const std::vector<ProfileEntry>& Profiles()
 {
     return g_profiles;
 }
 
+// The picture and numbers the Guide read from the profile itself (RetroGuide
+// FillCard writes <XUID>.png and .card while it's signed in): newer than the
+// scan's, and the only ones a profile made since its sign-in has.
+bool GuidePicture(XUID xuid, std::vector<unsigned char>& png)
+{
+    return xuid && ReadFileBytes(std::string(kCacheDir) + "\\" + XuidHex(xuid) + ".png", 0, png) && !png.empty();
+}
+
+bool GuideCardNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achievements)
+{
+    std::vector<unsigned char> card;
+    if (!xuid || !ReadFileBytes(std::string(kCacheDir) + "\\" + XuidHex(xuid) + ".card", 0, card) || card.empty())
+        return false;
+    card.push_back(0);
+    return sscanf_s((const char*)&card[0], "%d %d %d", &gamerscore, &gamesPlayed, &achievements) >= 1;
+}
+
 std::wstring ProfilePictureLocator(XUID xuid)
 {
+    // The Guide's picture first; its size in the locator, so a changed one is
+    // loaded again rather than taken from the texture cache.
+    std::vector<unsigned char> png;
+    if (GuidePicture(xuid, png))
+    {
+        wchar_t b[64];
+        _snwprintf_s(b, 64, _TRUNCATE, L"slopdash://profile/%016I64X?%u", (unsigned __int64)xuid, (unsigned)png.size());
+        return b;
+    }
     for (size_t i = 0; i < g_profiles.size(); i++)
         if (g_profiles[i].xuid == xuid && !g_profiles[i].picture.empty())
         {
@@ -544,6 +600,13 @@ bool ProfilePng(const wchar_t* locator, const unsigned char** data, unsigned* si
     if (wcsncmp(locator, kPrefix, n) != 0)
         return false;
     XUID xuid = (XUID)_wcstoui64(locator + n, NULL, 16);
+    static std::vector<unsigned char> s_guide;      // (kept: the caller reads it after we return)
+    if (GuidePicture(xuid, s_guide))
+    {
+        *data = &s_guide[0];
+        *size = (unsigned)s_guide.size();
+        return true;
+    }
     for (size_t i = 0; i < g_profiles.size(); i++)
         if (g_profiles[i].xuid == xuid && !g_profiles[i].picture.empty())
         {
@@ -622,6 +685,15 @@ void SigninChanged(bool announce)
             if (XUserGetName(i, n, sizeof(n)) == ERROR_SUCCESS)
                 for (const char* c = n; *c; c++)
                     names[i] += (wchar_t)(unsigned char)*c;
+            // The BadAvatar exploit's profile is never to be signed in (the
+            // user, 2026-10-21): signed straight back out, without a toast.
+            if (!_wcsicmp(names[i].c_str(), L"ABadAvatar"))
+            {
+                Log("profiles: ABadAvatar signed in at slot %d: signing it out", i);
+                StartProfileSwitch(i, 0);
+                names[i].clear();
+                continue;           // (before[i] stays: its sign-out isn't announced either)
+            }
             if (announce)
                 Toast(kToastSignedIn, i, names[i]);  // ... and "signed in" (0.0.65 said it twice)
         }

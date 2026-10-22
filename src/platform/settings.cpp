@@ -28,11 +28,20 @@ struct Line
     std::string key, value;
 };
 
+// The file is written whole each time, so a write stopped part way (the
+// console turned off or SlopDash restarted as it saved) left it empty: every
+// setting lost, the blades' colours with them (the user, 2026-10-17: "not
+// persistent on reboot"). A save goes to RetroDash.ini.new first; the old file
+// is kept as RetroDash.ini.bak until the new one is in its place, and read
+// when there's no RetroDash.ini.
+const char* const kSettingsNew = "game:\\RetroDash.ini.new";
+const char* const kSettingsBak = "game:\\RetroDash.ini.bak";
+
 std::vector<Line> Load()
 {
     std::vector<Line> out;
     FILE* f = NULL;
-    if (fopen_s(&f, kSettingsFile, "r") != 0 || !f)
+    if ((fopen_s(&f, kSettingsFile, "r") != 0 || !f) && (fopen_s(&f, kSettingsBak, "r") != 0 || !f))
         return out;
     char buf[1024];
     while (fgets(buf, sizeof(buf), f))
@@ -55,14 +64,35 @@ std::vector<Line> Load()
 bool Save(const std::vector<Line>& lines)
 {
     FILE* f = NULL;
-    if (fopen_s(&f, kSettingsFile, "w") != 0 || !f)
+    if (fopen_s(&f, kSettingsNew, "w") != 0 || !f)
     {
-        Log("settings: can't write %s", kSettingsFile);
+        Log("settings: can't write %s", kSettingsNew);
         return false;
     }
+    bool ok = true;
     for (size_t i = 0; i < lines.size(); i++)
-        fprintf(f, "%s=%s\n", lines[i].key.c_str(), lines[i].value.c_str());
-    fclose(f);
+        if (fprintf(f, "%s=%s\n", lines[i].key.c_str(), lines[i].value.c_str()) < 0)
+            ok = false;
+    if (fclose(f) != 0)
+        ok = false;
+    if (!ok)
+    {
+        Log("settings: writing %s failed; %s kept", kSettingsNew, kSettingsFile);
+        DeleteFileA(kSettingsNew);
+        return false;
+    }
+    // The old file aside, the new one in its place, then the old one gone. At
+    // any moment one of RetroDash.ini or RetroDash.ini.bak is whole.
+    DeleteFileA(kSettingsBak);
+    bool had = MoveFileA(kSettingsFile, kSettingsBak) != FALSE;
+    if (!MoveFileA(kSettingsNew, kSettingsFile))
+    {
+        Log("settings: can't put %s in place", kSettingsFile);
+        if (had)
+            MoveFileA(kSettingsBak, kSettingsFile);
+        return false;
+    }
+    DeleteFileA(kSettingsBak);
     return true;
 }
 
@@ -89,6 +119,15 @@ bool SetSetting(const char* key, const std::string& value)
 {
     Guard g;
     std::vector<Line> lines = Load(), kept;
+    // A key set as it already is: nothing written (each write is a moment the
+    // file can be caught part way).
+    bool found = false;
+    std::string now;
+    for (size_t i = 0; i < lines.size(); i++)
+        if (lines[i].key == key)
+            found = true, now = lines[i].value;
+    if (value.empty() ? !found : found && now == value)
+        return true;
     for (size_t i = 0; i < lines.size(); i++)
         if (lines[i].key != key)
             kept.push_back(lines[i]);

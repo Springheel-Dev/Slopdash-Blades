@@ -35,6 +35,7 @@ struct Game
     std::wstring publisher;
     std::wstring description;
     std::vector<unsigned char> icon;    // PNG, or empty
+    std::string art;                // with no icon: a JPEG found beside it (the scanner's PictureBeside)
     std::string path;               // what launches it (package / default.xex / default.xbe)
     int place;                      // where it was found (the scanner's Place: games, apps, emulators)
 
@@ -64,6 +65,33 @@ const size_t kXbeHeaderBytes = 0x2000;
 bool ReadStfs(const unsigned char* data, size_t size, Game& out);
 bool ReadXbe(const unsigned char* data, size_t size, Game& out);
 bool ReadXex(const unsigned char* data, size_t size, Game& out);   // needs the whole file
+
+// A game's execution ID: which release of it this is (what trainers and
+// title updates are made for). From an STFS package's header (0x354: media
+// ID, version, base version, title ID, platform, type, disc, discs) or an
+// XEX's execution ID header (0x40006, the same fields). False if neither.
+struct Execution
+{
+    unsigned mediaId, version, baseVersion, titleId, discNum, discCount;
+    Execution() : mediaId(0), version(0), baseVersion(0), titleId(0), discNum(0), discCount(0) {}
+};
+bool ReadExecution(const unsigned char* data, size_t size, Execution& out);
+
+// A title update's number from its file name, as Microsoft names them
+// ("tu00000003_00000000": update 3, for base version 0). -1 if it isn't one.
+int TitleUpdateNumber(const std::string& fileName);
+
+// A "cache" title update (Hdd:\Cache\TU_<id>..., a LIVE package of content
+// type 000B0000): its game and release, and its number from its display
+// name ("Halo 3 FINAL (English) Title Update #3": 3; -1 if the name has no
+// "#<n>"). False if the header isn't a title update's.
+struct TitleUpdate
+{
+    unsigned titleId, mediaId;
+    int number;
+    TitleUpdate() : titleId(0), mediaId(0), number(-1) {}
+};
+bool ReadTitleUpdate(const unsigned char* data, size_t size, TitleUpdate& out);
 
 // An original Xbox game's title image: where its XBE keeps it (the
 // $$XTIMAGE section, an XPR0 texture; the header, data, enough), and that

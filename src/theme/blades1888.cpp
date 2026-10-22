@@ -1,4 +1,5 @@
 #include "theme/blades1888.h"
+#include "platform/blade_colours.h"
 
 #include <xui.h>
 #include <xuiapp.h>
@@ -17,6 +18,9 @@
 #include "platform/achievements.h"
 #include "platform/console.h"
 #include "platform/music.h"
+#include "platform/videos.h"
+#include "platform/movie.h"
+#include "platform/storage.h"
 #include "platform/pictures.h"
 #include "platform/launcher.h"
 #include "platform/log.h"
@@ -257,6 +261,41 @@ std::map<HXUIOBJ, int> g_stars;                 // control -> its Rep, in quarte
 const DWORD kLayoutTimer = 0x47434C31;          // "GCL1"
 const DWORD kMeasureTimer = 0x47434D31;         // "GCM1"
 
+// The card's look (System > Themes > X > Gamer Card, the user, 2026-10-17;
+// platform/blade_colours.h): 1888's own Xbox Live Gold or Silver banner on the
+// Live card (membershipTierScene), or its offline card (offlineBaseScene,
+// filled as the Live card is).
+void CardStyle(HXUIOBJ card, int user, XUID xuid)
+{
+    int style = GamerCardStyle();
+    HXUIOBJ online = Child(card, L"onlineBaseScene"), offline = Child(card, L"offlineBaseScene");
+    HXUIOBJ tier = Child(online, L"membershipTierScene");
+    Show(tier, L"graphic_gold", style == 0);
+    Show(tier, L"graphic_silver", style == 1);
+    Show(tier, L"graphic_mem", false);
+    if (online)
+        XuiElementSetShow(online, style != 2);
+    if (offline)
+        XuiElementSetShow(offline, style == 2);
+    if (style != 2 || !offline)
+        return;
+    char name[XUSER_NAME_SIZE + 1] = { 0 };
+    std::wstring tag;
+    if (XUserGetName(user, name, sizeof(name)) == ERROR_SUCCESS)
+        for (const char* c = name; *c; c++)
+            tag += (wchar_t)(unsigned char)*c;
+    SetText(offline, L"gamerTagText", tag.c_str());
+    int score = -1, played = -1, earned = -1;
+    ProfileNumbers(xuid, score, played, earned);
+    GuideCardNumbers(xuid, score, played, earned);
+    SetNumber(offline, L"credText", score < 0 ? 0 : score);
+    SetNumber(offline, L"titlesPlayedText", played < 0 ? 0 : played);
+    SetNumber(offline, L"achievementsText", earned < 0 ? 0 : earned);
+    HXUIOBJ tile = Child(offline, L"gamerTileImage");
+    if (tile && xuid)
+        XuiImageElementSetImagePath(tile, ProfilePictureLocator(xuid).c_str());
+}
+
 void BuildCard(HXUIOBJ obj)
 {
     int user = SignedInUser();
@@ -284,8 +323,9 @@ void BuildCard(HXUIOBJ obj)
     XuiSetTimer(obj, kLayoutTimer, 100);    // its size: once the new scene has started its own timeline
 
     // The user's choice: the Live base (GamerCard.xur's onlineBaseScene: Rep,
-    // Gamerscore, Zone, under the gold membership banner), with the zone
-    // "Homebrew". The offline base and the extended panel stay hidden.
+    // Gamerscore, Zone, under the gold membership banner), with the profile's
+    // own gamer zone (the Guide reads it: ProfileZoneName; "Homebrew" with
+    // none). The offline base and the extended panel stay hidden.
     HXUIOBJ offline = Child(card, L"onlineBaseScene");
     Show(card, L"offlineBaseScene", false);
     Show(card, L"extendedScene", false);
@@ -296,7 +336,9 @@ void BuildCard(HXUIOBJ obj)
     Show(tier, L"graphic_gold", true);
     Show(tier, L"graphic_silver", false);
     Show(tier, L"graphic_mem", false);
-    SetText(offline, L"zoneText", L"Homebrew");
+    XUID zoneOf = 0;
+    XUserGetXUID(user, &zoneOf);
+    SetText(offline, L"zoneText", ProfileZoneName(zoneOf));
     char name[XUSER_NAME_SIZE + 1] = { 0 };
     if (XUserGetName(user, name, sizeof(name)) == ERROR_SUCCESS)
     {
@@ -311,19 +353,23 @@ void BuildCard(HXUIOBJ obj)
     XUID xuid = 0;
     HXUIOBJ tile = Child(offline, L"gamerTileImage");
     if (tile && XUserGetXUID(user, &xuid) == ERROR_SUCCESS)
-        XuiImageElementSetImagePath(tile, GamerPicLocator(xuid).c_str());
+        XuiImageElementSetImagePath(tile, ProfilePictureLocator(xuid).c_str());   // the Guide's read first
     // XUserReadProfileSettings refuses (1627, 0.0.85-0.0.90): the numbers come
     // from the profile's own dashboard settings file, read while it was signed
     // out (platform/profiles.cpp keeps them).
     int score = -1, played = -1, earned = -1;
     if (XUserGetXUID(user, &xuid) == ERROR_SUCCESS)
         ProfileNumbers(xuid, score, played, earned);
+    // Newer: what the Guide read from the profile while it's signed in (all a
+    // profile made since its sign-in has: the user, 2026-10-17).
+    GuideCardNumbers(xuid, score, played, earned);
     // The profile's own settings, read now through the system (platform/achievements).
     AchievementData now;
     bool fresh = xuid && LoadAchievements(xuid, now, true);
     if (fresh && now.gamerscoreSetting >= 0)
         score = now.gamerscoreSetting;
     SetNumber(offline, L"credText", score);
+    CardStyle(card, user, xuid);
     // Rep: XPROFILE_GAMERCARD_REP (0 to 100) as 0 to 5 stars, in quarters
     // (ReputationScene: Starfull1..5 over the Star outlines, Star.25/.5/.75 for
     // a part star at the next one's place, 31.56 apart). A profile without one
@@ -402,6 +448,36 @@ void LogCard(HXUIOBJ obj)
     LogBox(L"onlineBaseScene", offline);
     LogBox(L"gamerTagText", Child(offline, L"gamerTagText"));
     LogBox(L"credText", Child(offline, L"credText"));
+}
+
+// The Guide closed (main.cpp, XN_SYS_UI): the cards were filled when they
+// were made, before the Guide read the profile and kept its picture,
+// gamerscore and zone (RetroGuide FillCard: cache\profiles\<XUID>); a zone
+// picked in the Guide never reached them (the user, 2026-10-17).
+void RefreshCards()
+{
+    int user = SignedInUser();
+    XUID xuid = 0;
+    if (user < 0 || XUserGetXUID(user, &xuid) != ERROR_SUCCESS || !xuid)
+        return;
+    int score = -1, played = -1, earned = -1;
+    bool numbers = GuideCardNumbers(xuid, score, played, earned) && score >= 0;
+    std::wstring picture = ProfilePictureLocator(xuid);
+    for (std::map<HXUIOBJ, HXUIOBJ>::iterator it = g_cards.begin(); it != g_cards.end(); ++it)
+    {
+        HXUIOBJ base = Child(it->second, L"onlineBaseScene");
+        if (!base)
+            continue;
+        SetText(base, L"zoneText", ProfileZoneName(xuid));
+        if (numbers)
+            SetNumber(base, L"credText", score);
+        HXUIOBJ tile = Child(base, L"gamerTileImage");
+        if (tile && !picture.empty())
+            XuiImageElementSetImagePath(tile, picture.c_str());
+        CardStyle(it->second, user, xuid);
+    }
+    Log("1888 gamer cards refreshed: %u, zone %S, gamerscore %d", (unsigned)g_cards.size(), ProfileZoneName(xuid),
+        numbers ? score : -1);
 }
 
 HRESULT GamerCardProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -1252,6 +1328,7 @@ DWORD ShowKeyboard1888(DWORD, DWORD flags, LPCWSTR defaultText, LPCWSTR title, L
 // .. Tab5 System; its frames are named the same way).
 const DWORD kLevelTimer = 0x4C564C31;           // "LVL1"
 const DWORD kBootTimer = 0x424F4F31;            // "BOO1"
+const DWORD kOpenGameTimer = 0x4F475431;        // "OGT1": the Xbox theme's game screen, once the library's ready
 const DWORD kRefocusTimer = 0x52464F43;         // "RFOC"
 HXUIOBJ g_root = NULL;          // dashmain.xur's RootScene
 
@@ -1557,6 +1634,8 @@ const wchar_t* OwnDescription(const std::wstring& id)
         return L"Play the games on your hard drive and storage devices.";
     if (id == L"navTrailers")       // ... its Emulators
         return L"Play the emulators on your hard drive and storage devices. Get more from the Marketplace.";
+    if (id == L"btnVideos")         // Media's Videos (theme/video1888.inc)
+        return L"Watch the videos on your hard drive, storage devices and discs.";
     if (id == L"navApps")           // the Media blade's Applications (MediaBladeSetup)
         return L"Run the applications and dashboards on your hard drive and storage devices. Get more from the "
                L"Marketplace.";
@@ -1586,8 +1665,9 @@ const SourceWords kPictureSources[] = {
       L"To view pictures stored on a digital camera, connect the camera to your console's USB port." },
     { L"btnOption3", L"Current Disc", L"ico_96x_OpticalMedia.png", L"To view pictures on a data disc, insert the data disc." },
     { L"btnOption4", L"Portable Device", L"ico_96x_folder.png", L"View pictures stored on the connected portable device." },
-    // (SlopDash's: the scene's hidden fifth row, its words after 1888's)
-    { L"btnOption5", L"Screenshots", L"ico_96x_folder.png", L"View screenshots taken in your games." },
+    // (SlopDash's: the scene's hidden fifth and sixth rows, their words after 1888's)
+    { L"btnOption5", L"Recordings", L"ico_96x_folder.png", L"Watch recordings made with the Screen Recorder." },
+    { L"btnOption6", L"Screenshots", L"ico_96x_folder.png", L"View screenshots taken in your games." },
 };
 
 void MediaMeta(HXUIOBJ shown, const std::wstring& scene, const std::wstring& button)
@@ -2141,6 +2221,7 @@ void ToggleTray()
 // "Play DVD", "Play CD", "Mixed Media Disc", "Unrecognized Disc"). The disc is
 // looked at each time the tray has closed, until the drive answers.
 enum DiscKind { kDiscUnknown, kDiscNone, kDiscGame, kDiscDvd, kDiscCd, kDiscMixed, kDiscOther, kDiscReading };
+bool g_discXbe = false;      // the game disc is an original Xbox one (default.xbe)
 volatile DiscKind g_disc = kDiscUnknown;
 wchar_t g_discTitle[96] = L"";                  // a game disc's title (its default.xex), once read
 BYTE g_trayWas = 0;
@@ -2178,12 +2259,17 @@ DiscKind LookAtDisc()
             }
             CloseHandle(x);
         }
+        g_discXbe = false;
         Log("1888 tray: game disc \"%S\"", g_discTitle);
         return kDiscGame;
     }
     if (GetFileAttributesA("dvd:\\default.xbe") != (DWORD)-1)
     {
+        // An original Xbox game: its executable is default.xbe (the console's
+        // emulator runs it), and there's no 360 header to name it.
         g_discTitle[0] = 0;
+        g_discXbe = true;
+        Log("1888 tray: original Xbox game disc");
         return kDiscGame;
     }
     if (GetFileAttributesA("dvd:\\VIDEO_TS") != (DWORD)-1)
@@ -2267,7 +2353,7 @@ void PressTray()
     {
         Log("1888 tray: playing the game disc");
         LogFlush();
-        XLaunchNewImage("dvd:\\default.xex", 0);
+        XLaunchNewImage(g_discXbe ? "dvd:\\default.xbe" : "dvd:\\default.xex", 0);
         return;
     }
     ToggleTray();
@@ -2457,6 +2543,65 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 }
 
 
+// The blades' own control sounds on a blade switch (the user, 2026-10-17: a
+// "boop" with the whoosh): the focus landing on the new blade's first control
+// (the gamer card, Console Settings...) played that control's focus sound
+// (btn_focus.xma) over the blade's whoosh and landing. As the Marketplace hub
+// does (HubSoundTick): a blade's controls' sounds (their visuals'
+// Xaudio_Sound01; the strip's own whoosh and landing aren't in a control) are
+// muted while the focus is on another blade, and back 300 ms after it arrives.
+int MuteSoundsIn(HXUIOBJ e, bool mute, int depth)
+{
+    int found = 0;
+    HXUIOBJ visual = NULL;
+    if (SUCCEEDED(XuiControlGetVisual(e, &visual)) && visual)
+        if (HXUIOBJ sound = Find(visual, L"Xaudio_Sound01"))
+            XuiSoundMute(sound, mute ? TRUE : FALSE), found++;
+    if (depth >= 8)
+        return found;
+    HXUIOBJ c = NULL;
+    if (FAILED(XuiElementGetFirstChild(e, &c)))
+        c = NULL;
+    for (int guard = 0; c && guard < 128; guard++)
+    {
+        found += MuteSoundsIn(c, mute, depth + 1);
+        HXUIOBJ next = NULL;
+        if (FAILED(XuiElementGetNext(c, &next)))
+            next = NULL;
+        c = next;
+    }
+    return found;
+}
+
+void BladeSoundTick(HXUIOBJ root)
+{
+    static bool muted[8] = { false };
+    static DWORD inSince[8] = { 0 };
+    HXUIOBJ focus = XuiElementGetFocus();
+    for (int i = 1; i <= 5; i++)
+    {
+        wchar_t name[8];
+        _snwprintf_s(name, 8, _TRUNCATE, L"Tab%d", i);
+        HXUIOBJ tab = Child(root, name);
+        if (!tab)
+            continue;
+        bool inside = false;
+        for (HXUIOBJ f = focus; f && !inside; XuiElementGetParent(f, &f))
+            inside = f == tab;
+        if (!inside)
+        {
+            inSince[i] = 0;
+            if (!muted[i])
+                MuteSoundsIn(tab, true, 0), muted[i] = true;
+            continue;
+        }
+        if (!inSince[i])
+            inSince[i] = GetTickCount();
+        if (muted[i] && GetTickCount() - inSince[i] >= 300)     // (as the hub's kHubUnmuteAfter)
+            MuteSoundsIn(tab, false, 0), muted[i] = false;
+    }
+}
+
 class CDashMain;
 CDashMain* g_dashMain = NULL;
 DWORD g_levelHoldUntil = 0;     // the focus-based check waits until then (a level set ahead of it)
@@ -2472,6 +2617,7 @@ public:
         XUI_ON_XM_TIMER(OnTimer)
         XUI_ON_XM_SET_FOCUS(OnSetFocus)
         XUI_ON_XM_NOTIFY_SET_FOCUS(OnNotifySetFocus)
+        XUI_ON_XM_TRANSITION_START(OnTransitionStart)
     XUI_END_MSG_MAP()
 
     CDashMain() : m_level(0), m_blade(0), m_legendTicks(0), m_target(0), m_closedAt(0) {}
@@ -2543,6 +2689,8 @@ public:
         g_dashMain = this;
         XuiSetTimer(m_hObj, kLevelTimer, 100);
         XuiSetTimer(m_hObj, kBootTimer, 50);     // once the scene is complete
+        XuiSetTimer(m_hObj, kOpenGameTimer, 500);
+        m_openGameTries = 0;
         bHandled = FALSE;
         return S_OK;
     }
@@ -2612,6 +2760,27 @@ public:
         _snwprintf_s(to, 24, _TRUNCATE, L"%d%sEnd", m_blade, what);
         HRESULT hr = PlayRange(m_hObj, from, to, false);
         Log("1888 blades: %S: %08X at %u", from, (unsigned)hr, (unsigned)GetTickCount());
+    }
+
+    // Back to the blades from a screen opened over them (B): XUI's own
+    // "back to" transition on this scene found none of its frames here (the
+    // strip has no TransBackTo range) and left it at frame 0, the blades'
+    // home pose; the level timer's <n>Close then started up to 100 ms later
+    // from the open pose, so the strip snapped home, jumped back open and
+    // slid home again (the user's report and the console's frames,
+    // 2026-10-17: the screens overlapping as RetroAchievements closed). The
+    // close is played here, as the screen goes, and XUI's transition is
+    // taken as done.
+    HRESULT OnTransitionStart(XUIMessageTransition* t, BOOL& bHandled)
+    {
+        if (t->dwTransType != XUI_TRANSITION_BACKTO || m_level == 0)
+            return S_OK;
+        LevelTo(0);
+        m_levels.clear();
+        m_target = 0;
+        t->bStartedSelfTransition = FALSE;
+        bHandled = TRUE;
+        return S_OK;
     }
 
     HRESULT OnNotifyPress(HXUIOBJ source, BOOL& bHandled)
@@ -2700,6 +2869,15 @@ public:
 
     HRESULT OnTimer(XUIMessageTimer* t, BOOL& bHandled)
     {
+        if (t->nId == kOpenGameTimer)
+        {
+            // The Xbox theme's game screen (blades.opengame): asked again
+            // every half second until the library's there, 15 s at most.
+            if (OpenGameFromBladesSetting(m_hObj) || ++m_openGameTries >= 30)
+                XuiKillTimer(m_hObj, kOpenGameTimer);
+            bHandled = TRUE;
+            return S_OK;
+        }
         if (t->nId == kBootTimer)
         {
             // dashmain's own boot sequence: the blades build up from the
@@ -2736,6 +2914,7 @@ public:
         bHandled = TRUE;
         if (++m_legendTicks % 3 == 0)
             TidyLegends(FrontScene());
+        BladeSoundTick(m_hObj);         // (the switched-to blade's controls quiet as the focus lands)
         int level = LevelNow();         // (kept up to date even while held)
         if (GetTickCount() < g_levelHoldUntil)
             return S_OK;
@@ -2839,8 +3018,21 @@ public:
 
     int Level() const { return m_level; }
 
+    // Screens opened over one another at once: their levels as if opened in
+    // turn (the level timer then plays Open, then OpenFull).
+    void Opened(HXUIOBJ first, HXUIOBJ second)
+    {
+        if (first)
+            m_levels[first] = 1;
+        if (second)
+            m_levels[second] = first ? 2 : 1;
+        m_target = second && first ? 2 : 1;
+        Log("1888 blades: screens opened at once, levels to %d", m_target);
+    }
+
 private:
     int m_level, m_blade;
+    int m_openGameTries;            // the Xbox theme's game screen: tries so far (kOpenGameTimer)
     unsigned m_legendTicks;
 };
 
@@ -3050,9 +3242,20 @@ HRESULT DeviceListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const
     return S_OK;
 }
 
+bool MemoryDeviceKey(HXUIOBJ obj, XUIMessage* msg, const std::string& root);     // (theme/memory1888.inc)
+void OpenCategories(HXUIOBJ from, const std::string& root);
+
 HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
-    // A on a device: its files (the File Manager at the drive's root).
+    // Y on a device: its Device Options (theme/memory1888.inc).
+    if (msg->dwMessage == XM_KEYDOWN)
+    {
+        HXUIOBJ list = Child(obj, L"list_devices");
+        int i = list ? XuiListGetCurSel(list, NULL) : -1;
+        if (i >= 0 && i < (int)g_devices.size() && MemoryDeviceKey(obj, msg, g_devices[i].root))
+            return S_OK;
+    }
+    // A on a device: its content, as 1888's Memory (Categories).
     if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS)
     {
         HXUIOBJ list = Child(obj, L"list_devices");
@@ -3063,8 +3266,7 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
         if ((fromList || ElementId(((XUINotify*)msg->pvData)->hObjSource) == L"legend_a") && i >= 0 &&
             i < (int)g_devices.size())
         {
-            HRESULT hr = OpenFileManager(obj, g_devices[i].root.c_str());
-            Log("1888 memory: %S files: %08X", g_devices[i].name.c_str(), (unsigned)hr);
+            OpenCategories(obj, g_devices[i].root);
             msg->bHandled = TRUE;
             return S_OK;
         }
@@ -3085,8 +3287,8 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
         HXUIOBJ list = Child(obj, L"list_devices");
         if (list && !g_devices.empty())
             XuiElementSetFocus(list);
-        // Device Options (format, rename...) isn't built: no Y legend for it.
-        SetText(obj, L"legend_y", L"");
+        // Y Device Options (theme/memory1888.inc; the File Manager is there).
+        SetText(obj, L"legend_y", L"Device Options");
         XuiSetTimer(obj, 0x44455632, 200);          // "DEV2": the bars, once the items exist
         msg->bHandled = TRUE;
     }
@@ -3350,8 +3552,8 @@ HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 // Network Settings' list (network#ConnStatus.xur: Test Xbox Live Connection,
 // Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
 // Defaults). Windows Connect Now (2005's wireless setup from a PC's USB stick,
-// never supported here) is Join a VPN: a placeholder until Insignia, XLink
-// Kai and Tailscale come (ROADMAP). The user's order (2026-10-15): Join a VPN
+// never supported here) is Join a Service: a placeholder until XLink Kai comes
+// (ROADMAP). The user's order (2026-10-15): Join a Service
 // above Edit Settings, and no Restore to Factory Defaults. Renamed in place
 // (setting its ItemsText at runtime crashed, 0.0.52), the last row deleted.
 const int kVpnItem = 2, kEditItem = 3, kNetworkRows = 4;
@@ -3362,7 +3564,7 @@ void NetworkAction(HXUIOBJ obj, int item)
     {
     case 0: OpenOver(obj, L"network", L"2010_TestingNetwork.xur"); break;
     case 1: SayBox(L"Test Media Connection", L"Cannot Test. Media Streaming Not Supported"); break;
-    case kVpnItem: SayBox(L"Join a VPN", L"Coming Soon"); break;
+    case kVpnItem: OpenJoinService(obj); break;          // (theme/services_screen.inc)
     case kEditItem: OpenOver(obj, L"network", L"2012_TestInformation.xur"); break;
     }
 }
@@ -3398,14 +3600,14 @@ HRESULT ConnStatusProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
         Show(obj, L"ctlLoading", false);
         HXUIOBJ list = Find(obj, L"list_items");
         LPCWSTR was = list && XuiListGetItemCount(list) > kVpnItem ? XuiListGetText(list, kVpnItem) : NULL;
-        if (was && wcscmp(was, L"Join a VPN"))
+        if (was && wcscmp(was, L"Join a Service"))
         {
-            HRESULT a = XuiListSetText(list, kVpnItem, L"Join a VPN");
+            HRESULT a = XuiListSetText(list, kVpnItem, L"Join a Service");
             HRESULT b = XuiListSetText(list, kEditItem, L"Edit Settings");
             HRESULT c = XuiListGetItemCount(list) > kNetworkRows
                             ? XuiListDeleteItems(list, kNetworkRows, XuiListGetItemCount(list) - kNetworkRows)
                             : S_OK;
-            Log("1888 network: Join a VPN, Edit Settings, no Restore: %08X %08X %08X (%d rows)", (unsigned)a,
+            Log("1888 network: Join a Service, Edit Settings, no Restore: %08X %08X %08X (%d rows)", (unsigned)a,
                 (unsigned)b, (unsigned)c, XuiListGetItemCount(list));
         }
         msg->bHandled = TRUE;
@@ -3682,12 +3884,18 @@ struct PictureRoot
     const wchar_t* name;
     const char* root;
     int depth;
+    bool videos;                    // the recorder's clips (pictures::Find)
 };
+// Recordings (the user, 2026-10-18: the Screen Recorder's clips, above
+// Screenshots): RetroGuide records them to Hdd:\RetroDash\Recordings
+// (plugin/Recorder.inc); the viewer plays them (ShowPicture). Screenshots:
+// RetroGuide's, taken from the Guide (2026-10-22), one folder per game.
 const PictureRoot kPictureRoots[] = {
-    { L"btnOption2", L"Digital Camera", "usb:\\DCIM", 2 },
-    { L"btnOption3", L"Current Disc", "dvd:", 3 },
-    { L"btnOption4", L"Portable Device", "usb:", 2 },
-    { L"btnOption5", L"Screenshots", "game:\\Screenshots", 1 },
+    { L"btnOption2", L"Digital Camera", "usb:\\DCIM", 2, false },
+    { L"btnOption3", L"Current Disc", "dvd:", 3, false },
+    { L"btnOption4", L"Portable Device", "usb:", 2, false },
+    { L"btnOption5", L"Recordings", "hdd:\\RetroDash\\Recordings", 0, true },
+    { L"btnOption6", L"Screenshots", "hdd:\\RetroDash\\Screenshots", 1, false },
 };
 std::wstring g_pictureSource;
 int g_pictureAt = 0;                // the picture the viewer shows
@@ -3706,6 +3914,9 @@ bool SetUint(HXUIOBJ obj, const wchar_t* name, unsigned value)
     return SUCCEEDED(XuiObjectSetProperty(obj, id, 0, &v));
 }
 
+void AddVideosRow(HXUIOBJ scene);     // (Media > Videos: theme/video1888.inc)
+bool OpenVideos(HXUIOBJ from);
+
 HRESULT PhotoMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     if (msg->dwMessage == XM_INIT)
@@ -3716,12 +3927,19 @@ HRESULT PhotoMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         // The Media blade's Media (Pictures and Video as one entry).
         if (HXUIOBJ header = Child(obj, L"Header_Text"))
             XuiControlSetText(header, L"Media");
-        if (HXUIOBJ shots = Child(obj, L"btnOption5"))
+        if (HXUIOBJ clips = Child(obj, L"btnOption5"))
+        {
+            XuiControlSetText(clips, L"Recordings");
+            SetStringProperty(clips, L"ImagePath", L"common://ico_32x_DigitalCamera.png");
+            XuiElementSetShow(clips, TRUE);
+        }
+        if (HXUIOBJ shots = Child(obj, L"btnOption6"))
         {
             XuiControlSetText(shots, L"Screenshots");
             SetStringProperty(shots, L"ImagePath", L"common://ico_32x_DigitalCamera.png");
             XuiElementSetShow(shots, TRUE);
         }
+        AddVideosRow(obj);
         msg->bHandled = TRUE;
     }
     else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
@@ -3732,10 +3950,15 @@ HRESULT PhotoMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
             SayBox(L"Computer", L"Cannot Connect. Not Supported");
             msg->bHandled = TRUE;
         }
+        else if (id == L"btnVideos")
+        {
+            OpenVideos(obj);
+            msg->bHandled = TRUE;
+        }
         for (size_t i = 0; i < ARRAYSIZE(kPictureRoots); i++)
             if (id == kPictureRoots[i].button)
             {
-                pictures::Find(kPictureRoots[i].root, kPictureRoots[i].depth);
+                pictures::Find(kPictureRoots[i].root, kPictureRoots[i].depth, kPictureRoots[i].videos);
                 g_pictureSource = kPictureRoots[i].name;
                 OpenOver(obj, L"pictures", L"905_IndividualDeviceMain.xur");
                 msg->bHandled = TRUE;
@@ -3761,7 +3984,8 @@ HRESULT PictureDeviceProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         XuiKillTimer(obj, kPicturesTimer);
         bool any = pictures::Count() > 0;
         SetText(obj, L"Header_Text", g_pictureSource.c_str());
-        SetText(obj, L"labelMessage", any ? L"" : L"No pictures found.");
+        SetText(obj, L"labelMessage", any ? L"" : g_pictureSource == L"Recordings" ? L"No recordings found." :
+                                                  L"No pictures found.");
         Show(obj, L"labelMessage", !any);
         Show(obj, L"labelWaitingAnimation", false);
         Show(obj, L"btnPlay", any);
@@ -3864,6 +4088,50 @@ void PlacePicture(HXUIOBJ scene)
     XuiElementSetRotation(img, &q);
 }
 
+// A recording plays (Media > Recordings: the Screen Recorder's Motion-JPEG
+// clips): its frames shown in turn, each the one its time has come to (a
+// slow one is skipped, not waited for: the clip keeps its length). Play
+// pauses and goes on, Stop goes back to its start; it ends on its last frame.
+const DWORD kVideoTimer = 0x50494334;       // "PIC4": a recording's next frame
+bool g_videoPlaying = false;
+unsigned g_videoFrame = 0, g_videoFrames = 0, g_videoFps = 30;
+DWORD g_videoStart = 0;                     // GetTickCount at its frame 0 (paused: moved on)
+
+void VideoFrame(HXUIOBJ scene, unsigned frame)
+{
+    HXUIOBJ img = Find(scene, L"slopPicture");
+    g_videoFrame = frame;
+    if (img)
+        XuiImageElementSetImagePath(img, pictures::FrameLocator((size_t)g_pictureAt, frame).c_str());
+}
+
+void VideoPlay(HXUIOBJ scene, bool play)
+{
+    g_videoPlaying = play && g_videoFrames > 0;
+    if (g_videoPlaying)
+    {
+        if (g_videoFrame + 1 >= g_videoFrames)
+            g_videoFrame = 0;                   // (at its end: from the start)
+        g_videoStart = GetTickCount() - g_videoFrame * 1000 / g_videoFps;
+        XuiSetTimer(scene, kVideoTimer, max(15u, 1000 / g_videoFps / 2));
+    }
+    else
+        XuiKillTimer(scene, kVideoTimer);
+}
+
+void VideoTick(HXUIOBJ scene)
+{
+    unsigned due = (GetTickCount() - g_videoStart) * g_videoFps / 1000;
+    if (due >= g_videoFrames)
+    {
+        VideoFrame(scene, g_videoFrames - 1);
+        VideoPlay(scene, false);                // (the end: its last frame stays)
+        return;
+    }
+    if (due != g_videoFrame)
+        VideoFrame(scene, due);
+}
+
 void ShowPicture(HXUIOBJ scene)
 {
     HXUIOBJ img = Find(scene, L"slopPicture");
@@ -3872,6 +4140,17 @@ void ShowPicture(HXUIOBJ scene)
     g_pictureAt = (g_pictureAt % (int)pictures::Count() + (int)pictures::Count()) % (int)pictures::Count();
     g_rotation = 0;
     PlacePicture(scene);
+    VideoPlay(scene, false);
+    if (pictures::IsVideo((size_t)g_pictureAt))
+    {
+        g_videoFrames = pictures::VideoFrames((size_t)g_pictureAt);
+        g_videoFps = max(1u, pictures::VideoFps((size_t)g_pictureAt));
+        VideoFrame(scene, 0);
+        VideoPlay(scene, true);
+        Log("pictures: playing %S, %u frames at %u a second", pictures::Name((size_t)g_pictureAt).c_str(),
+            g_videoFrames, g_videoFps);
+        return;
+    }
     XuiImageElementSetImagePath(img, pictures::Locator((size_t)g_pictureAt, false).c_str());
     Log("pictures: showing %d of %u, %S", g_pictureAt + 1, (unsigned)pictures::Count(),
         pictures::Name((size_t)g_pictureAt).c_str());
@@ -3919,7 +4198,7 @@ void HelpLine(HXUIOBJ scene)
     std::wstring id = ElementId(XuiElementGetFocus());
     const wchar_t* text = L"";
     if (id == L"btn_Play")
-        text = g_slideshow ? L"Pause" : L"Play";
+        text = (pictures::IsVideo((size_t)g_pictureAt) ? g_videoPlaying : g_slideshow) ? L"Pause" : L"Play";
     else if (id == L"btn_Stop")
         text = L"Stop";
     else if (id == L"btn_NextTrack")
@@ -3980,8 +4259,10 @@ HRESULT PhotoViewerProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
                 XuiSetTimer(obj, kSlideTimer, 5000);
             HelpLine(obj);
         }
-        else if (id == kSlideTimer)
+        else if (id == kSlideTimer && !g_videoPlaying)
             StepPicture(obj, 1);
+        else if (id == kVideoTimer)
+            VideoTick(obj);
         else if (id == kOsuiTimer)
         {
             XuiKillTimer(obj, kOsuiTimer);
@@ -4012,7 +4293,14 @@ HRESULT PhotoViewerProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
     {
         std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
         bool handled = true;
-        if (id == L"btn_Play")
+        if (id == L"btn_Play" && pictures::IsVideo((size_t)g_pictureAt))
+            VideoPlay(obj, !g_videoPlaying);    // (a recording: pause and go on)
+        else if (id == L"btn_Stop" && pictures::IsVideo((size_t)g_pictureAt))
+        {
+            VideoPlay(obj, false);
+            VideoFrame(obj, 0);
+        }
+        else if (id == L"btn_Play")
         {
             g_slideshow = !g_slideshow;
             if (g_slideshow)
@@ -4050,149 +4338,9 @@ HRESULT PhotoViewerProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
 
 #include "theme/settings1888.inc"
 
-// --- Music (Media > Music) --------------------------------------------------------
-// Its sources did nothing (the user, 2026-10-15). Now Hard Drive, Current Disc
-// and Portable Device find the songs there (platform/music.h) and open 1888's
-// own device screen (music#1048_IndividualDeviceMain.xur, FileViewScene): Play
-// All on the left, the songs on the right (FileViewList, 1888's song icon),
-// the count under them. A on a song plays from it, Play All and Y from the
-// first, by the console's own player (the Guide's player shows it). Computer
-// streams nothing here.
-struct MusicRoot { const wchar_t* button; const wchar_t* name; const char* root; int depth; };
-const MusicRoot kMusicRoots[] = {
-    { L"navOption1", L"Hard Drive", "hdd:", 4 },
-    { L"navOption3", L"Current Disc", "dvd:", 4 },
-    { L"navOption4", L"Portable Device", "usb:", 4 },
-};
-std::wstring g_musicSource;
-const DWORD kMusicTimer = 0x4D555331;           // "MUS1": once a music screen's parts exist
-
-HRESULT MusicMainProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
-{
-    if (msg->dwMessage != XM_NOTIFY || ((XUINotify*)msg->pvData)->dwNotify != XN_PRESS || HudOpen())
-        return S_OK;
-    std::wstring id = ElementId(((XUINotify*)msg->pvData)->hObjSource);
-    if (id == L"navOption2")
-    {
-        SayBox(L"Computer", L"Cannot Connect. Not Supported");
-        msg->bHandled = TRUE;
-    }
-    for (size_t i = 0; i < ARRAYSIZE(kMusicRoots); i++)
-        if (id == kMusicRoots[i].button)
-        {
-            music::Find(kMusicRoots[i].root, kMusicRoots[i].depth);
-            g_musicSource = kMusicRoots[i].name;
-            OpenOver(obj, L"music", L"1048_IndividualDeviceMain.xur");
-            msg->bHandled = TRUE;
-        }
-    return S_OK;
-}
-
-void PlayMusic(HXUIOBJ scene, size_t from)
-{
-    if (!music::Play(from))
-        SayBox(g_musicSource.c_str(), L"Cannot Play");
-    else
-        SetText(scene, L"labelItemCount", (L"Playing " + music::Title(from)).c_str());
-}
-
-HRESULT MusicDeviceProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
-{
-    HXUIOBJ list = Child(obj, L"listItems");
-    if (msg->dwMessage == XM_INIT)
-        XuiSetTimer(obj, kMusicTimer, 30);
-    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMusicTimer)
-    {
-        XuiKillTimer(obj, kMusicTimer);
-        size_t n = music::Count();
-        SetText(obj, L"labelHeader", g_musicSource.c_str());
-        Show(obj, L"labelAsyncWorkText", false);
-        Show(obj, L"labelAsyncWorkAnimation", false);
-        Show(obj, L"labelNoResultsText", n == 0);
-        if (HXUIOBJ controls = Child(obj, L"sceneControlContainer"))
-        {
-            XuiElementSetShow(controls, n > 0);
-            Show(controls, L"btnQueue", false);         // (one playlist at a time here)
-        }
-        Show(obj, L"btnY", n > 0);
-        wchar_t count[32];
-        _snwprintf_s(count, 32, _TRUNCATE, n == 1 ? L"%u song" : L"%u songs", (unsigned)n);
-        SetText(obj, L"labelItemCount", n ? count : L"");
-        if (list)
-        {
-            XuiElementSetShow(list, n > 0);
-            if (n)
-            {
-                XuiListSetCurSel(list, 0);
-                XuiElementSetFocus(list);
-            }
-        }
-        msg->bHandled = TRUE;
-    }
-    else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_Y && music::Count() &&
-             !HudOpen())
-    {
-        PlayMusic(obj, 0);
-        msg->bHandled = TRUE;
-    }
-    else if (msg->dwMessage == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_PRESS && !HudOpen())
-    {
-        HXUIOBJ source = ((XUINotify*)msg->pvData)->hObjSource;
-        std::wstring id = ElementId(source);
-        bool fromList = false;
-        for (HXUIOBJ o = source; o && list && !fromList; XuiElementGetParent(o, &o))
-            fromList = o == list;
-        if (fromList && music::Count())
-        {
-            int at = XuiListGetCurSel(list, NULL);
-            PlayMusic(obj, at < 0 ? 0 : (size_t)at);
-            msg->bHandled = TRUE;
-        }
-        else if ((id == L"btnPlay" || id == L"btnY") && music::Count())
-        {
-            PlayMusic(obj, 0);
-            msg->bHandled = TRUE;
-        }
-    }
-    return S_OK;
-}
-
-HRESULT MusicListProc(HXUIOBJ, XUIMessage* msg, const XUIElementPropVal*, const bool*)
-{
-    int count = (int)music::Count();
-    if (msg->dwMessage == XM_GET_ITEMCOUNT)
-    {
-        XUIMessageGetItemCount* d = (XUIMessageGetItemCount*)msg->pvData;
-        if (d->nType == XUI_ITEMCOUNT_ALL)
-        {
-            d->cItems = count;
-            msg->bHandled = TRUE;
-        }
-    }
-    else if (msg->dwMessage == XM_GET_SOURCE_TEXT)
-    {
-        static std::wstring held;           // XUI copies the text before the next ask
-        XUIMessageGetSourceText* d = (XUIMessageGetSourceText*)msg->pvData;
-        if (d->bItemData)
-        {
-            held = d->iItem >= 0 && d->iItem < count ? (d->iData == 0 ? music::Title(d->iItem) : music::Artist(d->iItem))
-                                                     : std::wstring();
-            d->szText = held.c_str();
-            msg->bHandled = TRUE;
-        }
-    }
-    else if (msg->dwMessage == XM_GET_SOURCE_IMAGE)
-    {
-        XUIMessageGetSourceImage* d = (XUIMessageGetSourceImage*)msg->pvData;
-        if (d->bItemData)
-        {
-            d->szPath = d->iData == 0 && d->iItem >= 0 && d->iItem < count ? L"section://0,music#ico_32x_SongFile.png"
-                                                                           : NULL;
-            msg->bHandled = TRUE;
-        }
-    }
-    return S_OK;
-}
+#include "theme/music1888.inc"
+#include "theme/video1888.inc"
+#include "theme/memory1888.inc"
 
 const StandInInfo kListClasses[] = {
     { L"CGameShowcaseListList", L"XuiList", 0, { 0 } },
@@ -4200,10 +4348,17 @@ const StandInInfo kListClasses[] = {
     { L"CAchievementsGridTitleList", L"XuiList", 0, { 0 } },
     { L"CAchievementsGridList", L"XuiList", 0, { 0 } },
     { L"GridList", L"XuiList", 0, { 0 } },
-    { L"FileViewList", L"XuiList", 0, { 0 } },
+    { L"MediaContainerList", L"XuiList", 0, { 0 } },
+    { L"SongList", L"XuiList", 0, { 0 } },
+    { L"NowPlayingList", L"XuiList", 0, { 0 } },
+    { L"EditNowPlayingQueueList", L"XuiList", 0, { 0 } },
+    { L"VideoList", L"XuiList", 0, { 0 } },
+    { L"CategoriesList", L"XuiCommonList", 0, { 0 } },
+    { L"ItemsList", L"XuiList", 0, { 0 } },
 };
 const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitleListProc, AchGridListProc,
-                                    PictureGridProc, MusicListProc };
+                                    PictureGridProc, ContainerListProc, SongListProc, QueueListProc, QueueListProc,
+                                    VideoListProc, MemoryCategoriesListProc, MemoryItemsListProc };
 // The Marketplace hub (tools/marketplace5.py): the focused tile's highlight.
 // 6717's banner buttons show focus by brightening their picture, and the
 // tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
@@ -4489,32 +4644,7 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
 // name>"...), and no endless "loading" animation.
 const DWORD kMediaFillTimer = 0x4D464C31;       // "MFL1"
 
-void FillEmptyVideos(HXUIOBJ obj)
-{
-    SetText(obj, L"labMessage", L"No videos found.");
-    SetText(obj, L"txtNumOfNum", L"");
-    if (HXUIOBJ c = Find(obj, L"ctlLoading"))
-        XuiElementSetShow(c, FALSE);
-    if (HXUIOBJ c = Find(obj, L"scnMetaData"))
-        XuiElementSetShow(c, FALSE);
-}
 
-void FillNowPlaying(HXUIOBJ obj)
-{
-    // The song the console's player is playing (Media > Music's sources), if any.
-    std::wstring title, artist;
-    bool playing = music::NowPlaying(title, artist);
-    SetText(obj, L"labelSongTitle", playing ? title.c_str() : L"");
-    SetText(obj, L"labelArtistName", playing ? artist.c_str() : L"");
-    SetText(obj, L"labelSongCount", L"");
-    SetText(obj, L"labelAsyncWorkText", playing ? L"" : L"To play music, select a music source.");
-    if (HXUIOBJ c = Find(obj, L"labelAsyncWorkAnimation"))
-        XuiElementSetShow(c, FALSE);
-    if (HXUIOBJ c = Find(obj, L"btnRipOrEdit"))
-        XuiElementSetShow(c, FALSE);
-    if (HXUIOBJ c = Find(obj, L"navY"))
-        XuiControlSetText(c, L"");
-}
 
 // System > Computers (dashcomm#742_SelectNetworkDevice.xur): SlopDash streams
 // from no PC.
@@ -4574,21 +4704,6 @@ HRESULT FamilyProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const
     return S_OK;
 }
 
-HRESULT MediaScreenProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
-{
-    if (msg->dwMessage == XM_INIT)
-        XuiSetTimer(obj, kMediaFillTimer, 30);      // once its parts exist
-    else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kMediaFillTimer)
-    {
-        XuiKillTimer(obj, kMediaFillTimer);
-        if (Find(obj, L"listVideos"))
-            FillEmptyVideos(obj);
-        else if (Find(obj, L"labelSongTitle"))
-            FillNowPlaying(obj);
-        msg->bHandled = TRUE;
-    }
-    return S_OK;
-}
 
 // The Gamer Profile's View Games: the Achievements screen (games#402_
 // Achievements.xur, as the Games blade's Achievements opens it) over the
@@ -4681,13 +4796,28 @@ const StandInInfo kSceneClasses[] = {
     { L"DeviceMainScene", L"XuiScene", 0, { 0 } },
     { L"FullScreenPhotoScene", L"XuiScene", 0, { 0 } },
     { L"MusicAreaMainScene", L"DashScene", 0, { 0 } },
-    { L"FileViewScene", L"XuiScene", 0, { 0 } },
+    { L"MusicLibraryScene", L"DashScene", 0, { 0 } },
+    { L"MediaContainerListScene", L"XuiScene", 0, { 0 } },
+    { L"SongListScene", L"XuiScene", 0, { 0 } },
+    { L"MediaContainerOptionsScene", L"XuiScene", 0, { 0 } },
+    { L"ArtistOptionsScene", L"XuiScene", 0, { 0 } },
+    { L"SongOptionsScene", L"XuiScene", 0, { 0 } },
+    { L"EditNowPlayingQueueScene", L"XuiScene", 0, { 0 } },
+    { L"VideoScene", L"XuiScene", 0, { 0 } },
+    { L"CategoriesScene", L"XuiScene", 0, { 0 } },
+    { L"ItemsScene", L"XuiScene", 0, { 0 } },
+    { L"ItemDetailsScene", L"XuiScene", 0, { 0 } },
+    { L"OperationProgressScene", L"XuiScene", 0, { 0 } },
+    { L"DeviceDetailsScene", L"XuiScene", 0, { 0 } },
 };
 const StandInProc kSceneProcs[] = { GamerProfileProc, KeyboardProc, PlayedGamesSceneProc, DeviceSceneProc, ConnStatusProc, SettingsRootProc,
-                                     MetaPanelProc, AchievementsSceneProc, HubProc, MediaScreenProc,
-                                     MediaScreenProc, NetTestProc, NetInfoProc, ComputersProc,
+                                     MetaPanelProc, AchievementsSceneProc, HubProc, VideosMainProc,
+                                     NowPlayingProc, NetTestProc, NetInfoProc, ComputersProc,
                                      FamilyProc, FamilyProc, PhotoMainProc, PictureDeviceProc, PhotoViewerProc,
-                                     MusicMainProc, MusicDeviceProc };
+                                     MusicMainProc, MusicLibraryProc, ContainerListSceneProc, SongListSceneProc,
+                                     GroupOptionsProc, GroupOptionsProc, SongOptionsProc, QueueEditorProc,
+                                     VideoSceneProc, MemoryCategoriesProc, MemoryItemsProc, MemoryItemDetailsProc,
+                                     MemoryProgressProc, MemoryDeviceDetailsProc };
 
 }  // namespace launch
 
@@ -4758,6 +4888,20 @@ void Blades1888Back()
 void Blades1888CancelBox()
 {
     launch::CancelBox();
+}
+
+void RefreshGamerCards1888()
+{
+    launch::RefreshCards();
+}
+
+void Blades1888ScreensOpened(HXUIOBJ first, HXUIOBJ second, HXUIOBJ focus)
+{
+    if (launch::g_dashMain)
+        launch::g_dashMain->Opened(first, second);
+    HXUIOBJ content = focus && launch::OnBlades(focus) ? launch::ContentOf(focus) : NULL;
+    if (content && (first || second))
+        launch::HideBlade(content, focus);
 }
 
 void Blades1888ScreenOpened()
