@@ -326,7 +326,7 @@ struct Host
     // background: when it's done the host calls SlopDashRescanDone(new, gone).
     virtual bool Rescan() { return false; }
     // A game's screen in Blades (its game menu's: "achievements", "saves",
-    // "updates", "dlc", "trainers"): Blades started on it (RetroDash.ini
+    // "updates", "dlc", "trainers"): Blades started on it (SlopDash.ini
     // blades.opengame=<title ID>:<screen>, read once by Blades).
     virtual void OpenInBlades(int id, const std::wstring& screen) { (void)id; (void)screen; }
     virtual int GameId(int i) { (void)i; return -1; }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the test trainer (SlopTestTrainer.xex) with the XDK, as plugin/build.sh
-# builds RetroGuide: a system DLL, its exports by ordinal (SlopTestTrainer.def).
+# builds SlopGuide: a system DLL, its exports by ordinal (SlopTestTrainer.def).
 set -euo pipefail
 cd "$(dirname "$0")"
 

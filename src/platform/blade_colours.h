@@ -41,8 +41,8 @@ bool SetGamerCardStyle(int style);
 // Dashboard Trim (the Guide's Personal Settings > Customize, 1888's
 // DashStyleSelect): 0 Default, 1 Carbon, 2 Glass. 1888's dash.xex loaded
 // dashskn<trim>#BladeSkin.xur over its skin for the signed-in profile's
-// DashStyle (920A43C4). SlopDash can't open a signed-in profile, so RetroGuide
-// leaves the choice in hdd:\RetroDash\Trims\<XUID>.txt.
+// DashStyle (920A43C4). SlopDash can't open a signed-in profile, so SlopGuide
+// leaves the choice in hdd:\SlopDash\Trims\<XUID>.txt.
 int ProfileTrim();
 // Loads the trim's blade visuals over the skin (after the skin is loaded).
 void LoadTrim();

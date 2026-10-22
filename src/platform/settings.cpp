@@ -21,7 +21,7 @@ struct Guard
     ~Guard() { LeaveCriticalSection(&g_lock); }
 };
 
-const char* const kSettingsFile = "game:\\RetroDash.ini";
+const char* const kSettingsFile = "game:\\SlopDash.ini";
 
 struct Line
 {
@@ -31,11 +31,11 @@ struct Line
 // The file is written whole each time, so a write stopped part way (the
 // console turned off or SlopDash restarted as it saved) left it empty: every
 // setting lost, the blades' colours with them (the user, 2026-10-17: "not
-// persistent on reboot"). A save goes to RetroDash.ini.new first; the old file
-// is kept as RetroDash.ini.bak until the new one is in its place, and read
-// when there's no RetroDash.ini.
-const char* const kSettingsNew = "game:\\RetroDash.ini.new";
-const char* const kSettingsBak = "game:\\RetroDash.ini.bak";
+// persistent on reboot"). A save goes to SlopDash.ini.new first; the old file
+// is kept as SlopDash.ini.bak until the new one is in its place, and read
+// when there's no SlopDash.ini.
+const char* const kSettingsNew = "game:\\SlopDash.ini.new";
+const char* const kSettingsBak = "game:\\SlopDash.ini.bak";
 
 std::vector<Line> Load()
 {
@@ -82,7 +82,7 @@ bool Save(const std::vector<Line>& lines)
         return false;
     }
     // The old file aside, the new one in its place, then the old one gone. At
-    // any moment one of RetroDash.ini or RetroDash.ini.bak is whole.
+    // any moment one of SlopDash.ini or SlopDash.ini.bak is whole.
     DeleteFileA(kSettingsBak);
     bool had = MoveFileA(kSettingsFile, kSettingsBak) != FALSE;
     if (!MoveFileA(kSettingsNew, kSettingsFile))

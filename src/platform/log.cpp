@@ -50,10 +50,10 @@ void Open()
     // The previous run's log is kept (a relaunch over a running build would
     // otherwise lose it), and the one before: a theme switch relaunches
     // SlopDash, so the run before it would be gone by the time it's read.
-    DeleteFileA("game:\\RetroDash.prev2.log");
-    MoveFileA("game:\\RetroDash.prev.log", "game:\\RetroDash.prev2.log");
-    MoveFileA("game:\\RetroDash.log", "game:\\RetroDash.prev.log");
-    g_file = CreateFileA("game:\\RetroDash.log", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, CREATE_ALWAYS,
+    DeleteFileA("game:\\SlopDash.prev2.log");
+    MoveFileA("game:\\SlopDash.prev.log", "game:\\SlopDash.prev2.log");
+    MoveFileA("game:\\SlopDash.log", "game:\\SlopDash.prev.log");
+    g_file = CreateFileA("game:\\SlopDash.log", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, CREATE_ALWAYS,
                          FILE_ATTRIBUTE_NORMAL, NULL);
     if (g_file == INVALID_HANDLE_VALUE)
         return;

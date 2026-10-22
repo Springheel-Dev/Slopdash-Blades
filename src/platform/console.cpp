@@ -169,7 +169,7 @@ void RestartDashboard()
 {
     Log("console: restarting SlopDash");
     LogFlush();
-    XLaunchNewImage("game:\\RetroDash.xex", 0);
+    XLaunchNewImage("game:\\SlopDash.xex", 0);
 }
 
 }  // namespace console

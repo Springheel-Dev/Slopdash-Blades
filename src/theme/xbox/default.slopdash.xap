@@ -1,7 +1,7 @@
 //
 // SlopDash's own, not the dashboard's: the main menu's Xbox Live (no service
 // for it on a 360) is Games, the library in one of three views (Settings >
-// Library View, RetroDash.ini xbox.libraryview):
+// Library View, SlopDash.ini xbox.libraryview):
 //   List        (the default) the Settings screen's own list (its scene,
 //               Settings3/default.xap, a copy of its own), the games by name,
 //               the chosen one's icon where Settings shows its clock or globe.

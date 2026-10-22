@@ -452,7 +452,7 @@ void LogCard(HXUIOBJ obj)
 
 // The Guide closed (main.cpp, XN_SYS_UI): the cards were filled when they
 // were made, before the Guide read the profile and kept its picture,
-// gamerscore and zone (RetroGuide FillCard: cache\profiles\<XUID>); a zone
+// gamerscore and zone (SlopGuide FillCard: cache\profiles\<XUID>); a zone
 // picked in the Guide never reached them (the user, 2026-10-17).
 void RefreshCards()
 {
@@ -1016,18 +1016,18 @@ HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
     return S_OK;
 }
 
-// With RetroGuide's 1888 Guide running, Sign In is the console's own Guide
+// With SlopGuide's 1888 Guide running, Sign In is the console's own Guide
 // (one Guide: the Guide button closes it), its sign-in scenes 1888's
-// (plugin/RetroGuide.cpp). Without it, SlopDash's own copy below.
+// (plugin/SlopGuide.cpp). Without it, SlopDash's own copy below.
 bool SystemGuideSignIn()
 {
     HANDLE plugin = NULL;
-    if (XexGetModuleHandle("RetroGuide.xex", &plugin) < 0 || !plugin ||
+    if (XexGetModuleHandle("SlopGuide.xex", &plugin) < 0 || !plugin ||
         GetFileAttributesA("game:\\Guide\\blades1888.xzp") == (DWORD)-1)
         return false;
     DWORD r = XShowSigninUI(1, 0);
     Log("1888 sign in: the console's Guide: %u", (unsigned)r);
-    // With RetroGuide loaded, never SlopDash's own copy as well: refused
+    // With SlopGuide loaded, never SlopDash's own copy as well: refused
     // (the console's Guide already open), it opened behind the console's one,
     // two Guides on screen (0.0.111).
     (void)r;
@@ -2378,7 +2378,7 @@ void CancelBox()
 
 // The Xbox Live blade's buttons that went to Xbox Live itself (Join, Connect,
 // Recover Gamertag): SlopDash runs offline, so the console's message box says
-// so (XShowMessageBoxUI: drawn by the Guide, in 1888's style with RetroGuide).
+// so (XShowMessageBoxUI: drawn by the Guide, in 1888's style with SlopGuide).
 // Short (the user's choice for messages, 2026-10-14).
 void SayOffline(const wchar_t* title)
 {
@@ -2482,7 +2482,7 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         {
             // The console's Create Profile (xam's XamShowCreateProfileUI, export
             // 719: user, flags; 1888's xam took the user), in the Guide with
-            // 1888's scenes (plugin/RetroGuide.cpp: CP_*.xur).
+            // 1888's scenes (plugin/SlopGuide.cpp: CP_*.xur).
             typedef DWORD (*ShowCreateProfileFn)(DWORD, DWORD);
             HANDLE xam = NULL;
             PVOID fn = NULL;
@@ -3328,7 +3328,7 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
 
 
 // A message in the console's own box (the Guide's: 1888's style with
-// RetroGuide), one OK button: for the settings SlopDash can't act on. Short
+// SlopGuide), one OK button: for the settings SlopDash can't act on. Short
 // (the user's choice, 2026-10-14).
 void SayBox(const wchar_t* title, const wchar_t* text)
 {
@@ -3887,15 +3887,15 @@ struct PictureRoot
     bool videos;                    // the recorder's clips (pictures::Find)
 };
 // Recordings (the user, 2026-10-18: the Screen Recorder's clips, above
-// Screenshots): RetroGuide records them to Hdd:\RetroDash\Recordings
+// Screenshots): SlopGuide records them to Hdd:\SlopDash\Recordings
 // (plugin/Recorder.inc); the viewer plays them (ShowPicture). Screenshots:
-// RetroGuide's, taken from the Guide (2026-10-22), one folder per game.
+// SlopGuide's, taken from the Guide (2026-10-22), one folder per game.
 const PictureRoot kPictureRoots[] = {
     { L"btnOption2", L"Digital Camera", "usb:\\DCIM", 2, false },
     { L"btnOption3", L"Current Disc", "dvd:", 3, false },
     { L"btnOption4", L"Portable Device", "usb:", 2, false },
-    { L"btnOption5", L"Recordings", "hdd:\\RetroDash\\Recordings", 0, true },
-    { L"btnOption6", L"Screenshots", "hdd:\\RetroDash\\Screenshots", 1, false },
+    { L"btnOption5", L"Recordings", "hdd:\\SlopDash\\Recordings", 0, true },
+    { L"btnOption6", L"Screenshots", "hdd:\\SlopDash\\Screenshots", 1, false },
 };
 std::wstring g_pictureSource;
 int g_pictureAt = 0;                // the picture the viewer shows
@@ -4493,7 +4493,7 @@ void StartSlideshow(HXUIOBJ owner, HXUIOBJ box)
     do
     {
         std::string n = fd.cFileName;
-        g_slides.files.push_back(L"file://hdd:/RetroDash/Themes/blades1888/slideshow/" + std::wstring(n.begin(), n.end()));
+        g_slides.files.push_back(L"file://hdd:/SlopDash/Themes/blades1888/slideshow/" + std::wstring(n.begin(), n.end()));
     } while (FindNextFileA(f, &fd));
     FindClose(f);
     srand(GetTickCount());

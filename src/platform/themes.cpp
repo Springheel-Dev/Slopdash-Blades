@@ -123,7 +123,7 @@ bool SetThemeGuide(const std::string& id, bool on)
     return ok;
 }
 
-// Which theme's Guide RetroGuide gives the console at its next start: the
+// Which theme's Guide SlopGuide gives the console at its next start: the
 // default theme's id, or "system" when that theme's Guide is turned off.
 // (Blades (launch) has its own package, game:\Guide\blades1888.xzp.)
 void WriteGuideTheme(const std::string& id)
@@ -193,6 +193,6 @@ bool SwitchTheme(const std::string& id)
         return false;
     Log("themes: switching to %s", id.c_str());
     LogFlush();
-    XLaunchNewImage("game:\\RetroDash.xex", 0);
+    XLaunchNewImage("game:\\SlopDash.xex", 0);
     return false;                       // only reached if the relaunch failed
 }

@@ -235,7 +235,7 @@ std::wstring SystemInfo()
 }
 
 // System Info's Y: the console's power, in the console's own box (the
-// Guide's, 1888's style with RetroGuide); the answer is looked for on the
+// Guide's, 1888's style with SlopGuide); the answer is looked for on the
 // screen's timer.
 XOVERLAPPED g_powerOv;
 MESSAGEBOX_RESULT g_powerResult;

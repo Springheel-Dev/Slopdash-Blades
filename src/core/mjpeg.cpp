@@ -67,7 +67,7 @@ void Codes(const unsigned char* bits, const unsigned char* vals, Code* out)
 }
 
 // A fixed-size output, for the recorder (no allocation while recording: the
-// system heap RetroGuide shares is small, and growing a vector there each
+// system heap SlopGuide shares is small, and growing a vector there each
 // frame slowed the recorder to a frame a second, then hung it, 2026-10-20).
 // What doesn't fit is dropped, and full says so.
 struct FixedOut
