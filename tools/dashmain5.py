@@ -189,8 +189,9 @@ def arrival_sound(time, frames, value):
     return ARRIVAL_SOUND.get(to, value)
 
 
-def main():
-    src, out = sys.argv[1], sys.argv[2]
+def main(src=None, out=None):
+    if src is None:             # (the command line; the importer passes them)
+        src, out = sys.argv[1], sys.argv[2]
     r, root = read(src)
     scene = root["children"][0]
     s = Strip(scene)
