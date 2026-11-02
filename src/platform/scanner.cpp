@@ -706,6 +706,31 @@ std::wstring IconLocator(size_t game)
     return buf;
 }
 
+int GameEsrb(size_t game)
+{
+    if (game >= g_games.size())
+        return -1;
+    const library::Game& g = g_games[game];
+    static std::map<std::string, int> known;
+    std::map<std::string, int>::iterator it = known.find(g.path);
+    if (it != known.end())
+        return it->second;
+    const size_t kHead = 0x10000;   // (a xex's header: its optional headers are well inside)
+    std::vector<unsigned char> head;
+    bool read = false;
+    if (g.contentType == 0x7000)
+    {
+        GodFiles files;
+        files.dir = g.path + ".data";
+        read = god::ReadRootFileHead(ReadGodData, &files, "default.xex", kHead, head);
+    }
+    else if (g.path.size() > 4 && !_stricmp(g.path.c_str() + g.path.size() - 4, ".xex"))
+        read = ReadHead(g.path, kHead, head);
+    int esrb = read && !head.empty() ? library::XexEsrb(&head[0], head.size()) : -1;
+    known[g.path] = esrb;
+    return esrb;
+}
+
 bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
     static const wchar_t kPrefix[] = L"slopdash://icon/";

@@ -2,10 +2,11 @@
 release in, the USB stick's \\Apps\\SlopDash folder out, in a workspace:
 
   1. SlopDash.xex, SlopGuide.xex (the release)
-  2. the 1888 files as they are -> Themes\\blades1888; 6717's dash.xex -> its 6717
-  3. the scenes upgraded (upgrade_scenes.exe, SlopDash's own core/xur)
-  4. the Marketplace blade's content (tools/marketplace5.py, from 6717's)
-  5. the five-blade tab strip, dashmain5.xzp (tools/dashmain5.py)
+  2. the scenes upgraded (upgrade_scenes.exe, SlopDash's own core/xur)
+  3. the Marketplace blade's content (tools/marketplace5.py, from 6717's)
+  4. the five-blade tab strip, dashmain5.xzp (tools/dashmain5.py)
+  5. the Blades theme pack, Themes\\blades1888.pak (tools/themepak.py): the 1888
+     modules' and 6717's packages, the tab strip and the font, in one file
   6. the 1888 Guide, Guide\\blades1888.xzp (tools/guide1888.py)
   7. the Original Xbox theme, Themes\\xbox (tools/xboxpak.py), if its files are there
   8. every file's SHA-1 listed (stage.json), for the copy to check against
@@ -53,9 +54,6 @@ def release_dir():
 # The modules the Guide is built from, and the packages guide1888 reads from each.
 GUIDE_MODULES = ("hud", "huduiskin", "xam", "vk", "deviceselector")
 SCENE_MODULES = ("createprofile", "xam", "gamerprofile", "hud", "deviceselector", "signin", "huduiskin", "vk")
-THEME_1888 = ("dash.xex", "xam.xex", "hud.xex", "huduiskin.xex", "signin.xex", "createprofile.xex",
-              "gamerprofile.xex", "vk.xex", "deviceselector.xex", "xenonclatin.xtt", "minimediaplayer.xex",
-              "friends.xex", "voicemail.xex", "quickchat.xex", "feedback.xex", "marketplace.xex", "updater.xex")
 
 
 class BuildError(Exception):
@@ -71,7 +69,7 @@ class Build:
         self.release = release or release_dir()
         self.stage = os.path.join(workspace, "stage")
         self.root = os.path.join(self.stage, "Apps", "SlopDash")
-        self.blades = os.path.join(self.root, "Themes", "blades1888")
+        self.blades = os.path.join(self.root, "Themes", "blades1888.pak")
 
     # --- small helpers -----------------------------------------------------------
     def data(self, set_, name):
@@ -106,10 +104,10 @@ class Build:
     # --- the steps ---------------------------------------------------------------
     def run(self):
         steps = [("Getting SlopDash ready", self.release_files),
-                 ("Copying your dashboard files", self.copy_files),
                  ("Upgrading the 2005 scenes", self.upgrade),
                  ("Building the Marketplace blade", self.marketplace),
                  ("Building the five-blade tab strip", self.tab_strip),
+                 ("Packing the Blades theme", self.pack_blades),
                  ("Building the 1888 Guide", self.guide),
                  ("Packing the Original Xbox theme", self.xbox),
                  ("Listing what was built", self.listing)]
@@ -130,16 +128,6 @@ class Build:
                 raise BuildError("the SlopDash release has no %s (%s)" % (name, self.release))
             shutil.copyfile(src, os.path.join(self.root, name))
             self.log("    %s" % name)
-
-    def copy_files(self):
-        for name in THEME_1888:
-            if self.has("1888", name):
-                self.write(os.path.join(self.blades, name), self.data("1888", name))
-                self.log("    1888 %s" % name)
-            else:
-                self.log("    1888 %s: not given (some screens won't open)" % name)
-        self.write(os.path.join(self.blades, "6717", "dash.xex"), self.data("6717", "dash.xex"))
-        self.log("    6717 dash.xex")
 
     def upgrade(self):
         mods = os.path.join(self.work, "modules")
@@ -185,7 +173,20 @@ class Build:
         tab = os.path.join(self.work, "tabstrip")
         out = os.path.join(tab, "dashmain5.xzp")      # (marketplaceHub.xur beside it goes in too)
         self.quiet(dashmain5.main, os.path.join(self.work, "scenes_dash", "dashmain#dashmain.xur"), out)
-        shutil.copyfile(out, os.path.join(self.blades, "dashmain5.xzp"))
+
+    def pack_blades(self):
+        import themepak
+        modules = {}
+        for m in themepak.MODULES_1888:
+            if self.has("1888", m + ".xex"):
+                modules[m] = self.data("1888", m + ".xex")
+            else:
+                self.log("    1888 %s.xex: not given (some screens won't open)" % m)
+        font = self.data("1888", "xenonclatin.xtt") if self.has("1888", "xenonclatin.xtt") else None
+        five = open(os.path.join(self.work, "tabstrip", "dashmain5.xzp"), "rb").read()
+        data = self.quiet(themepak.blades, modules, self.data("6717", "dash.xex"), five, font)
+        self.write(self.blades, data)
+        self.log("    blades1888.pak: %d entries, %.1f MB" % (len(themepak.read(data)), len(data) / 1e6))
 
     def guide(self):
         import guide1888
