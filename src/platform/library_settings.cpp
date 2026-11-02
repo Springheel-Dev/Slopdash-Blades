@@ -108,8 +108,11 @@ const std::vector<LibraryView>& LibraryViews()
 std::string CurrentLibraryView()
 {
     std::string id = Scoped(kViewKey);
+    // None chosen: Launch (the user, 2026-11-02: "Set the launch view as default").
+    if (id.empty() || id == "default")
+        return "launch";
     // The views before the user's set of 2026-10-15, as their new ones.
-    if (id == "default" || id == "listcover" || id == "shipped" || id.empty())
+    if (id == "listcover" || id == "shipped")
         return "list";
     if (id == "carousel")
         return "coverflow";
@@ -119,7 +122,7 @@ std::string CurrentLibraryView()
     for (size_t i = 0; i < v.size(); i++)
         if (id == v[i].id && v[i].available)
             return id;
-    return "list";
+    return "launch";
 }
 
 bool SetLibraryView(const std::string& id)
