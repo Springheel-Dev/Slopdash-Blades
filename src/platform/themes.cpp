@@ -89,6 +89,19 @@ std::string ThemeFolder(const std::string& id)
     return std::string(kThemesDir) + "\\" + id;
 }
 
+std::string ThemePack(const std::string& id)
+{
+    const char* const dirs[] = { kStickThemesDir, kThemesDir };
+    for (size_t i = 0; i < 2; i++)
+    {
+        std::string pack = std::string(dirs[i]) + "\\" + id + ".pak";
+        DWORD a = GetFileAttributesA(pack.c_str());
+        if (a != (DWORD)-1 && !(a & FILE_ATTRIBUTE_DIRECTORY))
+            return pack;
+    }
+    return "";
+}
+
 // --- the system Guide's skin ----------------------------------------------------
 namespace {
 

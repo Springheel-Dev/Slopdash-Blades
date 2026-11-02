@@ -387,4 +387,18 @@ bool ReadXex(const u8* data, size_t size, Game& out)
     return out.titleId != 0;
 }
 
+int XexEsrb(const u8* data, size_t size)
+{
+    if (size < 24 || memcmp(data, "XEX2", 4))
+        return -1;
+    const unsigned count = Be32(data + 20);
+    for (unsigned i = 0; i < count && 24 + i * 8 + 8 <= size; i++)
+    {
+        unsigned key = Be32(data + 24 + i * 8), value = Be32(data + 28 + i * 8);
+        if (key == 0x40310 && value < size)
+            return data[value] == 0xFF ? -1 : data[value];
+    }
+    return -1;
+}
+
 }  // namespace library

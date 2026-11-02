@@ -18,9 +18,17 @@ struct Entry
 {
     bool hasDetails, hasCover, hasWrap, hasIcon, hasIconJpg;
     bool noIcon;                        // the icon service has none for it ("noicon"): not asked again
+    bool hasShot, noShot;               // its screenshot (shot.jpg; the Launch view's), or none to have ("noshot")
     catalog::Details details;
     std::vector<unsigned char> icon;    // a PNG (icon.png); XboxUnity's homebrew icons are JPEGs (icon.jpg)
-    Entry() : hasDetails(false), hasCover(false), hasWrap(false), hasIcon(false), hasIconJpg(false), noIcon(false) {}
+    Entry() : hasDetails(false), hasCover(false), hasWrap(false), hasIcon(false), hasIconJpg(false), noIcon(false),
+              hasShot(false), noShot(false) {}
+
+    // The catalog named a screenshot (not just the box art again) not saved yet.
+    bool NeedsShot() const
+    {
+        return details.found && !details.screenshotUrl.empty() && !hasShot && !noShot;
+    }
 
     // Looked up, and nothing left to fetch: the catalog's details and their
     // cover (or none to have), or for a title the catalog doesn't know, the
@@ -131,6 +139,8 @@ bool LoadCached(const std::string& key, Entry& e)
     e.hasWrap = !e.hasCover && Exists(dir + "\\wrap.jpg");
     e.hasIconJpg = Exists(dir + "\\icon.jpg");
     e.noIcon = Exists(dir + "\\noicon");
+    e.hasShot = Exists(dir + "\\shot.jpg");
+    e.noShot = Exists(dir + "\\noshot");
     std::vector<unsigned char> icon;
     if (ReadFileAll(dir + "\\icon.png", icon) && png::IsPng(icon.empty() ? NULL : &icon[0], icon.size()) &&
         !IsPlaceholderIcon(icon))
@@ -270,6 +280,27 @@ void FetchIcon(const library::Game& g, const std::string& dir, Entry& e)
     }
 }
 
+// The catalog's screenshot, for the Launch view (the user, 2026-11-02): shot.jpg
+// beside cover.jpg. When the catalog had only the box art again: "noshot".
+void FetchShot(const std::string& dir, Entry& e)
+{
+    if (e.details.screenshotUrl == e.details.coverUrl)
+    {
+        WriteFileAll(dir + "\\noshot", "", 0);
+        e.noShot = true;
+        return;
+    }
+    std::vector<unsigned char> body;
+    std::string err;
+    if (Get(e.details.screenshotUrl, body, err, 2 * 1024 * 1024) && body.size() > 4)
+    {
+        WriteFileAll(dir + "\\shot.jpg", &body[0], body.size());
+        e.hasShot = true;
+    }
+    else
+        Log("fetch screenshot %s: %s", e.details.screenshotUrl.c_str(), err.c_str());
+}
+
 void FetchOne(size_t index, const library::Game& g, const std::string& key, const Entry& cached)
 {
     std::string dir = Dir(key);
@@ -319,6 +350,8 @@ void FetchOne(size_t index, const library::Game& g, const std::string& key, cons
     }
     else if (e.details.found)
         e.details.coverUrl = "none";        // no cover anywhere: don't ask again
+    if (e.NeedsShot())
+        FetchShot(dir, e);
     // Written last, and always (found=0 too): this title has been looked up.
     std::string info = catalog::Serialize(e.details);
     WriteFileAll(dir + "\\info.txt", info.data(), info.size());
@@ -346,7 +379,7 @@ DWORD WINAPI Worker(LPVOID)
         std::string key = g_keys[i];
         LeaveCriticalSection(&g_lock);
         bool complete = cached.Complete();
-        if (complete && !NeedsIcon(games[i], cached))
+        if (complete && !NeedsIcon(games[i], cached) && !cached.NeedsShot())
             continue;
         if (fetched == 0 && !NetStartup())
         {
@@ -355,11 +388,14 @@ DWORD WINAPI Worker(LPVOID)
         }
         if (complete)
         {
-            // Looked up already, its icon still missing (a request that failed
-            // before): the icon alone.
+            // Looked up already, its icon (a request that failed before) or its
+            // screenshot (looked up before screenshots were kept) still missing.
             Entry e = cached;
             CreateDirectoryA(Dir(key).c_str(), NULL);
-            FetchIcon(games[i], Dir(key), e);
+            if (NeedsIcon(games[i], e))
+                FetchIcon(games[i], Dir(key), e);
+            if (e.NeedsShot())
+                FetchShot(Dir(key), e);
             if (e.hasIcon)
                 Log("fetched %s %S: icon", key.c_str(), games[i].name.c_str());
             EnterCriticalSection(&g_lock);
@@ -541,6 +577,16 @@ HRESULT WrapCoverTexture(IXuiDevice* device, LPCWSTR name, XUIImageInfo* info, I
         info->Format = D3DFMT_A8R8G8B8;
     }
     return S_OK;
+}
+
+std::wstring ShotLocator(size_t game)
+{
+    game = AllIndex(game);
+    EnterCriticalSection(&g_lock);
+    bool has = game < g_entries.size() && g_entries[game].hasShot;
+    std::string key = game < g_keys.size() ? g_keys[game] : "";
+    LeaveCriticalSection(&g_lock);
+    return has ? L"file://game:/cache/" + std::wstring(key.begin(), key.end()) + L"/shot.jpg" : L"";
 }
 
 std::wstring FetchedIconFile(size_t game)

@@ -29,4 +29,7 @@ typedef bool (*ReadFn)(void* context, int file, size_t offset, size_t n, unsigne
 // `limit` bytes; false if it isn't there, is bigger, or the volume isn't read.
 bool ReadRootFile(ReadFn read, void* context, const char* name, size_t limit, std::vector<unsigned char>& out);
 
+// The same file's first `n` bytes (all of it if it's smaller): a xex's header.
+bool ReadRootFileHead(ReadFn read, void* context, const char* name, size_t n, std::vector<unsigned char>& out);
+
 }  // namespace god

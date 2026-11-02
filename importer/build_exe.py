@@ -22,7 +22,7 @@ SEP = os.pathsep
 # The tools the pipeline imports inside its steps (PyInstaller can't see those).
 HIDDEN = ("xexres", "xzp", "xur", "xur5to8", "xur5w", "xur8", "xurlearn", "guidens", "guideskin", "guide1888",
           "dashmain5", "marketplace5", "xboxpak", "xboxscene", "xbox_materials", "xbox_preview", "xap", "xip",
-          "xpr", "x86dis", "stfs", "xexpatch")
+          "xpr", "x86dis", "stfs", "xexpatch", "themepak")
 # What the tools read beside themselves.
 TOOL_DATA = ("xui_schema.txt", "xui_schema_17559.txt", "blades1888_classes.json", "blades_classes.json",
              "gp17559_parts.json")
