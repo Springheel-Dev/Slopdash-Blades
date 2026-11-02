@@ -4578,6 +4578,42 @@ bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg)
     return false;
 }
 
+// The Marketplace hub's banner (scnBanner, 345 x 219, top right; empty since
+// the slideshow moved out): one fixed picture, the user's choice (2026-11-02:
+// "one fixed picture"), from the slideshow's tiles - 21.jpg, Dead Rising's
+// "Demo available now in Marketplace". Fitted as the slideshow's were.
+void ShowHubBanner(HXUIOBJ hub)
+{
+    HXUIOBJ box = Child(hub, L"scnBanner");
+    if (!box || Child(box, L"rdBanner"))
+        return;
+    std::string file = ThemeFolder("blades1888") + "\\slideshow\\21.jpg";
+    DWORD attrs = GetFileAttributesA(file.c_str());
+    if (attrs == (DWORD)-1 || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        Log("1888 marketplace: no banner picture (%s)", file.c_str());
+        return;
+    }
+    float w = 0, h = 0;
+    XuiElementGetBounds(box, &w, &h);
+    float sw = w - 2 * kSlideInset, sh = sw * 213.0f / 339.0f;
+    if (sh > h - 2 * kSlideInset)
+    {
+        sh = h - 2 * kSlideInset;
+        sw = sh * 339.0f / 213.0f;
+    }
+    HXUIOBJ img = NULL;
+    if (FAILED(XuiCreateObject(L"XuiImage", &img)) || !img)
+        return;
+    SetStringProperty(img, L"Id", L"rdBanner");
+    SetUint(img, L"SizeMode", 0x10);                    // fit, keeping its shape
+    D3DXVECTOR3 at((w - sw) / 2, (h - sh) / 2, 0);
+    XuiElementSetBounds(img, sw, sh);
+    XuiElementSetPosition(img, &at);
+    XuiElementAddChild(box, img);
+    XuiImageElementSetImagePath(img, L"file://hdd:/SlopDash/Themes/blades1888/slideshow/21.jpg");
+}
+
 HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     if (msg->dwMessage == XM_INIT)
@@ -4591,6 +4627,7 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
     {
         XuiKillTimer(obj, kHubTimer);
         AddTileIcons(obj);
+        ShowHubBanner(obj);
         HubSoundTick(obj);
         XuiSetTimer(obj, kHubSoundTimer, kHubSoundTick);
         msg->bHandled = TRUE;
