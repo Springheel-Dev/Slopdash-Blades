@@ -18,6 +18,14 @@ bool LoadDashboard(const char* dashPath, const char* sharedResPath);
 // dash6717: 6717's dash.xex, for its five blades (the Marketplace blade).
 bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomClass>& custom, const char* dash6717);
 
+// The same from the theme's pack (<Themes>\blades1888.pak, core/pak.h): the
+// modules' packages are already out of their .xex files, so nothing is
+// decrypted; the scenes are upgraded as above. The pack is kept for the run.
+bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>& custom);
+
+// A file in the loaded theme pack (e.g. "xenonclatin.xtt"); false if it isn't there.
+bool ThemePackFile(const char* name, const unsigned char** data, unsigned* size);
+
 // L"memory://<address>,<size>#" for one of the dashboard's packages
 // (e.g. L"gamesbla"); false if there's no such package.
 bool PackageLocator(const wchar_t* package, std::wstring& out);

@@ -32,12 +32,18 @@ std::vector<LibraryView> MakeViews()
     LibraryView index = { "index", L"Index",
                           L"Just the names, small, in columns: the whole library at a glance.",
                           true };
+    // The user's, 2026-11-02: the 2005 "Select a Game" screen.
+    LibraryView launch = { "launch", L"Launch",
+                           L"Your games with their covers, and the highlighted game's screenshot and story beside "
+                           L"them, as the Xbox 360 showed games in 2005.",
+                           true };
     v.push_back(list);
     v.push_back(flow);
     v.push_back(grid);
     v.push_back(tiles);
     v.push_back(marquee);
     v.push_back(index);
+    v.push_back(launch);
     return v;
 }
 

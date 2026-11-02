@@ -37,6 +37,10 @@ bool SwitchTheme(const std::string& id);
 static const char* const kStickThemesDir = "game:\\Themes";
 static const char* const kThemesDir = "hdd:\\SlopDash\\Themes";
 std::string ThemeFolder(const std::string& id);
+// A theme's files in one pack instead (<Themes>\<id>.pak, core/pak.h: the
+// importer writes Blades' so), looked for in the same two places; "" if there's
+// none. A pack is used before a folder.
+std::string ThemePack(const std::string& id);
 
 // Called at start-up: the theme to run (a pending switch, else the default).
 std::string StartupTheme();

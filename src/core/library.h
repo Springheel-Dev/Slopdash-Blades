@@ -66,6 +66,11 @@ bool ReadStfs(const unsigned char* data, size_t size, Game& out);
 bool ReadXbe(const unsigned char* data, size_t size, Game& out);
 bool ReadXex(const unsigned char* data, size_t size, Game& out);   // needs the whole file
 
+// The ESRB rating in a xex's game ratings header (optional header 0x40310, its
+// first byte: 0 EC, 2 E, 4 E10+, 6 T, 8 M, 14 AO), from the xex's first bytes
+// (its header: XEX2's own header size at 8). -1: no header, or 0xFF unrated.
+int XexEsrb(const unsigned char* data, size_t size);
+
 // A game's execution ID: which release of it this is (what trainers and
 // title updates are made for). From an STFS package's header (0x354: media
 // ID, version, base version, title ID, platform, type, disc, discs) or an

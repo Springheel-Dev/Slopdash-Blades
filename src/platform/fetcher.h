@@ -39,6 +39,10 @@ bool GameDetails(size_t game, catalog::Details& out);
 // or "slopdash://wrapcover/<key>" for a case wrap not cropped yet.
 std::wstring CoverLocator(size_t game);
 
+// The game's screenshot (the catalog's first), if one is cached:
+// "file://game:/cache/<key>/shot.jpg" ("" none). The Launch view shows it.
+std::wstring ShotLocator(size_t game);
+
 // The texture loader's part for slopdash://wrapcover/: the wrap's front
 // (right-hand side), cropped and scaled to a cover's size, then kept as the
 // title's cover.jpg so it's cropped only once.

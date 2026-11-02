@@ -6,6 +6,7 @@
 #include <set>
 #include <vector>
 
+#include "core/pak.h"
 #include "core/xex.h"
 #include "core/xma.h"
 #include "core/xur.h"
@@ -27,6 +28,8 @@ struct Package
 xex::Image g_dash;
 std::vector<unsigned char> g_sharedRes;
 std::vector<xex::Image*> g_modules;         // a 1888 theme's dash.xex, xam.xex (kept for the run)
+std::vector<unsigned char> g_pack;          // or its theme pack (core/pak.h), kept for the run
+std::vector<pak::Entry> g_packList;
 std::vector<Package> g_packages;
 std::map<std::wstring, size_t> g_owner;     // lower-case file -> package holding it
 
@@ -89,8 +92,43 @@ const Package* Find(const std::wstring& name)
     return NULL;
 }
 
-// Reads and unpacks one system module and adds its XUI packages. With `custom`,
-// every scene in them is upgraded from 2.0.1888's layout (core/xur.h) first.
+struct UpgradeCount
+{
+    unsigned scenes, failed, blocks;
+};
+
+// Adds one of a module's resource packages. With `custom`, every scene in it is
+// upgraded from 2.0.1888's layout (core/xur.h) first, in place.
+void AddModulePackage(const std::string& resource, unsigned char* data, unsigned size,
+                      const std::vector<xur::CustomClass>* custom, const wchar_t* alias, UpgradeCount& n)
+{
+    std::string err;
+    if (custom)
+    {
+        std::vector<xzp::Entry> list;
+        if (xzp::List(data, size, list))
+            for (size_t e = 0; e < list.size(); e++)
+            {
+                unsigned char* d = data + list[e].offset;
+                if (!xur::IsScene(d, list[e].size))
+                    continue;
+                xur::UpgradeStats st;
+                n.scenes++;
+                if (xur::Upgrade1888(d, list[e].size, *custom, &st, err))
+                    n.blocks += st.controlBlocks;
+                else if (++n.failed <= 10)
+                    Log("  %s#%S: not upgraded: %s", resource.c_str(), list[e].name.c_str(), err.c_str());
+            }
+    }
+    // xam's shared images are the scenes' "sharedres://".
+    std::wstring name(resource.begin(), resource.end());
+    if (*alias)
+        name = alias;
+    AddPackage(name == L"shrdres" ? L"sharedres" : name, data, size);
+}
+
+// Reads and unpacks one system module and adds its XUI packages (with
+// `custom`, their scenes upgraded: AddModulePackage).
 // `alias`: the name to give the module's one package (the system's satellite
 // modules all call theirs "media", "skin"...); empty to keep its own names.
 bool LoadModule(const std::string& path, const std::vector<xur::CustomClass>* custom, const wchar_t* alias = L"")
@@ -115,38 +153,58 @@ bool LoadModule(const std::string& path, const std::vector<xur::CustomClass>* cu
     g_modules.push_back(img);
     Log("read %s in %u ms, unpacked in %u ms: %u resources", path.c_str(), (unsigned)(t1 - t0),
         (unsigned)(GetTickCount() - t1), (unsigned)img->resources.size());
-    unsigned scenes = 0, failed = 0, blocks = 0;
+    UpgradeCount n = { 0, 0, 0 };
     for (size_t i = 0; i < img->resources.size(); i++)
     {
         const xex::Resource& r = img->resources[i];
-        unsigned char* data = &img->data[r.offset];
-        if (custom)
-        {
-            std::vector<xzp::Entry> list;
-            if (xzp::List(data, r.size, list))
-                for (size_t e = 0; e < list.size(); e++)
-                {
-                    unsigned char* d = data + list[e].offset;
-                    if (!xur::IsScene(d, list[e].size))
-                        continue;
-                    xur::UpgradeStats st;
-                    scenes++;
-                    if (xur::Upgrade1888(d, list[e].size, *custom, &st, err))
-                        blocks += st.controlBlocks;
-                    else if (++failed <= 10)
-                        Log("  %s#%S: not upgraded: %s", r.name.c_str(), list[e].name.c_str(), err.c_str());
-                }
-        }
-        // xam's shared images are the scenes' "sharedres://".
-        std::wstring name(r.name.begin(), r.name.end());
-        if (*alias)
-            name = alias;
-        AddPackage(name == L"shrdres" ? L"sharedres" : name, data, r.size);
+        AddModulePackage(r.name, &img->data[r.offset], r.size, custom, alias, n);
     }
     if (custom)
-        Log("  %u scenes upgraded from 1888 (%u control blocks), %u failed", scenes - failed, blocks, failed);
+        Log("  %u scenes upgraded from 1888 (%u control blocks), %u failed", n.scenes - n.failed, n.blocks, n.failed);
     return true;
 }
+
+// A module's packages from the theme pack ("<module>/<resource>"), added as
+// LoadModule adds them from the module's .xex. False if the pack has none.
+bool LoadPackModule(const std::string& module, const std::vector<xur::CustomClass>* custom, const wchar_t* alias = L"")
+{
+    const std::string prefix = module + "/";
+    UpgradeCount n = { 0, 0, 0 };
+    unsigned found = 0;
+    for (size_t i = 0; i < g_packList.size(); i++)
+    {
+        const pak::Entry& e = g_packList[i];
+        if (e.name.compare(0, prefix.size(), prefix) != 0)
+            continue;
+        AddModulePackage(e.name.substr(prefix.size()), &g_pack[e.offset], e.size, custom, alias, n);
+        found++;
+    }
+    if (!found)
+        return false;
+    Log("%s: %u packages from the theme pack", module.c_str(), found);
+    if (custom)
+        Log("  %u scenes upgraded from 1888 (%u control blocks), %u failed", n.scenes - n.failed, n.blocks, n.failed);
+    return true;
+}
+
+// One of the theme pack's entries added as a package under `as`.
+bool AddPackEntry(const char* name, const wchar_t* as)
+{
+    const pak::Entry* e = pak::Find(g_packList, name);
+    if (!e)
+    {
+        Log("no %s in the theme pack", name);
+        return false;
+    }
+    AddPackage(as, &g_pack[e->offset], e->size);
+    return true;
+}
+
+// The Guide and xam's other screens, each its own module: optional (a missing
+// one's screens just don't open).
+const char* const kModules[] = { "hud", "huduiskin", "signin", "createprofile", "gamerprofile", "friends",
+                                 "voicemail", "quickchat", "feedback", "vk", "deviceselector",
+                                 "minimediaplayer", "marketplace", "updater" };
 
 // Another dashboard's dash.xex, unpacked once; some of its packages added as
 // they are (no upgrade: 6717's scenes are already in the layout the runtime
@@ -217,11 +275,6 @@ bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomC
         AddFrom(other, "dashuisk", L"dashuisk6717");
     if (!LoadModule(folder + "\\xam.xex", &custom))
         Log("no xam.xex in %s: gamer cards, notifications and shared images won't show", folder.c_str());
-    // The Guide and xam's other screens, each its own module: optional (a
-    // missing one's screens just don't open).
-    static const char* const kModules[] = { "hud", "huduiskin", "signin", "createprofile", "gamerprofile", "friends",
-                                            "voicemail", "quickchat", "feedback", "vk", "deviceselector",
-                                            "minimediaplayer", "marketplace", "updater" };
     for (size_t i = 0; i < sizeof(kModules) / sizeof(kModules[0]); i++)
     {
         std::string file = folder + "\\" + kModules[i] + ".xex";
@@ -232,6 +285,63 @@ bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomC
             Log("no %s: its screens won't open", file.c_str());
     }
     Log("%u packages, %u file names indexed", (unsigned)g_packages.size(), (unsigned)g_owner.size());
+    return true;
+}
+
+bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>& custom)
+{
+    DWORD t0 = GetTickCount();
+    std::string err;
+    if (!ReadAll(path, g_pack) || g_pack.empty())
+    {
+        Log("can't read %s (%u)", path, (unsigned)GetLastError());
+        return false;
+    }
+    if (!pak::List(&g_pack[0], g_pack.size(), g_packList, err))
+    {
+        Log("can't read %s: %s", path, err.c_str());
+        return false;
+    }
+    Log("read %s in %u ms: %u entries, %u bytes", path, (unsigned)(GetTickCount() - t0), (unsigned)g_packList.size(),
+        (unsigned)g_pack.size());
+    // As LoadDashboard1888, in its order: the tab strip (or, for the test,
+    // 1888's own), 6717's Marketplace blade, 1888's dash, 6717's skin, xam,
+    // then the other modules.
+    bool own = GetFileAttributesA("game:\\dashmain1888.test") != (DWORD)-1;
+    if (own)
+        Log("test: 1888's own dashmain (game:\\dashmain1888.test)");
+    bool strip5 = !own && AddPackEntry("dashmain5.xzp", L"dashmain");
+    if (strip5)
+        Log("1888's tab strip with the Marketplace blade (dashmain5.xzp)");
+    if (!own && ((!strip5 && !AddPackEntry("6717/dashmain", L"dashmain")) || !AddPackEntry("6717/blademp", L"blademp")))
+        Log("6717's blades not found in the pack: 1888's four");
+    if (!LoadPackModule("dash", &custom))
+    {
+        Log("no dash packages in %s", path);
+        return false;
+    }
+    if (!own)
+        AddPackEntry("6717/dashuisk", L"dashuisk6717");
+    if (!LoadPackModule("xam", &custom))
+        Log("no xam in %s: gamer cards, notifications and shared images won't show", path);
+    for (size_t i = 0; i < sizeof(kModules) / sizeof(kModules[0]); i++)
+    {
+        std::string name(kModules[i]);
+        if (!LoadPackModule(name, &custom, std::wstring(name.begin(), name.end()).c_str()))
+            Log("no %s in the theme pack: its screens won't open", kModules[i]);
+    }
+    Log("%u packages, %u file names indexed (%u ms)", (unsigned)g_packages.size(), (unsigned)g_owner.size(),
+        (unsigned)(GetTickCount() - t0));
+    return true;
+}
+
+bool ThemePackFile(const char* name, const unsigned char** data, unsigned* size)
+{
+    const pak::Entry* e = pak::Find(g_packList, name);
+    if (!e)
+        return false;
+    *data = &g_pack[e->offset];
+    *size = e->size;
     return true;
 }
 
