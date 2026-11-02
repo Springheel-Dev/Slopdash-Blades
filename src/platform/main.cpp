@@ -1162,13 +1162,127 @@ static HRESULT GamerPictureTexture(IXuiDevice* device, const wchar_t* name, XUII
     return S_OK;
 }
 
+// "slopdash://solid/AARRGGBB": one colour, 4 x 4, for flat boxes and edges drawn
+// as stretched images (a XuiFigure made in code crashed in XuiFigureSetFill:
+// its fill isn't there until a scene file gives it one, 2026-11-02).
+// "slopdash://hfade/AARRGGBB": the same, fading in from the left end and out to
+// the right (a quarter each), 64 x 4: Launch's row tags (the user, 2026-11-02:
+// "a fade in fade out at the end of the label").
+static HRESULT SolidTexture(IXuiDevice* device, const wchar_t* argb, XUIImageInfo* info, IDirect3DTexture9** tex,
+                            bool fade = false)
+{
+    DWORD c = wcstoul(argb, NULL, 16);
+    const UINT kSize = fade ? 64 : 4, kHigh = 4, kRamp = 16;
+    IDirect3DTexture9* t = NULL;
+    HRESULT hr = device->CreateTexture(kSize, kHigh, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_MANAGED, &t, NULL);
+    if (FAILED(hr))
+        return hr;
+    D3DLOCKED_RECT lr;
+    hr = device->LockTextureRect(t, 0, &lr, NULL, 0);
+    if (FAILED(hr))
+    {
+        t->Release();
+        return hr;
+    }
+    for (UINT y = 0; y < kHigh; y++)
+        for (UINT x = 0; x < kSize; x++)
+        {
+            DWORD a = c >> 24;
+            if (fade)
+            {
+                UINT edge = x < kSize - 1 - x ? x : kSize - 1 - x;
+                if (edge < kRamp)
+                    a = a * edge / kRamp;
+            }
+            *(DWORD*)((BYTE*)lr.pBits + y * lr.Pitch + x * 4) = (a << 24) | (c & 0xFFFFFF);  // (A, R, G, B: big-endian)
+        }
+    device->UnlockTextureRect(t, 0);
+    if (info)
+    {
+        ZeroMemory(info, sizeof(*info));
+        info->Width = kSize;
+        info->Height = kHigh;
+        info->Depth = info->MipLevels = 1;
+        info->Format = D3DFMT_LIN_A8R8G8B8;
+        info->ResourceType = D3DRTYPE_TEXTURE;
+    }
+    *tex = t;
+    return S_OK;
+}
+
+// "slopdash://crop/X,Y,W,H,WHITE/<image>": part of a PNG (a dashboard file's,
+// through its locator), and with WHITE 1 its colours made white (its alpha
+// kept). Launch's header logo and row tags are dashcomm xboxLogo.png's orb and
+// wordmark, side by side and alone (1888 has no flat logo), 2026-11-02.
+static HRESULT CropTexture(IXuiDevice* device, const wchar_t* spec, XUIImageInfo* info, IDirect3DTexture9** tex)
+{
+    unsigned x = 0, y = 0, w = 0, h = 0, white = 0;
+    const wchar_t* inner = wcschr(spec, L'/');
+    if (!inner || swscanf_s(spec, L"%u,%u,%u,%u,%u", &x, &y, &w, &h, &white) != 5 || !w || !h)
+        return E_INVALIDARG;
+    inner++;
+    std::wstring resolved;
+    const wchar_t* path = ResolveLocator(inner, resolved) ? resolved.c_str() : inner;
+    const unsigned char* data = NULL;
+    unsigned size = 0;
+    png::Image img;
+    std::string err;
+    if (!LocatorBytes(path, &data, &size) || !png::Decode(data, size, img, err) || x + w > img.width ||
+        y + h > img.height)
+        return E_FAIL;
+    IDirect3DTexture9* t = NULL;
+    HRESULT hr = device->CreateTexture(w, h, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_MANAGED, &t, NULL);
+    if (FAILED(hr))
+        return hr;
+    D3DLOCKED_RECT lr;
+    hr = device->LockTextureRect(t, 0, &lr, NULL, 0);
+    if (FAILED(hr))
+    {
+        t->Release();
+        return hr;
+    }
+    for (unsigned row = 0; row < h; row++)
+    {
+        const unsigned char* src = &img.rgba[((size_t)(y + row) * img.width + x) * 4];
+        unsigned char* dst = (unsigned char*)lr.pBits + (size_t)row * lr.Pitch;
+        for (unsigned col = 0; col < w; col++, src += 4, dst += 4)
+        {
+            dst[0] = src[3];        // (A, R, G, B: PngTexture's order)
+            dst[1] = white ? 0xFF : src[0];
+            dst[2] = white ? 0xFF : src[1];
+            dst[3] = white ? 0xFF : src[2];
+        }
+    }
+    device->UnlockTextureRect(t, 0);
+    if (info)
+    {
+        ZeroMemory(info, sizeof(*info));
+        info->Width = w;
+        info->Height = h;
+        info->Depth = info->MipLevels = 1;
+        info->Format = D3DFMT_LIN_A8R8G8B8;
+        info->ResourceType = D3DRTYPE_TEXTURE;
+    }
+    *tex = t;
+    return S_OK;
+}
+
 static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImageInfo* info, IDirect3DTexture9** tex)
 {
     if (!name)
         return E_INVALIDARG;
     static const wchar_t kGamerpic[] = L"slopdash://gamerpic/", kIcon[] = L"slopdash://icon/";
+    static const wchar_t kSolid[] = L"slopdash://solid/";
     if (!wcsncmp(name, kGamerpic, ARRAYSIZE(kGamerpic) - 1))
         return GamerPictureTexture(device, name, info, tex);
+    if (!wcsncmp(name, kSolid, ARRAYSIZE(kSolid) - 1))
+        return SolidTexture(device, name + ARRAYSIZE(kSolid) - 1, info, tex);
+    static const wchar_t kFade[] = L"slopdash://hfade/";
+    if (!wcsncmp(name, kFade, ARRAYSIZE(kFade) - 1))
+        return SolidTexture(device, name + ARRAYSIZE(kFade) - 1, info, tex, true);
+    static const wchar_t kCrop[] = L"slopdash://crop/";
+    if (!wcsncmp(name, kCrop, ARRAYSIZE(kCrop) - 1))
+        return CropTexture(device, name + ARRAYSIZE(kCrop) - 1, info, tex);
     if (pictures::IsLocator(name))
         return pictures::Texture(device, name, info, tex);     // (no bigger than shown)
     if (IsWrapCoverLocator(name))
@@ -1346,19 +1460,24 @@ int __cdecl main()
     g_launch = StartupTheme() != "blades";
     if (g_launch)
     {
-        // Blades needs the user's 1888 and 6717 files (the SlopDash Importer
-        // puts them in <Themes>\blades1888, 6717's dash.xex in its 6717
-        // folder; before the importer, 6717's sat in hdd:\Apps\6717).
+        // Blades needs the user's 1888 and 6717 files: in one pack,
+        // <Themes>\blades1888.pak (the SlopDash Importer writes it), or as
+        // they are in <Themes>\blades1888, 6717's dash.xex in its 6717 folder
+        // (earlier importers; before the importer, 6717's sat in hdd:\Apps\6717).
+        std::string pack = ThemePack("blades1888");
         std::string folder = ThemeFolder("blades1888");
         static std::string dash6717 = folder + "\\6717\\dash.xex";
-        if (!FileThere(dash6717.c_str()))
-            dash6717 = kDashPath;
-        const char* const kNeeded[] = { "dash.xex", "xam.xex", "hud.xex", "huduiskin.xex" };
-        for (size_t i = 0; i < ARRAYSIZE(kNeeded); i++)
-            if (!FileThere((folder + "\\" + kNeeded[i]).c_str()))
-                return MissingTheme(kNeeded[i]);
-        if (!FileThere(dash6717.c_str()))
-            return MissingTheme("6717 dash.xex");
+        if (pack.empty())
+        {
+            if (!FileThere(dash6717.c_str()))
+                dash6717 = kDashPath;
+            const char* const kNeeded[] = { "dash.xex", "xam.xex", "hud.xex", "huduiskin.xex" };
+            for (size_t i = 0; i < ARRAYSIZE(kNeeded); i++)
+                if (!FileThere((folder + "\\" + kNeeded[i]).c_str()))
+                    return MissingTheme(kNeeded[i]);
+            if (!FileThere(dash6717.c_str()))
+                return MissingTheme("6717 dash.xex");
+        }
         std::vector<xur::CustomClass> custom;
         for (size_t i = 0; i < ARRAYSIZE(kBlades1888Classes); i++)
         {
@@ -1370,7 +1489,13 @@ int __cdecl main()
             custom.push_back(c);
         }
         SoundTestArm();
-        if (!LoadDashboard1888(folder, custom, dash6717.c_str()))
+        if (!pack.empty())
+        {
+            Log("Blades from its theme pack, %s", pack.c_str());
+            if (!LoadDashboard1888Pack(pack.c_str(), custom))
+                return MissingTheme("blades1888.pak");
+        }
+        else if (!LoadDashboard1888(folder, custom, dash6717.c_str()))
             return MissingTheme("dash.xex");
     }
     else if (!LoadDashboard(kDashPath, kSharedResPath))
@@ -1452,16 +1577,35 @@ int __cdecl main()
     // Fonts: the dashboard's text uses "ConvectionUI", which is XenonCLatin.xtt
     // on the console's flash; any other font found is only a fallback.
     Log("looking for fonts:");
+    // The theme pack's copy first, straight from memory (the pack stays loaded).
+    bool packFont = false;
+    const unsigned char* fontData = NULL;
+    unsigned fontSize = 0;
+    if (g_launch && ThemePackFile("xenonclatin.xtt", &fontData, &fontSize))
+    {
+        wchar_t url[64];
+        _snwprintf_s(url, 64, _TRUNCATE, L"memory://%X,%X", (unsigned)(UINT_PTR)fontData, fontSize);
+        hr = g_app.RegisterDefaultTypeface(L"ConvectionUI", url);
+        Log("typeface ConvectionUI <- the theme pack's xenonclatin.xtt (%S): %08X", url, (unsigned)hr);
+        if (SUCCEEDED(hr))
+        {
+            g_app.RegisterTypeface(L"ConvectionUIFallback", url);
+            packFont = true;
+        }
+    }
     std::string font;
     std::string ownFont = ThemeFolder(CurrentTheme()) + "\\xenonclatin.xtt";    // the theme's era's own copy
-    if (g_launch && GetFileAttributesA(ownFont.c_str()) != (DWORD)-1)
-        font = ownFont;
-    else if (GetFileAttributesA("flash:\\xenonclatin.xtt") != (DWORD)-1)
-        font = "flash:\\xenonclatin.xtt";
-    else
+    if (!packFont)
     {
-        font = ListFonts("flash:\\");
-        if (font.empty()) font = ListFonts("sysext:\\20449700\\");
+        if (g_launch && GetFileAttributesA(ownFont.c_str()) != (DWORD)-1)
+            font = ownFont;
+        else if (GetFileAttributesA("flash:\\xenonclatin.xtt") != (DWORD)-1)
+            font = "flash:\\xenonclatin.xtt";
+        else
+        {
+            font = ListFonts("flash:\\");
+            if (font.empty()) font = ListFonts("sysext:\\20449700\\");
+        }
     }
     if (!font.empty())
     {
@@ -1473,7 +1617,7 @@ int __cdecl main()
         Log("typeface ConvectionUI <- %s: %08X", url.c_str(), (unsigned)hr);
         g_app.RegisterTypeface(L"ConvectionUIFallback", wurl.c_str());
     }
-    else
+    else if (!packFont)
         Log("no font found: text won't show");
 
     std::wstring base;

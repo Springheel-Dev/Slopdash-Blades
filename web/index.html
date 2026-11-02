@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make SlopDash</title>
+<meta name="description" content="Make SlopDash from your own Xbox dashboard files. Nothing is uploaded: your files are read by this page and stay in your browser.">
+<style>
+:root {
+  --bg: #f4f2ee; --panel: #ffffff; --panel-2: #ece8e1; --line: #d9d3c8;
+  --text: #1d1b18; --muted: #6b655c; --accent: #c8650f; --accent-text: #ffffff;
+  --ok: #2f7d32; --bad: #b3261e; --soft: #8a8378; --code: #ece8e1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121315; --panel: #1b1d20; --panel-2: #24272b; --line: #33373c;
+    --text: #ece9e4; --muted: #a29d95; --accent: #f08a24; --accent-text: #1a1206;
+    --ok: #6cc46f; --bad: #ff7b72; --soft: #8c877f; --code: #24272b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121315; --panel: #1b1d20; --panel-2: #24272b; --line: #33373c;
+  --text: #ece9e4; --muted: #a29d95; --accent: #f08a24; --accent-text: #1a1206;
+  --ok: #6cc46f; --bad: #ff7b72; --soft: #8c877f; --code: #24272b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+header.top .in { max-width: 920px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; gap: 16px; }
+.logo { font-weight: 800; letter-spacing: .14em; text-transform: uppercase; font-size: 14px; }
+.logo span { color: var(--accent); }
+header.top nav { margin-left: auto; display: flex; gap: 16px; font-size: 14px; }
+header.top nav a { color: var(--muted); text-decoration: none; }
+header.top nav a[aria-current] { color: var(--text); font-weight: 600; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
+.eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.1; margin: 8px 0 14px; }
+h2 { font-size: 22px; margin: 40px 0 10px; }
+h3 { font-size: 17px; margin: 0; }
+p { margin: 0 0 12px; }
+.lead { font-size: 18px; color: var(--text); max-width: 70ch; }
+.muted { color: var(--muted); }
+code, kbd { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9em;
+  background: var(--code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto;
+  font: 14px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin: 8px 0 0; white-space: pre-wrap; }
+
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px 0 8px; }
+.mode { text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  border-radius: 12px; padding: 16px; cursor: pointer; font: inherit; }
+.mode strong { display: block; margin-bottom: 4px; }
+.mode span { color: var(--muted); font-size: 14px; }
+.mode[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mode[aria-pressed="true"] strong::before { content: "● "; color: var(--accent); }
+
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; padding: 11px 18px;
+  font: 600 15px/1 system-ui, sans-serif; cursor: pointer; background: var(--accent); color: var(--accent-text); }
+.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0; }
+
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 14px 0; }
+.step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 14px; }
+.step-head .tag { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.step-head .tag.ok { color: var(--ok); font-weight: 600; }
+
+ul.check { list-style: none; padding: 0; margin: 10px 0 0; }
+ul.check li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+ul.check li:first-child { border-top: 0; }
+ul.check.pick li { grid-template-columns: 22px minmax(0, 1fr); align-items: start; }
+ul.check.pick input { margin: 5px 0 0; accent-color: var(--accent); }
+ul.check.pick label { cursor: pointer; }
+.ic { font-weight: 700; text-align: center; }
+.ic.found { color: var(--ok); } .ic.missing { color: var(--bad); } .ic.optional { color: var(--soft); }
+.fname { font-weight: 600; overflow-wrap: anywhere; }
+.ffor { color: var(--muted); font-size: 14px; }
+.fsrc { grid-column: 2; font-size: 13px; color: var(--ok); overflow-wrap: anywhere; }
+.subhead { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 0; }
+
+.drop-hint { color: var(--muted); font-size: 14px; }
+body.dragging::after { content: "Drop your files, folders or zips"; position: fixed; inset: 12px; border: 3px dashed var(--accent);
+  border-radius: 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); display: grid; place-items: center;
+  font-size: 22px; font-weight: 700; color: var(--accent); z-index: 10; pointer-events: none; }
+
+.note { border-left: 3px solid var(--accent); background: var(--panel-2); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; font-size: 15px; }
+.note.warn { border-color: var(--bad); }
+.todo { border: 1px dashed var(--soft); border-radius: 8px; padding: 10px 14px; color: var(--muted); font-size: 15px; margin: 10px 0; }
+#log { font-size: 14px; color: var(--muted); min-height: 1.5em; }
+.summary { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; }
+.summary li { padding: 2px 0; }
+footer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; font-size: 13px; color: var(--muted); }
+[hidden] { display: none !important; }
+
+@media (max-width: 640px) {
+  .modes { grid-template-columns: 1fr; }
+  header.top nav { gap: 12px; }
+  .step-head { flex-wrap: wrap; }
+  .step-head .tag { margin-left: 40px; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="logo">Slop<span>Dash</span></div>
+  <nav><a href="#">Home</a><a href="#" aria-current="page">Make it</a><a href="#files">Your files</a><a href="#faq">FAQ</a></nav>
+</div></header>
+
+<main>
+  <div class="eyebrow">Development preview</div>
+  <h1>Make SlopDash</h1>
+  <p class="lead">Make it from your own Xbox dashboard files, or update the SlopDash you already have. Nothing is uploaded: your files are read by this page and stay in your browser. SlopDash ships none of Microsoft's files, so you bring your own.</p>
+
+  <div class="modes" role="group" aria-label="What do you want to do?">
+    <button class="mode" data-mode="make" aria-pressed="true">
+      <strong>Make SlopDash from your dashboard files</strong>
+      <span>The first time: your 2005 and 2006 Xbox 360 dashboard files, and the Original Xbox's if you have them.</span>
+    </button>
+    <button class="mode" data-mode="update" aria-pressed="false">
+      <strong>Update a SlopDash folder you made</strong>
+      <span>You already have a <code>SlopDash</code> folder from this page: it's rebuilt with the latest release.</span>
+    </button>
+  </div>
+
+  <!-- ===== Make ===== -->
+  <section id="make">
+    <h2>Make SlopDash from your dashboard files</h2>
+    <p>Add your files in any order: single files, whole folders or zips. The page recognises each file by its contents, not its name, so a renamed file is still found and a file from another version isn't.</p>
+    <div class="row">
+      <button class="btn" id="pick-files">Choose files or zips</button>
+      <button class="btn secondary" id="pick-folder">Choose a folder</button>
+      <span class="drop-hint">or drop them anywhere on this page.</span>
+      <input type="file" id="in-files" multiple hidden>
+      <input type="file" id="in-folder" webkitdirectory multiple hidden>
+    </div>
+    <div id="log" aria-live="polite"></div>
+
+    <div class="step" id="step-1888">
+      <div class="step-head"><span class="num">1</span><h3>Xbox 360 dashboard 2.0.1888 (2005)</h3><span class="tag" data-tag="1888"></span></div>
+      <p class="muted">The Blades dashboard. Nine files are required; without the recommended ones SlopDash still builds, but their screens won't open.</p>
+      <p class="subhead">Required</p><ul class="check" data-list="1888-required"></ul>
+      <p class="subhead">Recommended</p><ul class="check" data-list="1888-recommended"></ul>
+    </div>
+
+    <div class="step" id="step-6717">
+      <div class="step-head"><span class="num">2</span><h3>Xbox 360 dashboard 2.0.6717 (2006)</h3><span class="tag" data-tag="6717"></span></div>
+      <p class="muted">Its <code>dash.xex</code> has the same name as 1888's: keep the two in separate folders or zips. The page tells them apart.</p>
+      <ul class="check" data-list="6717-required"></ul>
+    </div>
+
+    <div class="step" id="step-xbox">
+      <div class="step-head"><span class="num">3</span><h3>Original Xbox dashboard (5960)</h3><span class="tag" data-tag="OriginalXbox"></span></div>
+      <p class="muted">Optional: the Original Xbox theme. It's included when all of its files are found. Easiest is to copy the whole of your Xbox's <code>C:</code> drive over FTP and add that folder: the page picks out what it needs.</p>
+      <ul class="check" data-list="OriginalXbox"></ul>
+    </div>
+
+    <div class="step" id="step-include">
+      <div class="step-head"><span class="num">4</span><h3>What to include</h3></div>
+      <ul class="check pick">
+        <li><input type="checkbox" id="inc-blades" checked disabled>
+          <label for="inc-blades"><span class="fname">Blades (2005)</span> <span class="ffor">Always included: SlopDash needs it. From your 1888 and 6717 files.</span></label></li>
+        <li><input type="checkbox" id="inc-xbox" disabled>
+          <label for="inc-xbox"><span class="fname">Original Xbox theme</span> <span class="ffor" id="inc-xbox-why">Needs all of the Original Xbox dashboard's files.</span></label></li>
+      </ul>
+    </div>
+
+    <div class="step" id="step-make">
+      <div class="step-head"><span class="num">5</span><h3>Make SlopDash</h3></div>
+      <p class="muted">The page builds SlopDash from your files in its own memory, then asks where to save it and writes a <code>SlopDash</code> folder there. Nothing else in that folder is touched. Copy the <code>SlopDash</code> folder to your console however you like.</p>
+      <ul class="summary" id="summary"></ul>
+      <div class="row"><button class="btn" id="make-btn" disabled>Make SlopDash</button></div>
+      <p class="note" id="no-fsa" hidden>This browser can't save a folder, so you'll get <code>SlopDash.zip</code> instead, with the same <code>SlopDash</code> folder inside. Chrome or Edge on a computer can save the folder directly.</p>
+      <div class="note" id="make-preview" hidden>
+        <strong>Not in the browser yet.</strong> This draft checks your files, but the build itself (upgrading the 2005 scenes, the five-blade tab strip, the Marketplace blade, the 1888 Guide and the Original Xbox pack) still runs only in <strong>SlopDash Importer.exe</strong>. Use the importer for now: it takes the same files.
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Update ===== -->
+  <section id="update" hidden>
+    <h2>Update a SlopDash folder you made</h2>
+    <p>The page rebuilds SlopDash with the latest release from the same dashboard files. If this browser remembers the folder you dropped last time, you won't need to drop it again; otherwise drop it as before. Then choose the folder that holds your <code>SlopDash</code> folder and it's replaced.</p>
+    <div class="row"><button class="btn" id="update-btn" disabled>Update</button></div>
+    <p class="note">Updating isn't wired up in this draft yet.</p>
+  </section>
+
+  <h2 id="files">Getting your dashboard files</h2>
+  <p>Use files from hardware you own. The page only takes the exact versions above.</p>
+  <div class="todo">To write: how to copy the 2.0.1888 and 2.0.6717 files off your own console. Until then, see <code>BRING_YOUR_OWN.md</code>.</div>
+  <p><strong>Original Xbox:</strong> all of its files are on the <code>C:</code> drive. Copy the whole drive off your Xbox over FTP and add that folder.</p>
+
+  <h2>What this page downloads</h2>
+  <p>From this site only: SlopDash's own programs (<code>SlopDash.xex</code> and <code>SlopGuide.xex</code>) and the build tools that turn your files into its themes. None of Microsoft's files are downloaded, and your files go nowhere: the page works on them in its own memory and writes the result only to the folder you choose.</p>
+
+  <h2 id="faq">Don't share your files</h2>
+  <p>Your dashboard files, and anything made from them (including the <code>SlopDash</code> folder), are Microsoft's. Keep them to yourself.</p>
+
+  <footer>SlopDash is homebrew and is not affiliated with or endorsed by Microsoft. Xbox and Xbox 360 are trademarks of Microsoft.</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+let MANIFEST = null;
+const bySha = new Map();      // sha1 -> manifest entry
+const sizes = new Set();      // sizes worth hashing
+const found = new Map();      // entry -> where it was found
+let xboxChoice = null;        // the user's tick for the Original Xbox theme (null: not touched)
+
+const $ = s => document.querySelector(s);
+const log = t => { $("#log").textContent = t; };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function sha1(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-1", buf));
+  return Array.from(d, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// --- reading what the user adds -----------------------------------------------
+// Only files whose size matches a manifest entry are read and hashed, so adding
+// a whole C: drive stays quick.
+async function consider(name, size, read) {
+  if (/\.zip$/i.test(name)) return readZip(name, await read());
+  if (!sizes.has(size)) return;
+  const e = bySha.get(await sha1(await read()));
+  if (e && !found.has(e)) found.set(e, name);
+}
+
+async function readZip(zipName, buf) {
+  let zip;
+  try { zip = await JSZip.loadAsync(buf); } catch { return; }
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue;
+    const size = entry._data && entry._data.uncompressedSize;
+    if (size !== undefined && !sizes.has(size)) continue;
+    const data = await entry.async("arraybuffer");
+    if (!sizes.has(data.byteLength)) continue;
+    const e = bySha.get(await sha1(data));
+    if (e && !found.has(e)) found.set(e, zipName + " › " + entry.name);
+  }
+}
+
+async function addFiles(files) {
+  let n = 0;
+  for (const f of files) {
+    log(`Checking ${f.webkitRelativePath || f.name}…`);
+    await consider(f.webkitRelativePath || f.name, f.size, () => f.arrayBuffer());
+    n++;
+  }
+  log(`Checked ${n} file${n === 1 ? "" : "s"}.`);
+  render();
+}
+
+// Dropped folders arrive as entries to walk.
+async function walk(entry, out) {
+  if (entry.isFile) {
+    out.push(await new Promise((ok, no) => entry.file(f => {
+      Object.defineProperty(f, "webkitRelativePath", { value: entry.fullPath.replace(/^\//, "") });
+      ok(f);
+    }, no)));
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+      if (!batch.length) break;
+      for (const e of batch) await walk(e, out);
+    }
+  }
+}
+
+// --- the checklist ---------------------------------------------------------------
+function rowHtml(e) {
+  const where = found.get(e);
+  const icon = where ? ["found", "✔"] : e.need === "required" ? ["missing", "✘"] : ["optional", "○"];
+  return `<li><span class="ic ${icon[0]}" aria-label="${icon[0]}">${icon[1]}</span>
+    <span><span class="fname">${esc(e.name)}</span> <span class="ffor">${esc(e.for)}</span></span>
+    ${where ? `<span class="fsrc">${esc(where)}</span>` : ""}</li>`;
+}
+
+function render() {
+  const of = (set, need) => MANIFEST.files.filter(e => e.set === set && (!need || e.need === need));
+  for (const [set, need] of [["1888", "required"], ["1888", "recommended"], ["6717", "required"]])
+    $(`[data-list="${set}-${need}"]`).innerHTML = of(set, need).map(rowHtml).join("");
+
+  // The Original Xbox's 24 archives are summed up in one row.
+  const xbox = of("OriginalXbox");
+  const xips = xbox.filter(e => /\.xip$/i.test(e.name));
+  const xipsFound = xips.filter(e => found.has(e)).length;
+  $('[data-list="OriginalXbox"]').innerHTML = xbox.filter(e => !/\.xip$/i.test(e.name)).map(rowHtml).join("") +
+    `<li><span class="ic ${xipsFound === xips.length ? "found" : "optional"}">${xipsFound === xips.length ? "✔" : "○"}</span>
+     <span><span class="fname">xboxdashdata.185ead00</span> <span class="ffor">${xipsFound} of ${xips.length} .xip archives found</span></span></li>`;
+
+  const missing = list => list.filter(e => !found.has(e));
+  const req1888 = missing(of("1888", "required")), rec1888 = missing(of("1888", "recommended"));
+  const req6717 = missing(of("6717", "required")), xboxMissing = missing(xbox);
+  const tag = (set, text, ok) => { const t = $(`[data-tag="${set}"]`); t.textContent = text; t.classList.toggle("ok", ok); };
+  tag("1888", req1888.length ? `${9 - req1888.length} of 9 required` : rec1888.length ? `Ready · ${rec1888.length} recommended missing` : "All found", !req1888.length);
+  tag("6717", req6717.length ? "Missing" : "Found", !req6717.length);
+  tag("OriginalXbox", xboxMissing.length === xbox.length ? "Optional" : xboxMissing.length ? `${xbox.length - xboxMissing.length} of ${xbox.length}` : "All found", !xboxMissing.length);
+
+  // What to include: Blades always; the Original Xbox theme once all its files are in,
+  // ticked unless the user unticked it.
+  const xboxReady = !xboxMissing.length;
+  const inc = $("#inc-xbox");
+  inc.disabled = !xboxReady;
+  inc.checked = xboxReady && xboxChoice !== false;
+  $("#inc-xbox-why").textContent = xboxReady ? "All of its files were found."
+    : `Needs all of the Original Xbox dashboard's files: ${xbox.length - xboxMissing.length} of ${xbox.length} found.`;
+
+  const bladesReady = !req1888.length && !req6717.length;
+  const lines = [
+    bladesReady ? "✔ Blades is ready." : `✘ Blades needs ${req1888.length + req6717.length} more required file${req1888.length + req6717.length === 1 ? "" : "s"}.`,
+    inc.checked ? "✔ The Original Xbox theme will be included." : "○ The Original Xbox theme won't be included.",
+  ];
+  $("#summary").innerHTML = lines.map(l => `<li>${esc(l)}</li>`).join("");
+  $("#make-btn").disabled = !bladesReady;
+}
+
+// --- wiring ----------------------------------------------------------------------------
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".mode").forEach(o => o.setAttribute("aria-pressed", o === b));
+  $("#make").hidden = b.dataset.mode !== "make";
+  $("#update").hidden = b.dataset.mode !== "update";
+}));
+$("#pick-files").onclick = () => $("#in-files").click();
+$("#pick-folder").onclick = () => $("#in-folder").click();
+$("#in-files").onchange = e => addFiles([...e.target.files]);
+$("#in-folder").onchange = e => addFiles([...e.target.files]);
+$("#inc-xbox").onchange = e => { xboxChoice = e.target.checked; render(); };
+$("#make-btn").onclick = () => { $("#make-preview").hidden = false; };
+if (!("showDirectoryPicker" in window)) $("#no-fsa").hidden = false;
+
+let depth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); depth++; document.body.classList.add("dragging"); });
+addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", async e => {
+  e.preventDefault(); depth = 0; document.body.classList.remove("dragging");
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const files = [];
+  if (entries.length) for (const en of entries) await walk(en, files);
+  else files.push(...e.dataTransfer.files);
+  addFiles(files);
+});
+
+fetch("manifest.json").then(r => r.json()).then(m => {
+  MANIFEST = m;
+  for (const e of m.files) { sizes.add(e.size); for (const h of e.sha1) bySha.set(h, e); }
+  render();
+}).catch(() => log("Couldn't load manifest.json: serve this page over http, next to it."));
+</script>
+</body>
+</html>

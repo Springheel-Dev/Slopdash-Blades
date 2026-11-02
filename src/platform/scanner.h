@@ -51,3 +51,8 @@ size_t AllIndex(size_t game);
 // "slopdash://icon/<n>/<TitleID>": game n's own icon (a PNG), for the texture loader.
 std::wstring IconLocator(size_t game);
 bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size);
+
+// Game n's ESRB rating, from its xex's header (library::XexEsrb: 0 EC .. 14 AO),
+// -1 if it has none or it can't be read. Read once a title (a GOD install's
+// default.xex inside its data files), then remembered.
+int GameEsrb(size_t game);

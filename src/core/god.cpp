@@ -51,9 +51,8 @@ bool IsVolume(const Volume& v, u8* descriptor)
     return v.Read(0x10000, 0x800, descriptor) && !memcmp(descriptor, "MICROSOFT*XBOX*MEDIA", 20);
 }
 
-}  // namespace
-
-bool ReadRootFile(ReadFn read, void* context, const char* name, size_t limit, std::vector<unsigned char>& out)
+// A root file, whole (at most limit bytes), or with head its first limit bytes.
+bool ReadRootPart(ReadFn read, void* context, const char* name, size_t limit, bool head, std::vector<unsigned char>& out)
 {
     Volume v = { read, context, 0 };
     u8 descriptor[0x800];
@@ -91,14 +90,26 @@ bool ReadRootFile(ReadFn read, void* context, const char* name, size_t limit, st
         }
         if (same)
         {
-            if (!size || size > limit)
+            if (!size || (!head && size > limit))
                 return false;
-            out.resize(size);
-            return v.Read((unsigned long long)sector * 0x800, size, &out[0]);
+            out.resize(head && size > limit ? limit : size);
+            return v.Read((unsigned long long)sector * 0x800, out.size(), &out[0]);
         }
         i = (i + 14 + n + 3) & ~(size_t)3;
     }
     return false;
+}
+
+}  // namespace
+
+bool ReadRootFile(ReadFn read, void* context, const char* name, size_t limit, std::vector<unsigned char>& out)
+{
+    return ReadRootPart(read, context, name, limit, false, out);
+}
+
+bool ReadRootFileHead(ReadFn read, void* context, const char* name, size_t n, std::vector<unsigned char>& out)
+{
+    return ReadRootPart(read, context, name, n, true, out);
 }
 
 }  // namespace god
