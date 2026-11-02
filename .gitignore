@@ -1,5 +1,8 @@
 build/
 plugin/build/
+# The web build's core, built by importer/build.sh
+web/core.js
+web/core.wasm
 *.xdb
 __pycache__/
 *.pyc
