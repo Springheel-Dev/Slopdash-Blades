@@ -80,9 +80,13 @@ unsigned DaysSinceYear0(int y, unsigned m, unsigned d)
     return days;
 }
 
+int g_lastSockError = 0;    // (the last recv's: 0 the server closed it, else WSAGetLastError's)
+
 int SockRead(void* ctx, unsigned char* buf, size_t len)
 {
     int n = recv((SOCKET) * (unsigned*)ctx, (char*)buf, (int)len, 0);
+    if (n <= 0)
+        g_lastSockError = n == 0 ? 0 : WSAGetLastError();
     return n <= 0 ? -1 : n;
 }
 
@@ -219,20 +223,37 @@ class FileSink : public BodySink
 {
 public:
     FileSink(const std::string& path, DownloadProgress progress, void* context)
-        : m_path(path), m_h(INVALID_HANDLE_VALUE), m_done(0), m_total(0), m_progress(progress), m_context(context)
+        : m_path(path), m_h(INVALID_HANDLE_VALUE), m_done(0), m_total(0), m_progress(progress), m_context(context),
+          m_offset(0)
     {
     }
     ~FileSink() { Close(); }
-    void SetTotal(unsigned long long total) { m_total = total; }
+    // (the total of the whole file: a resumed part's length plus what's there)
+    void SetTotal(unsigned long long total) { m_total = total + m_offset; }
+    unsigned long long Done() const { return m_done; }
+    // Carry on after what's written: the next Put appends (a Range request's 206).
+    void Resume()
+    {
+        Close();
+        m_offset = m_done;
+    }
     bool Put(const unsigned char* data, size_t size, std::string& error)
     {
         if (m_h == INVALID_HANDLE_VALUE)
         {
-            m_h = CreateFileA(m_path.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            m_h = CreateFileA(m_path.c_str(), GENERIC_WRITE, 0, NULL, m_offset ? OPEN_ALWAYS : CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
             if (m_h == INVALID_HANDLE_VALUE)
             {
                 error = "couldn't create " + m_path;
                 return false;
+            }
+            if (m_offset)
+            {
+                LARGE_INTEGER at;
+                at.QuadPart = (LONGLONG)m_offset;
+                SetFilePointerEx(m_h, at, NULL, FILE_BEGIN);
+                SetEndOfFile(m_h);
             }
         }
         DWORD put = 0;
@@ -253,6 +274,7 @@ public:
     {
         Close();
         m_done = 0;
+        m_offset = 0;
     }
     void Close()
     {
@@ -267,6 +289,7 @@ private:
     unsigned long long m_done, m_total;
     DownloadProgress m_progress;
     void* m_context;
+    unsigned long long m_offset;   // (where a resumed part starts)
 };
 
 std::string Lower(std::string s)
@@ -395,7 +418,10 @@ bool Exchange(const http::Url& u, int& status, std::string& headers, BodySink& s
         {
             if (chunked || (length >= 0 && got < length))
             {
-                error = "the download was cut short";
+                char b[96];
+                _snprintf_s(b, sizeof(b), _TRUNCATE, "the connection dropped at %lld of %lld bytes (socket error %d)",
+                            got, length, g_lastSockError);
+                error = b;
                 return false;
             }
             return true;
@@ -483,11 +509,40 @@ bool HttpsPost(const std::string& url, const std::string& form, const std::strin
     return false;
 }
 
+// The user's VBA360 download from ConsoleMods failed twice, 2026-11-02, "FAILED
+// (200) the download was cut short": the connection dropped part way (the file
+// itself came whole on the PC). Now a dropped download carries on from where it
+// stopped (Range: bytes=<done>-, the server answering 206), up to 8 times.
 bool HttpsDownload(const std::string& url, const std::string& path, DownloadProgress progress, void* context,
                    int& status, std::string& error)
 {
     FileSink sink(path, progress, context);
     bool ok = Fetch(url, sink, &sink, status, error);
+    for (int tries = 0; !ok && status >= 200 && status < 300 && sink.Done() > 0 && tries < 8 &&
+                        error.find("connection dropped") != std::string::npos;
+         tries++)
+    {
+        Log("https: %s: %s; resuming", url.c_str(), error.c_str());
+        http::Url u;
+        if (!http::ParseUrl(url, u))
+            break;
+        char range[48];
+        _snprintf_s(range, sizeof(range), _TRUNCATE, "Range: bytes=%I64u-\r\n", sink.Done());
+        std::string request = http::Request(u);
+        request.insert(request.size() - 2, range);      // (before the blank line ending the headers)
+        sink.Resume();
+        std::string headers;
+        error.clear();
+        int rangeStatus = 0;
+        ok = Exchange(u, rangeStatus, headers, sink, &sink, error, &request);
+        if (ok && rangeStatus != 206)
+        {
+            // (no part given: whatever came isn't a continuation)
+            error = rangeStatus == 200 ? "the server won't resume a download" : "the server refused to resume";
+            ok = false;
+            break;
+        }
+    }
     sink.Close();
     if (!ok)
         DeleteFileA(path.c_str());
