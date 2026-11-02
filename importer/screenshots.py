@@ -53,6 +53,9 @@ def grab(app, name):
     gdi32.CreateCompatibleBitmap.restype = wt.HBITMAP
     user32.GetDC.restype = wt.HDC
     gdi32.GetDIBits.argtypes = [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
+    gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]
+    gdi32.DeleteDC.argtypes = [wt.HDC]
+    user32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
     wr, fr = wt.RECT(), wt.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(wr))
     hr = dwm.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(fr), ctypes.sizeof(fr))  # extended frame bounds
@@ -106,7 +109,7 @@ def step0():
     app.rescan()
     neutral(app.sources_label)
     grab(app, "importer-2-files-ready.png")
-    usb.removable_drives = lambda: [usb.Drive(STICK, "XBOX", "FAT32", 14.2e9, 15.5e9)]
+    usb.removable_drives = lambda: [usb.Drive(STICK + "\\", "XBOX", "FAT32", 14.2e9, 15.5e9)]   # (a root, as "E:\")
     app.next()
     app.drive_var.set("E:  XBOX  (FAT32, 14.2 GB free of 15.5 GB)")
     neutral(app.drive_note)
