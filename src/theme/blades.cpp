@@ -21,6 +21,7 @@
 #include "platform/net.h"
 #include "platform/profiles.h"
 #include "platform/scanner.h"
+#include "platform/shotcache.h"
 #include "platform/stand_ins.h"
 #include "platform/settings.h"
 #include "platform/blade_colours.h"

@@ -706,29 +706,49 @@ std::wstring IconLocator(size_t game)
     return buf;
 }
 
+// (thread-safe: Launch's prefetch worker reads them too, shotcache.cpp)
+int EsrbOf(const std::string& path, unsigned contentType)
+{
+    static CRITICAL_SECTION lock;
+    static volatile LONG made = 0;
+    if (InterlockedCompareExchange(&made, 1, 0) == 0)
+    {
+        InitializeCriticalSection(&lock);
+        InterlockedExchange(&made, 2);
+    }
+    while (made != 2)
+        Sleep(0);
+    static std::map<std::string, int> known;
+    EnterCriticalSection(&lock);
+    std::map<std::string, int>::iterator it = known.find(path);
+    bool have = it != known.end();
+    int esrb = have ? it->second : -1;
+    LeaveCriticalSection(&lock);
+    if (have)
+        return esrb;
+    const size_t kHead = 0x10000;   // (a xex's header: its optional headers are well inside)
+    std::vector<unsigned char> head;
+    bool read = false;
+    if (contentType == 0x7000)
+    {
+        GodFiles files;
+        files.dir = path + ".data";
+        read = god::ReadRootFileHead(ReadGodData, &files, "default.xex", kHead, head);
+    }
+    else if (path.size() > 4 && !_stricmp(path.c_str() + path.size() - 4, ".xex"))
+        read = ReadHead(path, kHead, head);
+    esrb = read && !head.empty() ? library::XexEsrb(&head[0], head.size()) : -1;
+    EnterCriticalSection(&lock);
+    known[path] = esrb;
+    LeaveCriticalSection(&lock);
+    return esrb;
+}
+
 int GameEsrb(size_t game)
 {
     if (game >= g_games.size())
         return -1;
-    const library::Game& g = g_games[game];
-    static std::map<std::string, int> known;
-    std::map<std::string, int>::iterator it = known.find(g.path);
-    if (it != known.end())
-        return it->second;
-    const size_t kHead = 0x10000;   // (a xex's header: its optional headers are well inside)
-    std::vector<unsigned char> head;
-    bool read = false;
-    if (g.contentType == 0x7000)
-    {
-        GodFiles files;
-        files.dir = g.path + ".data";
-        read = god::ReadRootFileHead(ReadGodData, &files, "default.xex", kHead, head);
-    }
-    else if (g.path.size() > 4 && !_stricmp(g.path.c_str() + g.path.size() - 4, ".xex"))
-        read = ReadHead(g.path, kHead, head);
-    int esrb = read && !head.empty() ? library::XexEsrb(&head[0], head.size()) : -1;
-    known[g.path] = esrb;
-    return esrb;
+    return EsrbOf(g_games[game].path, g_games[game].contentType);
 }
 
 bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size)

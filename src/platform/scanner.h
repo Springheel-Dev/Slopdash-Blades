@@ -56,3 +56,5 @@ bool IconPng(const wchar_t* locator, const unsigned char** data, unsigned* size)
 // -1 if it has none or it can't be read. Read once a title (a GOD install's
 // default.xex inside its data files), then remembered.
 int GameEsrb(size_t game);
+// The same for a game by its path and content type (thread-safe).
+int EsrbOf(const std::string& path, unsigned contentType);
