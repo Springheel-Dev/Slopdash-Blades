@@ -30,9 +30,19 @@ Files are recognised by their contents (SHA-1, `slopdash_importer/manifest.json`
 ./importer/build.sh [release folder]
 ```
 
-This needs Git Bash with MinGW g++ and Python 3. It builds:
+This needs Git Bash with MinGW g++ and Python 3, and for the web core, emcc or Docker. It builds:
 - `build/upgrade_scenes.exe`: SlopDash's own `core/xur`, built with g++. No XDK.
+- `web/core.wasm` and `web/core.js`: the same C++ (`native/web_api.cpp`) as WebAssembly for the web page, with emcc, or else in Docker's `emscripten/emsdk` image. `web/core-api.js` wraps it.
 - the manifest,
 - `dist/SlopDash Importer.exe`, which holds SlopDash's tools (`tools/`) and the release it installs (`SlopDash.xex`, `SlopGuide.xex`; `ImporterAssets/release` by default).
 
 For testing, `python -m slopdash_importer.cli <files> --out <folder>` does the same without the window.
+
+To check the web core against the importer on the test set (`ImporterAssets/input`):
+
+```
+python importer/web/core_reference.py
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src emscripten/emsdk:3.1.74 node importer/web/core_check.mjs
+```
+
+The first writes `build/core_reference.json` (each module's resources and upgraded scenes as SHA-1s, from `xexres.py` and `upgrade_scenes.exe`); the second runs `web/core.wasm` on the same files and compares. With Node installed, run `node importer/web/core_check.mjs` directly.
