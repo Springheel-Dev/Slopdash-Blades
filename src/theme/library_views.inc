@@ -135,8 +135,12 @@ void Put(HXUIOBJ obj, const Box& b)
 }
 
 // What the views draw goes in the mask (the screen itself without one).
+HXUIOBJ g_viewParentOverride = NULL;     // (Launch's rows: their clip, while they're made)
+
 HXUIOBJ ViewParent()
 {
+    if (g_viewParentOverride)
+        return g_viewParentOverride;
     return g_lv.mask ? g_lv.mask : g_lv.scene;
 }
 
@@ -278,6 +282,7 @@ void DestroyAll(std::vector<HXUIOBJ>& made)
 }
 
 void ClearLaunch();
+bool LaunchAnimate(float k);
 
 void ClearView()
 {
@@ -371,6 +376,8 @@ bool StepAnimation()
                 moving = true;
         }
     }
+    if (LaunchAnimate(k))
+        moving = true;
     return moving;
 }
 
@@ -488,12 +495,23 @@ void ShowIndex(int sel, int n)
 // (main.cpp slopdash://crop/: the orb 90,5 125 x 123, the wordmark 6,131 291 x 60).
 // Row text dark, as the reference's.
 const int kLaunchRows = 6;
-const float kLaunchX = 152.0f, kLaunchTop = 150.0f, kLaunchRowH = 69.0f, kLaunchW = 466.0f;
+const float kLaunchX = 152.0f, kLaunchTop = 150.0f, kLaunchRowH = 64.0f, kLaunchW = 466.0f;
+// A row's parts (the reference, 2026-11-02: art 55 square 3 in, text 68 in, the
+// title and the company the same size, baselines 22.7 apart).
+const float kLaunchArt = 54.0f, kLaunchTextX = 66.0f, kLaunchTextPt = 13.5f, kLaunchLineGap = 24.0f;
+const float kLaunchTitleY = 7.0f;                  // (the title label's top in its row)
 const float kLaunchRowVisualW = 855.0f, kLaunchRowVisualH = 70.0f;     // (the row visual's own size)
 const float kLaunchRightX = 640.0f, kLaunchRightW = 344.0f;
 const float kLaunchShotH = 193.0f;
 const unsigned kLaunchStoryColour = 0xE60F0F0F;    // (1888's own dark text: skin Label_Body's)
-const float kLaunchTabOut = 8.0f;                  // (how far the highlighted row stands out to the left)
+const float kLaunchTabOut = 8.0f;
+// The rows in a clip of their own (the user, 2026-11-02: "add an extra entry at
+// the bottom of the page and cut it off using the mask of the bottom border"):
+// six whole rows and part of a seventh, its foot cut off; and a slot above and
+// one more below for sliding (slot i is row i - 1).
+const int kLaunchSlots = kLaunchRows + 3;
+const float kLaunchClipFoot = 150.0f + kLaunchRows * 64.0f + 29.0f;  // (kLaunchTop + 6 rows + 0.45 of one)
+const float kLaunchClipX = 152.0f - 8.0f - 2.0f;                       // (room for the tab's step out)                  // (how far the highlighted row stands out to the left)
 const float kLaunchTagW = 83.0f, kLaunchTagH = 29.0f;
 const wchar_t* const kLaunchOrb = L"slopdash://crop/90,5,125,123,0/";
 const wchar_t* const kLaunchWordmark = L"slopdash://crop/6,131,291,60,0/";
@@ -505,16 +523,30 @@ struct LaunchRow
     std::vector<HXUIOBJ> tag;       // the plaque under the kind: fill, light top, shadow
     int game;                       // shown in it now (-1: none)
     int focus;                      // its visual's state: 1 Focus, 0 Normal, -1 not set yet
-    int tab;                        // where it is: 1 out as the tab, 0 in the list, -1 not placed yet
+    int tab;                        // (unused)
+    float out, outTo;               // how far it stands out to the left as the tab: now, and going to
+    bool shown;
 };
 struct LaunchState
 {
     std::vector<LaunchRow> rows;
     HXUIOBJ shot, desc, rating, contentLabel, disc, logo, orb, up, down;
-    HXUIOBJ paneAbove, paneBelow;   // the list's panel, above and below the tab
+    HXUIOBJ paneAbove, paneBelow;   // (unused: the panel was Metapane)
+    std::vector<HXUIOBJ> edges;     // the body's corners, edges and shadow, above and below the tab (LaunchPanes)
+    std::vector<std::wstring> edgePaths;   // what each shows now (set again, each was made again: 200 ms a press)
     std::vector<HXUIOBJ> contentBox;   // Available Content's box: fill and edges
+    HXUIOBJ clip;                   // the rows' clip (kLaunchClipX, kLaunchTop .. kLaunchClipFoot)
     int top;
     int shotGame;
+    // Moving smoothly (the user, 2026-11-02: "It doesnt really scroll smoothly"):
+    // the rows slide by `slide` (design units, easing to 0) after the list
+    // scrolls, the tab and the body's edges glide to tabTo, and the right-hand
+    // side - a picture to load, files to read - waits till the highlight rests.
+    float slide, tab, tabTo;
+    int rowsShown, n;
+    bool placed;                    // (once placed, moves animate; the first doesn't)
+    int sideWanted;                 // the game whose side is to show when the highlight rests (-1 none)
+    DWORD sideAt;
     int ratingShown;                // the ESRB value shown (-2: none yet)
     std::wstring header;            // the screen's own header, given back when the view changes
 };
@@ -588,7 +620,7 @@ std::wstring LaunchStory(const std::wstring& text)
     size_t caps = 0;
     for (size_t i = 0; i < text.size(); i++)
         caps += text[i] >= L'A' && text[i] <= L'Z';
-    const size_t kMost = caps * 2 > text.size() ? 200 : 270;    // (capitals are wider: fewer of them)
+    const size_t kMost = caps * 2 > text.size() ? 170 : 230;    // (capitals are wider: fewer of them)
     if (text.size() <= kMost)
         return text;
     size_t cut = text.rfind(L' ', kMost);
@@ -663,78 +695,148 @@ const wchar_t* LaunchEsrbFile(int esrb)
     }
 }
 
-// Downloadable content for the title on either drive (looked at once a title).
+// Downloadable content for the title (shotcache.cpp: looked at once a title,
+// by the prefetch worker as a rule).
 bool LaunchHasContent(unsigned titleId)
 {
-    static std::map<unsigned, bool> known;
-    std::map<unsigned, bool>::iterator it = known.find(titleId);
-    if (it != known.end())
-        return it->second;
-    bool has = false;
-    static const char* const kDrives[] = { "hdd:", "usb:" };
-    for (int d = 0; d < 2 && titleId && !has; d++)
-    {
-        char path[96];
-        _snprintf_s(path, sizeof(path), _TRUNCATE, "%s\\Content\\0000000000000000\\%08X\\00000002\\*", kDrives[d],
-                    titleId);
-        WIN32_FIND_DATAA fd;
-        HANDLE h = FindFirstFileA(path, &fd);
-        if (h != INVALID_HANDLE_VALUE)
-        {
-            do
-                has = !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
-            while (!has && FindNextFileA(h, &fd));
-            FindClose(h);
-        }
-    }
-    known[titleId] = has;
-    return has;
+    return TitleHasContent(titleId);
 }
 
 // Row k where it goes: out to the left as the tab, or in the list.
-void LaunchPlaceRow(LaunchRow& r, int k, bool tab)
+// An element of Launch's at b, in the screen's design (inside the mask), its
+// opacity a: Put without its show (a row's parts show and hide by their own rules).
+void LaunchMove(HXUIOBJ obj, const Box& b, float a)
 {
-    if (r.tab == (tab ? 1 : 0))
+    if (!obj)
         return;
-    r.tab = tab ? 1 : 0;
-    float y = kLaunchTop + k * kLaunchRowH;
-    float x = tab ? kLaunchX - kLaunchTabOut : kLaunchX, w = tab ? kLaunchW + kLaunchTabOut : kLaunchW;
+    D3DXVECTOR3 pos(b.x - (g_lv.mask ? kFaceX : 0.0f), b.y - (g_lv.mask ? g_maskY : 0.0f), 0);
+    XuiElementSetPosition(obj, &pos);
+    XuiElementSetBounds(obj, b.w, b.h);
+    XuiElementSetOpacity(obj, a);
+}
+
+// A row's part at b (in the screen's design), inside the rows' clip.
+void LaunchRowMove(HXUIOBJ obj, const Box& b, float a)
+{
+    if (!obj)
+        return;
+    D3DXVECTOR3 pos(b.x - kLaunchClipX, b.y - kLaunchTop, 0);
+    XuiElementSetPosition(obj, &pos);
+    XuiElementSetBounds(obj, b.w, b.h);
+    XuiElementSetOpacity(obj, a);
+}
+
+// Row k where it is now: slid by g_launch.slide and out to the left by r.out
+// (the clip cuts it off past the list's top and foot).
+void LaunchPlaceRow(LaunchRow& r, int k)
+{
+    float y = kLaunchTop + k * kLaunchRowH + g_launch.slide;
+    const float a = 1.0f;
+    float x = kLaunchX - r.out, w = kLaunchW + r.out;
     if (r.bg)
     {
         Box b = { x, y, kLaunchRowVisualW, kLaunchRowVisualH, 1.0f };
-        Put(r.bg, b);
+        LaunchRowMove(r.bg, b, a);
         D3DXVECTOR3 scale(w / kLaunchRowVisualW, kLaunchRowH / kLaunchRowVisualH, 1.0f);
         XuiElementSetScale(r.bg, &scale);
     }
-    Box c = { x + 5, y + 5, 59, 59, 1.0f };
-    Box name = { x + 74, y + 5, 280, 32, 1.0f };
-    Box maker = { x + 74, y + 34, 280, 30, 1.0f };
-    if (r.cover)
-        Put(r.cover, c);
-    if (r.name)
-        Put(r.name, name);
-    if (r.maker)
-        Put(r.maker, maker);
+    Box c = { x + 3, y + (kLaunchRowH - kLaunchArt) / 2, kLaunchArt, kLaunchArt, 1.0f };
+    Box name = { x + kLaunchTextX, y + kLaunchTitleY, 290, 26, 1.0f };
+    Box maker = { x + kLaunchTextX, y + kLaunchTitleY + kLaunchLineGap, 290, 26, 1.0f };
+    LaunchRowMove(r.cover, c, a);
+    LaunchRowMove(r.name, name, a);
+    LaunchRowMove(r.maker, maker, a);
+    // The kind's plaque, at the row's right (where the tab's right is too).
+    float px = kLaunchX + kLaunchW - 8 - kLaunchTagW, py = y + (kLaunchRowH - kLaunchTagH) / 2;
+    Box tag[3] = { { px, py, kLaunchTagW, kLaunchTagH, 1.0f },
+                   { px + 2, py, kLaunchTagW - 4, 1.5f, 1.0f },
+                   { px + 2, py + kLaunchTagH - 2, kLaunchTagW - 4, 2.0f, 1.0f } };
+    for (size_t i = 0; i < r.tag.size() && i < 3; i++)
+        LaunchRowMove(r.tag[i], tag[i], a);
+    Box mark = { px + 10, py + 8, kLaunchTagW - 20, kLaunchTagH - 16, 1.0f };
+    LaunchRowMove(r.mark, mark, a * 0.85f);           // (the reference's tag: the wordmark a little faded)
+    Box kind = { px + 2, py + 1, kLaunchTagW - 6, kLaunchTagH - 2, 1.0f };
+    LaunchRowMove(r.kind, kind, a);
 }
 
 // The list's panel in two, round the tab at row k (of `shown` rows).
-void LaunchPanes(int k, int shown)
+// main.cpp's slopdash://shape/ texture: a fading line ('v'), a fading shadow
+// ('s') or a ring's corner ('c'), flipped left-right / top-bottom.
+std::wstring LaunchShape(wchar_t kind, DWORD argb, bool hflip, bool vflip)
 {
-    HXUIOBJ panes[2] = { g_launch.paneAbove, g_launch.paneBelow };
-    int from[2] = { 0, k + 1 }, to[2] = { k, shown };
+    wchar_t path[48];
+    _snwprintf_s(path, 48, _TRUNCATE, L"slopdash://shape/%c,%08X,%d,%d", kind, (unsigned)argb, hflip ? 1 : 0,
+                 vflip ? 1 : 0);
+    return path;
+}
+
+// The list's body round the tab at row k (of `shown` rows), as the reference
+// has it (the user, 2026-11-02: "the highlight row has a curved edge going into
+// the vertical border, the vertical border also has a fade out in opacity, along
+// with a left drop shadow that fades out with the opacity"): beside the tab the
+// body's corners curve into its side edges - a dark line, and on the right a
+// light one outside it - and those fade away along the list, a shadow left of
+// the body fading with them. Below the tab they fade downwards, above it
+// upwards (mirrored), strongest by the tab. No line along the body's top or foot.
+enum { kEdgeCornerL, kEdgeCornerR, kEdgeDarkL, kEdgeDarkR, kEdgeLightR, kEdgeShadowL, kEdgeJoin, kEdgeParts };
+const DWORD kEdgeDark = 0x8C0F0F0F, kEdgeLight = 0x4DFFFFFF, kEdgeShadow = 0x590F0F0F;
+const float kEdgeRadius = 6.0f, kEdgeDarkW = 2.5f, kEdgeShadowW = 10.0f;
+
+// Where the list ends: its last row's foot, or the clip's.
+float LaunchListFoot()
+{
+    float foot = kLaunchTop + g_launch.rowsShown * kLaunchRowH;
+    return foot < kLaunchClipFoot ? foot : kLaunchClipFoot;
+}
+
+void LaunchPanes(float tabY, float foot)
+{
+    if (g_launch.edges.size() < 2 * kEdgeParts)
+        return;
+    g_launch.edgePaths.resize(g_launch.edges.size());
+    // (tabY: the tab's top, gliding between rows; the body above it and below)
+    const float xL = kLaunchX, xR = kLaunchX + kLaunchW, r = kEdgeRadius;
     for (int i = 0; i < 2; i++)
     {
-        if (!panes[i])
-            continue;
-        if (to[i] <= from[i])
+        HXUIOBJ* part = &g_launch.edges[i * kEdgeParts];
+        bool up = i == 0;                           // (above the tab: mirrored, the tab at its foot)
+        float yTab = up ? tabY : tabY + kLaunchRowH;
+        float yFar = up ? kLaunchTop : foot;
+        bool any = (up ? yTab - yFar : yFar - yTab) > kLaunchRowH / 2;
+        float cornerY = up ? yTab - r : yTab;
+        float lineY = up ? yFar : yTab + r, lineH = (up ? yTab - r : yFar) - lineY;
+        if (lineH < 1)
+            lineH = 1;
+        Box boxes[kEdgeParts] = { { xL, cornerY, r, r, 1.0f },
+                                  { xR - r, cornerY, r, r, 1.0f },
+                                  { xL, lineY, kEdgeDarkW, lineH, 1.0f },
+                                  { xR - kEdgeDarkW, lineY, kEdgeDarkW, lineH, 1.0f },
+                                  { xR, lineY, 1.0f, lineH, 1.0f },
+                                  { xL - kEdgeShadowW, lineY, kEdgeShadowW, lineH, 1.0f },
+                                  { xL + r, up ? yTab - kEdgeDarkW : yTab, kLaunchW - 2 * r, kEdgeDarkW, 1.0f } };
+        std::wstring paths[kEdgeParts] = { LaunchShape(L'c', kEdgeDark, true, up),
+                                           LaunchShape(L'c', kEdgeDark, false, up),
+                                           LaunchShape(L'v', kEdgeDark, false, up),
+                                           LaunchShape(L'v', kEdgeDark, false, up),
+                                           LaunchShape(L'v', kEdgeLight, false, up),
+                                           LaunchShape(L's', kEdgeShadow, false, up),
+                                           L"" };
+        for (int p = 0; p < kEdgeParts; p++)
         {
-            XuiElementSetShow(panes[i], FALSE);
-            continue;
+            if (!part[p])
+                continue;
+            if (any)
+            {
+                Put(part[p], boxes[p]);
+                std::wstring& was = g_launch.edgePaths[i * kEdgeParts + p];
+                if (!paths[p].empty() && paths[p] != was)   // (the join: LaunchSolid's flat colour, set when made)
+                {
+                    XuiImageElementSetImagePath(part[p], paths[p].c_str());
+                    was = paths[p];
+                }
+            }
+            XuiElementSetShow(part[p], any);
         }
-        float y0 = kLaunchTop + from[i] * kLaunchRowH - (i == 0 ? 6.0f : 0.0f);
-        float y1 = kLaunchTop + to[i] * kLaunchRowH + (i == 1 ? 6.0f : 0.0f);
-        Box b = { kLaunchX - 4, y0, kLaunchW + 8, y1 - y0, 1.0f };
-        Put(panes[i], b);
     }
 }
 
@@ -745,13 +847,38 @@ void BuildLaunch(HXUIOBJ scene)
     g_launch.top = 0;
     g_launch.shotGame = -1;
     g_launch.ratingShown = -2;
+    g_launch.slide = g_launch.tab = g_launch.tabTo = 0;
+    g_launch.rowsShown = kLaunchRows;
+    g_launch.n = 0;
+    g_launch.placed = false;
+    g_launch.sideWanted = -1;
+    g_launch.sideAt = 0;
     LaunchStep("build");
     // (No panel round the list: lines between the rows only, the user, 2026-11-02.)
     g_launch.paneAbove = g_launch.paneBelow = NULL;
+    g_launch.edges.clear();
+    g_launch.edgePaths.clear();
+    for (int i = 0; i < 2 * kEdgeParts; i++)
+    {
+        Box none = { kLaunchX, kLaunchTop, 1.0f, 1.0f, 0.0f };
+        g_launch.edges.push_back(LaunchSolid(scene, none, i % kEdgeParts == kEdgeJoin ? kEdgeDark : 0));
+                                        // (shape and place: LaunchPanes)
+    }
     std::wstring logoFile = DashFile(L"dashcomm", L"xboxLogo.png");
     LaunchStep("panel");
-    for (int k = 0; k < kLaunchRows; k++)
+    g_launch.clip = NULL;
+    if (SUCCEEDED(XuiCreateObject(L"XuiGroup", &g_launch.clip)) && g_launch.clip)
     {
+        SetBoolProperty(g_launch.clip, L"ClipChildren", true);
+        XuiElementAddChild(ViewParent(), g_launch.clip);
+        Box b = { kLaunchClipX, kLaunchTop, kLaunchX + kLaunchW + 3 - kLaunchClipX, kLaunchClipFoot - kLaunchTop,
+                  1.0f };
+        Put(g_launch.clip, b);
+        g_viewParentOverride = g_launch.clip;
+    }
+    for (int slot = 0; slot < kLaunchSlots; slot++)
+    {
+        int k = slot - 1;
         float y = kLaunchTop + k * kLaunchRowH;
         LaunchRow r;
         r.game = -1;
@@ -763,10 +890,12 @@ void BuildLaunch(HXUIOBJ scene)
         if (r.bg && SUCCEEDED(XuiControlGetVisual(r.bg, &r.visual)) && r.visual)
             if (HXUIOBJ gscore = Child(r.visual, L"XuiImage1"))
                 XuiElementSetShow(gscore, FALSE);
-        Box c = { kLaunchX + 5, y + 5, 59, 59, 1.0f };
+        Box c = { kLaunchX + 3, y + (kLaunchRowH - kLaunchArt) / 2, kLaunchArt, kLaunchArt, 1.0f };
         r.cover = LaunchImage(scene, c, L"");
-        r.name = MakeLabel(scene, L"Label_BodySmall", kLaunchX + 74, y + 5, 280, 32, 14);
-        r.maker = MakeLabel(scene, L"Label_BodySmall", kLaunchX + 74, y + 34, 280, 30, 12);
+        r.name = MakeLabel(scene, L"Label_BodySmall", kLaunchX + kLaunchTextX, y + kLaunchTitleY, 290, 26,
+                           kLaunchTextPt);
+        r.maker = MakeLabel(scene, L"Label_BodySmall", kLaunchX + kLaunchTextX, y + kLaunchTitleY + kLaunchLineGap, 290,
+                            26, kLaunchTextPt);
         const unsigned oneLine = XUI_FONT_STYLE_NO_WORDWRAP | XUI_FONT_STYLE_SINGLE_LINE | XUI_FONT_STYLE_ELLIPSIS;
         LaunchDarkText(r.name, kLaunchStoryColour, false, oneLine);
         LaunchDarkText(r.maker, kLaunchStoryColour, false, oneLine);
@@ -783,27 +912,44 @@ void BuildLaunch(HXUIOBJ scene)
         if (r.mark)
             XuiElementSetOpacity(r.mark, 0.85f);    // (the reference's tag: the wordmark a little faded)
         r.kind = MakeLabel(scene, L"Label_SubRight", px + 2, py + 1, kLaunchTagW - 6, kLaunchTagH - 2, 8);
-        LaunchPlaceRow(r, k, false);
+        r.out = r.outTo = 0;
+        r.shown = true;
         g_launch.rows.push_back(r);
     }
+    g_viewParentOverride = NULL;
+    if (g_launch.clip)
+        g_lv.made.push_back(g_launch.clip);    // (after its rows: destroyed once they are)
     LaunchStep("rows");
-    Box up = { kLaunchX + kLaunchW - 40, kLaunchTop - 18, 33, 18, 1.0f };
-    Box down = { kLaunchX + kLaunchW - 40, kLaunchTop + kLaunchRows * kLaunchRowH + 1, 33, 17, 1.0f };
-    g_launch.up = MakeElement(scene, L"XuiControl", L"scr_ScrollEndUp");
-    g_launch.down = MakeElement(scene, L"XuiControl", L"scr_ScrollEndDown");
+    // More below (and above): a small dark triangle under the list's right end,
+    // as the reference's (main.cpp shape 't'; skin scr_ScrollEndUp/Down drew nothing).
+    Box up = { kLaunchX + kLaunchW - 24, kLaunchTop - 11, 14, 8, 1.0f };
+    Box down = { kLaunchX + kLaunchW - 24, kLaunchClipFoot + 4, 14, 8, 1.0f };
+    g_launch.up = LaunchImage(scene, up, LaunchShape(L't', 0xA60F0F0F, false, true));
+    g_launch.down = LaunchImage(scene, down, LaunchShape(L't', 0xA60F0F0F, false, false));
     if (g_launch.up)
-        Put(g_launch.up, up);
+        SetUintProperty(g_launch.up, L"SizeMode", 0x4);
     if (g_launch.down)
-        Put(g_launch.down, down);
-    // The screenshot in its white edge, dark behind a picture that doesn't fill it.
+        SetUintProperty(g_launch.down, L"SizeMode", 0x4);
+    // The screenshot set into the panel (the reference, 2026-11-02: "embedded,
+    // rather than a white outline, there's an inner-bevel"): the bevel - shade
+    // along its top and left, light along its bottom and right - and dark
+    // behind a picture that doesn't fill it. (No pale band round it: the user.)
     std::vector<HXUIOBJ> frame;
-    Box edge = { kLaunchRightX - 2, kLaunchTop, kLaunchRightW + 4, kLaunchShotH + 4, 1.0f };
-    LaunchBox(scene, edge, 0xFF0F0F0F, 2.0f, 0xEBFFFFFF, frame);
+    const float px = kLaunchRightX, py = kLaunchTop + 2, pw = kLaunchRightW, ph = kLaunchShotH;
+    Box back = { px, py, pw, ph, 1.0f };
+    frame.push_back(LaunchSolid(scene, back, 0xFF0F0F0F));
     Box shot = { kLaunchRightX, kLaunchTop + 2, kLaunchRightW, kLaunchShotH, 1.0f };
     g_launch.shot = LaunchImage(scene, shot, L"");
+    Box bevel[4] = { { px, py, pw, 2.5f, 1.0f },                      // shade: top, left
+                     { px, py + 2.5f, 2.5f, ph - 2.5f, 1.0f },
+                     { px + 1.5f, py + ph - 1.5f, pw - 1.5f, 1.5f, 1.0f },  // light: bottom, right
+                     { px + pw - 1.5f, py + 2.5f, 1.5f, ph - 4.0f, 1.0f } };
+    const DWORD bevelColour[4] = { 0x8C0F0F0F, 0x8C0F0F0F, 0x8CFFFFFF, 0x8CFFFFFF };
+    for (int i = 0; i < 4; i++)
+        frame.push_back(LaunchSolid(scene, bevel[i], bevelColour[i]));
     // The story: 1888's dark text (skin Label_Body's colour), bold.
     g_launch.desc = MakeLabel(scene, L"Label_BodySmall", kLaunchRightX, kLaunchTop + kLaunchShotH + 12, kLaunchRightW,
-                              150, kDescriptionPointSize);
+                              150, kLaunchTextPt - 0.5f);
     LaunchDarkText(g_launch.desc, kLaunchStoryColour, true);
     LaunchStep("shot");
     Box rating = { kLaunchRightX, 525, 43, 64, 1.0f };
@@ -826,6 +972,19 @@ void BuildLaunch(HXUIOBJ scene)
     Box orb = { right - 126 - 46, 95, 42, 41, 1.0f };
     g_launch.logo = LaunchImage(scene, words, logoFile.empty() ? L"" : kLaunchWordmark + logoFile);
     g_launch.orb = LaunchImage(scene, orb, logoFile.empty() ? L"" : kLaunchOrb + logoFile);
+    // Everything slow for each game, made ahead from the highlighted one outwards.
+    {
+        const std::vector<library::Game>& games = Games();
+        std::vector<PrefetchJob> jobs(games.size());
+        for (size_t i = 0; i < games.size(); i++)
+        {
+            jobs[i].shot = ShotLocator(i);
+            jobs[i].path = games[i].path;
+            jobs[i].contentType = games[i].contentType;
+            jobs[i].titleId = games[i].titleId;
+        }
+        PrefetchStart(jobs, g_lv.sel >= 0 ? g_lv.sel : 0);
+    }
     LaunchStep("built");
     // The screen's header: "Select a Game" while it's this view.
     if (HXUIOBJ head = Child(scene, L"labTitle"))
@@ -833,6 +992,43 @@ void BuildLaunch(HXUIOBJ scene)
         LPCWSTR now = XuiControlGetText(head);
         g_launch.header = now ? now : L"";
         XuiControlSetText(head, L"Select a Game");
+    }
+}
+
+// The highlighted game's side: its picture, story, rating and Available Content.
+void LaunchSide(int sel)
+{
+    const std::vector<library::Game>& games = Games();
+    if (sel < 0 || sel >= (int)games.size())
+        return;
+    const library::Game& g = games[sel];
+    if (g_launch.shot && g_launch.shotGame != sel)
+    {
+        g_launch.shotGame = sel;
+        std::wstring shot = ShotLocator((size_t)sel);
+        XuiImageElementSetImagePath(g_launch.shot, (shot.empty() ? CoverOrIcon(sel) : shot).c_str());
+    }
+    catalog::Details d;
+    bool details = GameDetails((size_t)sel, d);
+    std::wstring about = details ? d.description : (IsBoilerplate(g.description) ? L"" : g.description);
+    if (g_launch.desc)
+        XuiControlSetText(g_launch.desc, LaunchStory(about).c_str());
+    bool content = LaunchHasContent(g.titleId);
+    std::vector<HXUIOBJ> box = g_launch.contentBox;
+    box.push_back(g_launch.contentLabel);
+    box.push_back(g_launch.disc);
+    for (size_t i = 0; i < box.size(); i++)
+        if (box[i])
+            XuiElementSetShow(box[i], content);
+    int esrb = GameEsrb((size_t)sel);
+    if (g_launch.rating && esrb != g_launch.ratingShown)
+    {
+        g_launch.ratingShown = esrb;
+        std::wstring file = LaunchEsrbFile(esrb);
+        std::wstring path = file.empty() ? L"" : DashFile(L"dashcomm", file.c_str());
+        XuiElementSetShow(g_launch.rating, !path.empty());
+        if (!path.empty())
+            XuiImageElementSetImagePath(g_launch.rating, path.c_str());
     }
 }
 
@@ -844,18 +1040,34 @@ void LaunchSelect(int sel, int n)
         logged++;
     if (log)
         LaunchStep("select");
+    int oldTop = g_launch.top;
     if (sel < g_launch.top)
         g_launch.top = sel;
     if (sel >= g_launch.top + kLaunchRows)
         g_launch.top = sel - kLaunchRows + 1;
+    // The rows slide from where their games were (a page's jump: no slide).
+    int moved = g_launch.top - oldTop;
+    if (!g_launch.placed || moved > 2 || moved < -2)
+        g_launch.slide = 0;
+    else
+        g_launch.slide += moved * kLaunchRowH;
+    const float slideMost = 2 * kLaunchRowH;
+    g_launch.slide = g_launch.slide > slideMost ? slideMost : g_launch.slide < -slideMost ? -slideMost : g_launch.slide;
+    g_launch.n = n;
+    g_launch.rowsShown = n - g_launch.top < kLaunchRows + 1 ? n - g_launch.top : kLaunchRows + 1;
+    g_launch.tabTo = kLaunchTop + (sel - g_launch.top) * kLaunchRowH;
+    if (!g_launch.placed)
+        g_launch.tab = g_launch.tabTo;
     const std::vector<library::Game>& games = Games();
     for (int k = 0; k < (int)g_launch.rows.size(); k++)
     {
         LaunchRow& r = g_launch.rows[k];
-        int game = g_launch.top + k;
-        bool shown = game < n;
-        if (shown)
-            LaunchPlaceRow(r, k, game == sel);
+        int game = g_launch.top + k - 1;    // (slot k is row k - 1: one above the list, more below)
+        bool shown = game >= 0 && game < n;
+        r.outTo = game == sel ? kLaunchTabOut : 0.0f;
+        if (!g_launch.placed)
+            r.out = r.outTo;
+        r.shown = shown;
         std::vector<HXUIOBJ> parts = r.tag;
         HXUIOBJ own[] = { r.bg, r.cover, r.name, r.maker };
         parts.insert(parts.end(), own, own + 4);
@@ -912,19 +1124,22 @@ void LaunchSelect(int sel, int n)
             PlayRange(anim, focus ? L"Focus" : L"Normal", focus ? L"EndFocus" : L"EndNormal", true);
         }
     }
-    int rowsShown = n - g_launch.top < kLaunchRows ? n - g_launch.top : kLaunchRows;
-    LaunchPanes(sel - g_launch.top, rowsShown);
+    int rowsShown = g_launch.rowsShown;
     // Lines between the rows only: the row visual's own top line (its first
-    // child) off on the first row, its bottom line (its second) on the last.
-    for (int k = 0; k < (int)g_launch.rows.size(); k++)
+    // child) off on the first row, its bottom line (its second) on the last;
+    // and where the body meets the tab, neither row's (LaunchPanes draws that
+    // join, its ends curving into the body's edges: square, they stood out).
+    int tab = sel - g_launch.top;
+    for (int slot = 0; slot < (int)g_launch.rows.size(); slot++)
     {
-        HXUIOBJ v = g_launch.rows[k].visual, topLine = NULL, bottomLine = NULL;
+        int k = slot - 1;
+        HXUIOBJ v = g_launch.rows[slot].visual, topLine = NULL, bottomLine = NULL;
         if (!v || FAILED(XuiElementGetFirstChild(v, &topLine)) || !topLine)
             continue;
         XuiElementGetNext(topLine, &bottomLine);
-        XuiElementSetShow(topLine, k > 0);
+        XuiElementSetShow(topLine, k > 0 && k != tab && k != tab + 1);
         if (bottomLine)
-            XuiElementSetShow(bottomLine, k < rowsShown - 1);
+            XuiElementSetShow(bottomLine, k < rowsShown - 1 && k != tab && k != tab - 1);
     }
     if (g_launch.up)
         XuiElementSetShow(g_launch.up, g_launch.top > 0);
@@ -932,50 +1147,69 @@ void LaunchSelect(int sel, int n)
         XuiElementSetShow(g_launch.down, g_launch.top + kLaunchRows < n);
     if (log)
         LaunchStep("rows shown");
-    // The highlighted game's side.
-    const library::Game& g = games[sel];
-    if (g_launch.shot && g_launch.shotGame != sel)
+    // Where everything is now (then LaunchAnimate eases it on), and the side:
+    // at once the first time, else when the highlight rests.
+    for (int slot = 0; slot < (int)g_launch.rows.size(); slot++)
+        if (g_launch.rows[slot].shown)
+            LaunchPlaceRow(g_launch.rows[slot], slot - 1);
+    LaunchPanes(g_launch.tab, LaunchListFoot());
+    PrefetchFocus(sel);
+    // (the first time too: made on this thread, the first game's side stalled
+    // the opening by over a second)
+    g_launch.placed = true;
+    g_launch.sideWanted = sel;
+    g_launch.sideAt = GetTickCount();
+    StartAnimation();
+}
+
+// One step of Launch's movement (StepAnimation's share k of the way left): the
+// rows' slide, each row's tab, the tab's height; then, once the highlight has
+// rested 150 ms and the prefetch has made its details (2.5 s at most), its side. True while anything is still to do.
+bool LaunchAnimate(float k)
+{
+    if (g_launch.rows.empty() || !g_launch.placed)
+        return false;
+    bool moving = false;
+    float* now[] = { &g_launch.slide, &g_launch.tab };
+    const float to[] = { 0.0f, g_launch.tabTo };
+    for (int i = 0; i < 2; i++)
     {
-        g_launch.shotGame = sel;
-        std::wstring shot = ShotLocator((size_t)sel);
-        XuiImageElementSetImagePath(g_launch.shot, (shot.empty() ? CoverOrIcon(sel) : shot).c_str());
-    }
-    catalog::Details d;
-    bool details = GameDetails((size_t)sel, d);
-    std::wstring about = details ? d.description : (IsBoilerplate(g.description) ? L"" : g.description);
-    if (g_launch.desc)
-        XuiControlSetText(g_launch.desc, LaunchStory(about).c_str());
-    bool content = LaunchHasContent(g.titleId);
-    std::vector<HXUIOBJ> box = g_launch.contentBox;
-    box.push_back(g_launch.contentLabel);
-    box.push_back(g_launch.disc);
-    for (size_t i = 0; i < box.size(); i++)
-        if (box[i])
-            XuiElementSetShow(box[i], content);
-    if (log)
-        LaunchStep("rating");
-    int esrb = GameEsrb((size_t)sel);
-    if (log)
-    {
-        Log("launch: esrb %d", esrb);
-        LogFlush();
-    }
-    if (g_launch.rating && esrb != g_launch.ratingShown)
-    {
-        g_launch.ratingShown = esrb;
-        std::wstring file = LaunchEsrbFile(esrb);
-        std::wstring path = file.empty() ? L"" : DashFile(L"dashcomm", file.c_str());
-        XuiElementSetShow(g_launch.rating, !path.empty());
-        if (!path.empty())
-            XuiImageElementSetImagePath(g_launch.rating, path.c_str());
-        if (log)
+        float d = to[i] - *now[i];
+        if (d > 0.4f || d < -0.4f)
         {
-            Log("launch: rating image %S", path.c_str());
-            LogFlush();
+            *now[i] += d * k;
+            moving = true;
+        }
+        else if (*now[i] != to[i])
+        {
+            *now[i] = to[i];
+            moving = true;
         }
     }
-    if (log)
-        LaunchStep("selected");
+    bool rowsMoved = moving;
+    for (size_t r = 0; r < g_launch.rows.size(); r++)
+    {
+        LaunchRow& row = g_launch.rows[r];
+        float d = row.outTo - row.out;
+        if (d > 0.2f || d < -0.2f)
+            row.out += d * k, rowsMoved = moving = true;
+        else if (row.out != row.outTo)
+            row.out = row.outTo, rowsMoved = moving = true;
+    }
+    if (rowsMoved)
+    {
+        for (int r = 0; r < (int)g_launch.rows.size(); r++)
+            if (g_launch.rows[r].shown)
+                LaunchPlaceRow(g_launch.rows[r], r - 1);
+        LaunchPanes(g_launch.tab, LaunchListFoot());
+    }
+    DWORD rested = GetTickCount() - g_launch.sideAt;
+    if (g_launch.sideWanted >= 0 && rested >= 150 && (PrefetchFinished(g_launch.sideWanted) || rested >= 2500))
+    {
+        LaunchSide(g_launch.sideWanted);
+        g_launch.sideWanted = -1;
+    }
+    return moving || g_launch.sideWanted >= 0;
 }
 
 void ClearLaunch()
@@ -986,9 +1220,14 @@ void ClearLaunch()
     g_launch.header.clear();
     g_launch.rows.clear();
     g_launch.contentBox.clear();
+    g_launch.edges.clear();
+    g_launch.edgePaths.clear();
     g_launch.shot = g_launch.desc = g_launch.rating = g_launch.contentLabel = g_launch.disc = NULL;
     g_launch.logo = g_launch.orb = g_launch.up = g_launch.down = NULL;
     g_launch.paneAbove = g_launch.paneBelow = NULL;
+    g_launch.placed = false;
+    g_launch.sideWanted = -1;
+    g_launch.clip = NULL;
 }
 
 // The highlighted game is now `sel` (was `prev`): covers keep their games and

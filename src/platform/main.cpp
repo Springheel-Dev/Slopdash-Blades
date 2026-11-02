@@ -8,6 +8,7 @@
 // scenes ask for, every class XUI doesn't know (a stand-in is used), and XUI's
 // own error messages. Back + Start leaves to the system dashboard.
 
+#include <math.h>
 #include <xtl.h>
 #include <xui.h>
 #include <xuiapp.h>
@@ -32,6 +33,7 @@
 #include "platform/resources.h"
 #include "platform/fetcher.h"
 #include "platform/scanner.h"
+#include "platform/shotcache.h"
 #include "platform/profiles.h"
 #include "platform/https.h"
 #include "platform/themes.h"
@@ -1267,10 +1269,97 @@ static HRESULT CropTexture(IXuiDevice* device, const wchar_t* spec, XUIImageInfo
     return S_OK;
 }
 
+// "slopdash://shape/K,AARRGGBB,H,V": one colour in a shape of alpha, flipped
+// left-right with H 1 and top-bottom with V 1. K: 'v' a line fading from full at
+// its top to nothing at its foot (4 x 64); 's' a shadow, that fade times one
+// from nothing at its left to full at its right (16 x 64); 'c' a corner, a
+// quarter of a ring 0.42 of its radius thick, turning from the top edge down
+// into the right one (16 x 16); 't' a triangle pointing down (16 x 10): the
+// list's more-below arrow (flipped, more above). Launch's list body: the tab's corners curving
+// into its side edges, which fade away down the list, a shadow left of it (the
+// user, 2026-11-02).
+static HRESULT ShapeTexture(IXuiDevice* device, const wchar_t* spec, XUIImageInfo* info, IDirect3DTexture9** tex)
+{
+    wchar_t kind = 0;
+    unsigned argb = 0, hflip = 0, vflip = 0;
+    if (swscanf_s(spec, L"%c,%x,%u,%u", &kind, 1, &argb, &hflip, &vflip) != 4)
+        return E_INVALIDARG;
+    const UINT w = kind == L'v' ? 4 : 16, h = kind == L'c' ? 16 : kind == L't' ? 10 : 64;
+    IDirect3DTexture9* t = NULL;
+    HRESULT hr = device->CreateTexture(w, h, 1, 0, D3DFMT_LIN_A8R8G8B8, D3DPOOL_MANAGED, &t, NULL);
+    if (FAILED(hr))
+        return hr;
+    D3DLOCKED_RECT lr;
+    hr = device->LockTextureRect(t, 0, &lr, NULL, 0);
+    if (FAILED(hr))
+    {
+        t->Release();
+        return hr;
+    }
+    for (UINT y = 0; y < h; y++)
+        for (UINT x = 0; x < w; x++)
+        {
+            float sx = (float)(hflip ? w - 1 - x : x), sy = (float)(vflip ? h - 1 - y : y), a = 0;
+            if (kind == L'v')
+                a = 1.0f - sy / (h - 1);
+            else if (kind == L's')
+                a = (sx / (w - 1)) * (sx / (w - 1)) * (1.0f - sy / (h - 1));
+            else if (kind == L'c')
+            {
+                // the ring round the square's bottom left corner, radius w
+                float dx = sx + 0.5f, dy = h - (sy + 0.5f), d = sqrtf(dx * dx + dy * dy);
+                float outer = (float)w - d + 0.5f, inner = d - (float)w * 0.58f + 0.5f;
+                outer = outer < 0 ? 0 : outer > 1 ? 1 : outer;
+                inner = inner < 0 ? 0 : inner > 1 ? 1 : inner;
+                a = outer * inner;
+            }
+            else if (kind == L't')
+            {
+                float half = (w / 2.0f) * (1.0f - (sy + 0.5f) / h), off = sx + 0.5f - w / 2.0f;
+                a = half - (off < 0 ? -off : off) + 0.5f;
+                a = a < 0 ? 0 : a > 1 ? 1 : a;
+            }
+            DWORD alpha = (DWORD)((argb >> 24) * a + 0.5f);
+            *(DWORD*)((BYTE*)lr.pBits + y * lr.Pitch + x * 4) = (alpha << 24) | (argb & 0xFFFFFF);
+        }
+    device->UnlockTextureRect(t, 0);
+    if (info)
+    {
+        ZeroMemory(info, sizeof(*info));
+        info->Width = w;
+        info->Height = h;
+        info->Depth = info->MipLevels = 1;
+        info->Format = D3DFMT_LIN_A8R8G8B8;
+        info->ResourceType = D3DRTYPE_TEXTURE;
+    }
+    *tex = t;
+    return S_OK;
+}
+
 static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImageInfo* info, IDirect3DTexture9** tex)
 {
     if (!name)
         return E_INVALIDARG;
+    // A screenshot Launch's prefetch has made already (shotcache.h): at once.
+    PrefetchSetDevice(device->GetD3DDevice());
+    UINT pw = 0, ph = 0;
+    bool prefetched = PrefetchedTexture(name, tex, &pw, &ph);
+    static int shotsLogged = 0;
+    if (wcsstr(name, L"shot.jpg") && ++shotsLogged <= 6)
+        Log("prefetch: %S %s", name, prefetched ? "made already" : "not made: loading here");
+    if (prefetched)
+    {
+        if (info)
+        {
+            ZeroMemory(info, sizeof(*info));
+            info->Width = pw;
+            info->Height = ph;
+            info->Depth = info->MipLevels = 1;
+            info->Format = D3DFMT_DXT1;
+            info->ResourceType = D3DRTYPE_TEXTURE;
+        }
+        return S_OK;
+    }
     static const wchar_t kGamerpic[] = L"slopdash://gamerpic/", kIcon[] = L"slopdash://icon/";
     static const wchar_t kSolid[] = L"slopdash://solid/";
     if (!wcsncmp(name, kGamerpic, ARRAYSIZE(kGamerpic) - 1))
@@ -1280,6 +1369,9 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
     static const wchar_t kFade[] = L"slopdash://hfade/";
     if (!wcsncmp(name, kFade, ARRAYSIZE(kFade) - 1))
         return SolidTexture(device, name + ARRAYSIZE(kFade) - 1, info, tex, true);
+    static const wchar_t kShape[] = L"slopdash://shape/";
+    if (!wcsncmp(name, kShape, ARRAYSIZE(kShape) - 1))
+        return ShapeTexture(device, name + ARRAYSIZE(kShape) - 1, info, tex);
     static const wchar_t kCrop[] = L"slopdash://crop/";
     if (!wcsncmp(name, kCrop, ARRAYSIZE(kCrop) - 1))
         return CropTexture(device, name + ARRAYSIZE(kCrop) - 1, info, tex);
