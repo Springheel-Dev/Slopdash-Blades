@@ -1127,6 +1127,80 @@ private:
 };
 
 // A folder's list (a game's own folder, or a whole drive's).
+// --- Folders named by a title ID: the game's name -------------------------------------
+// The user, 2026-11-03: "File manager should lookup game title ID's so users
+// know what folder they're going into". A folder whose name is a title ID (8
+// hex digits: Content\<profile>\<TID>, Cache, Trainers\<TID>, SlopDash's
+// cache\<TID>...) is named after the game: from the library first (its own or
+// renamed name), then the dashboard's own, then the title name in the
+// header of the first package inside it (a save or DLC knows its game's name
+// even when the game isn't installed). Looked up once a title.
+bool IsTitleIdName(const std::string& name, unsigned& tid)
+{
+    if (name.size() != 8)
+        return false;
+    for (size_t i = 0; i < 8; i++)
+        if (!isxdigit((unsigned char)name[i]))
+            return false;
+    tid = strtoul(name.c_str(), NULL, 16);
+    return tid != 0 && tid != 0xFFFFFFFF;
+}
+
+// The first file within a folder and its subfolders, at most `depth` down ("" none).
+std::string FirstFileIn(const std::string& dir, int depth)
+{
+    std::vector<FoundFile> all = FindFiles(dir);
+    for (size_t i = 0; i < all.size(); i++)
+        if (!all[i].dir && all[i].size >= library::kStfsHeaderBytes)
+            return all[i].path;
+    for (size_t i = 0; depth > 0 && i < all.size(); i++)
+        if (all[i].dir)
+        {
+            std::string f = FirstFileIn(all[i].path, depth - 1);
+            if (!f.empty())
+                return f;
+        }
+    return "";
+}
+
+std::wstring TitleNameOf(unsigned tid, const std::string& folder)
+{
+    static std::map<unsigned, std::wstring> known;
+    std::map<unsigned, std::wstring>::iterator it = known.find(tid);
+    if (it != known.end())
+        return it->second;
+    std::wstring name;
+    const std::vector<library::Game>& games = AllGames();
+    for (size_t i = 0; i < games.size() && name.empty(); i++)
+        if (games[i].titleId == tid)
+        {
+            name = CustomGameName(tid);
+            if (name.empty())
+                name = games[i].name;
+        }
+    if (name.empty() && tid == 0xFFFE07D1)
+        name = L"Xbox 360 Dashboard";           // (the dashboard's own title ID, as achievements.cpp reads it)
+    if (name.empty())
+    {
+        std::string file = FirstFileIn(folder, 2);
+        HANDLE h = file.empty() ? INVALID_HANDLE_VALUE
+                                : CreateFileA(file.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                                              FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h != INVALID_HANDLE_VALUE)
+        {
+            std::vector<unsigned char> head(library::kStfsHeaderBytes);
+            DWORD got = 0;
+            library::ContentHeader c;
+            if (ReadFile(h, &head[0], (DWORD)head.size(), &got, NULL) && got == head.size() &&
+                library::ReadContentHeader(&head[0], head.size(), c) && c.titleId == tid)
+                name = c.titleName;
+            CloseHandle(h);
+        }
+    }
+    known[tid] = name;
+    return name;
+}
+
 class FilesScreen : public ListScreen
 {
 public:
@@ -1153,8 +1227,16 @@ public:
                 if (all[i].dir == (pass == 0))
                 {
                     m_entries.push_back(all[i]);
-                    items.push_back(all[i].dir ? L"[" + Widen(all[i].name) + L"]"
-                                               : Widen(all[i].name) + L"  " + SizeText(all[i].size));
+                    std::wstring row = all[i].dir ? L"[" + Widen(all[i].name) + L"]"
+                                                  : Widen(all[i].name) + L"  " + SizeText(all[i].size);
+                    unsigned tid = 0;
+                    if (all[i].dir && IsTitleIdName(all[i].name, tid))
+                    {
+                        std::wstring game = TitleNameOf(tid, all[i].path);
+                        if (!game.empty())
+                            row += L"  " + game;
+                    }
+                    items.push_back(row);
                 }
         if (items.empty())
             items.push_back(L"(empty)");
@@ -1165,7 +1247,11 @@ public:
             return L"";
         if (m_entries[i].name == "..")
             return L"A: go up a folder.";
-        return Widen(m_entries[i].path) + (m_entries[i].dir ? L"\r\n\r\nA: open this folder." : L"");
+        unsigned tid = 0;
+        std::wstring game = m_entries[i].dir && IsTitleIdName(m_entries[i].name, tid)
+                                ? TitleNameOf(tid, m_entries[i].path) : L"";
+        return (game.empty() ? L"" : game + L"\r\n") + Widen(m_entries[i].path) +
+               (m_entries[i].dir ? L"\r\n\r\nA: open this folder." : L"");
     }
     void Press(HXUIOBJ, int i)
     {
