@@ -66,7 +66,7 @@ HRESULT OpenRepos(HXUIOBJ from);
 class ShelfScreen : public ListScreen
 {
 public:
-    ShelfScreen(store::Shelf shelf) : m_shelf(shelf), m_seen(0)
+    ShelfScreen(store::Shelf shelf) : m_shelf(shelf), m_seen(0), m_previewed(-2)
     {
         store::LoadShelf(shelf);
     }
@@ -152,6 +152,12 @@ public:
     }
     void Preview(HXUIOBJ scene, int i)
     {
+        // A first A on another item doesn't carry over (and the "Press A again"
+        // the panel showed is gone: About redraws it). Only a move: a refresh
+        // of the same item keeps it.
+        if (i != m_previewed)
+            m_confirm.Forget();
+        m_previewed = i;
         ShowWarning(scene, i >= 0 && i < (int)m_state.items.size() ? m_state.items[i].blocked : L"");
     }
     void Press(HXUIOBJ scene, int i)
@@ -161,7 +167,10 @@ public:
         const store::Item& it = m_state.items[i];
         if (!it.blocked.empty())
             return;                         // (the red warning says why)
-        if (!m_confirm.Ask(i))
+        // (no time limit: the second A counts for as long as "Press A again"
+        // shows - after 5 s it didn't, the message stayed, and the user's
+        // VBA360 install never started, 2026-11-02)
+        if (!m_confirm.Ask(i, 0))
         {
             if (it.installed == store::kUpdateAvailable)
                 SetStatus(scene, L"Press A again to update " + it.title + L" to " + it.version + L".");
@@ -196,6 +205,7 @@ private:
     store::ShelfState m_state;
     unsigned m_seen;
     Confirm m_confirm;
+    int m_previewed;                // the item last shown (-2 none yet)
 };
 
 // --- Active Downloads ------------------------------------------------------------
