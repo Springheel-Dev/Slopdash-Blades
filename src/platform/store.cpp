@@ -7,7 +7,9 @@
 #include <stdlib.h>
 
 #include "core/sevenzip.h"
+#include "platform/console.h"
 #include "platform/https.h"
+#include "platform/library_settings.h"
 #include "platform/log.h"
 #include "platform/settings.h"
 
@@ -581,15 +583,39 @@ bool OnProgress(void* context, unsigned long long done, unsigned long long total
     return g_cancel.count(p->id) == 0;
 }
 
+// A toast as a job moves on (the user, 2026-11-02: "There needs to be a better
+// way of communicating that something has been download - eg a toast,
+// installing, unpacking, installed"): downloading, unpacking, installed, or
+// failed - each once a job, whatever screen is up. Short (terse-UI rule).
+void JobToast(const std::wstring& title, JobState state)
+{
+    switch (state)
+    {
+    case kDownloading: console::Notify(L"Downloading " + title, false); break;
+    case kUnpacking: console::Notify(L"Installing " + title, false); break;
+    case kDone: console::Notify(title + L" Installed", false); break;
+    case kFailed: console::Notify(title + L" Failed. See Active Downloads", true); break;
+    default: break;
+    }
+}
+
 void SetJob(int id, JobState state, const std::wstring& message)
 {
-    Lock l;
-    if (Job* j = FindJob(id))
+    std::wstring title;
+    bool changed = false;
     {
-        j->state = state;
-        j->message = message;
+        Lock l;
+        if (Job* j = FindJob(id))
+        {
+            changed = j->state != state;
+            j->state = state;
+            j->message = message;
+            title = j->title;
+        }
+        Changed();
     }
-    Changed();
+    if (changed)
+        JobToast(title, state);
 }
 
 std::string FileNameOf(const std::string& url)
@@ -632,14 +658,22 @@ void RunJob(int id)
             target = FolderOf(Destination(item.type, item.partPaths[p], why, aurora));
         }
         {
-            Lock l;
-            if (Job* j = FindJob(id))
+            bool first = false;
+            std::wstring title;
             {
-                j->state = kDownloading;
-                j->part = (int)p + 1;
-                j->done = j->total = 0;
+                Lock l;
+                if (Job* j = FindJob(id))
+                {
+                    first = j->state != kDownloading;
+                    j->state = kDownloading;
+                    j->part = (int)p + 1;
+                    j->done = j->total = 0;
+                    title = j->title;
+                }
+                Changed();
             }
-            Changed();
+            if (first)
+                JobToast(title, kDownloading);
         }
         char tmp[96];
         _snprintf_s(tmp, sizeof(tmp), _TRUNCATE, "%s\\job%d-%u%s", kDownloads, id, (unsigned)p,
@@ -701,6 +735,9 @@ void RunJob(int id)
         }
     }
     RecordInstall(item);
+    // The libraries search again when next open: the installed game, app or
+    // emulator shows (VBA360 didn't in Games > Emulators till a rescan, 2026-11-02).
+    MarkLibraryChanged();
     SetJob(id, kDone, L"Installed in " + Widen(dir) + L".");
 }
 

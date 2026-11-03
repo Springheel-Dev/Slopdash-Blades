@@ -217,10 +217,11 @@ struct Confirm
     int item;
     DWORD at;
     Confirm() : item(-1), at(0) {}
-    bool Ask(int i)
+    // (limit 0: no time limit - the caller calls Forget when the highlight moves)
+    bool Ask(int i, DWORD limit = 5000)
     {
         DWORD now = GetTickCount();
-        if (item == i && now - at < 5000)
+        if (item == i && (!limit || now - at < limit))
         {
             item = -1;
             return true;
@@ -229,6 +230,7 @@ struct Confirm
         at = now;
         return false;
     }
+    void Forget() { item = -1; }
 };
 
 // --- Achievements ------------------------------------------------------------------
