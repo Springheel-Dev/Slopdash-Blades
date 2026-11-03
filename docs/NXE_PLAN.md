@@ -78,7 +78,7 @@ Each named only as far as the files are known; the scenes' real names come from 
 3. **The game library** (NXE's own game list screen, whichever scene dash.xex has for it): filled from SlopDash's library, launching through `platform/launcher`.
 4. **System settings**: NXE's own screens over the same settings Blades' Console Settings change (`platform/xconfig`), with System > Themes back to Blades.
 5. **The Guide**: NXE's hud / huduiskin in the console's Guide, through SlopGuide, after the dashboard works.
-6. **Avatars**: last, and only if they can be drawn without NXE-specific system code (question 7).
+6. **Avatars**: in the first version (the user, 2026-11-03: "Avatars are a functional aspect of NXE, they should be included"). After the channels work; how they're drawn depends on what NXE's files and the console's system code provide (the XDK has the XAvatar* docs but no avatar library).
 
 ## 7. Risks
 
@@ -93,12 +93,12 @@ Each named only as far as the files are known; the scenes' real names come from 
 
 ## 8. Open questions for the user
 
-1. Which NXE build should the theme recreate: 2.0.7357 (November 2008) or a later NXE update?
+1. Which NXE build should the theme recreate? The user asked for the most capable, feature-rich one (2026-11-03). Recommended: the last update before the Kinect redesign (2.0.9199, June 2010), unless the user prefers the Kinect-era 2.0.12611+, which keeps NXE's layout but restyles it. Waiting on which files the user has.
 2. In what form do you have it: loose files from a console's flash (dash.xex, xam.xex, hud.xex, huduiskin.xex...), a system update package (`$SystemUpdate\su20076000_00000000`), or both? Please put a copy in `RetroDash\ImporterAssets\input\nxe` (git-ignored) so it can be read. Nothing NXE-era is in the project folders now.
 3. (Answered by the files once in hand) Is the NXE dashboard's UI XUI scenes inside dash.xex, as 1888's and 6717's are?
 4. (Files) Are its resources XUIZ packages, and does it use other packages outside dash.xex (on flash or the hard drive)?
 5. (Files) Which locator transports do its scenes use (`common://`, `sharedres://`, others)?
 6. The importer's README names `ClaudeApps\Xbox Backup` as the source of 6717's dash.xex. That folder is outside the ones I may open: does it hold an NXE dashboard too? If so, copy it into `ImporterAssets\input\nxe`.
-7. Avatars: in scope for the first version, or left out (as Blades' Create Profile leaves them out)?
-8. Should NXE be optional in the importer, like the Original Xbox theme (everything else builds without it)?
-9. Should NXE have its own Guide (its hud / huduiskin through SlopGuide), or keep the console's or 1888's while NXE runs?
+7. ~~Avatars~~ Answered 2026-11-03: included, they're a functional part of NXE.
+8. ~~Optional in the importer~~ Answered 2026-11-03: yes, like the Original Xbox theme.
+9. ~~Its own Guide~~ Answered 2026-11-03: its own Guide (hud / huduiskin through SlopGuide).
