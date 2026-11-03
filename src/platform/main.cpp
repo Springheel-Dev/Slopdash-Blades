@@ -41,6 +41,7 @@
 #include "theme/blades.h"
 #include "theme/blades1888.h"
 #include "theme/xbox/xbox_dash.h"
+#include "theme/nxe/nxe_dash.h"
 #include "platform/stand_ins.h"
 #include "theme/blades_classes.inc"
 #include "theme/blades1888_classes.inc"
@@ -1548,6 +1549,14 @@ int __cdecl main()
         if (FileThere((ThemeFolder("xbox") + "\\dash.xpk").c_str()))
             return RunXboxDash(ThemeFolder("xbox"));
         Log("Original Xbox theme: no dash.xpk in %s: Blades instead", ThemeFolder("xbox").c_str());
+    }
+    // The New Xbox Experience (docs/NXE_PLAN.md): not available yet, so not
+    // picked; when it can't run, Blades.
+    if (StartupTheme() == "nxe")
+    {
+        int r = RunNxeDash(ThemePack("nxe"), ThemeFolder("nxe"));
+        if (r >= 0)
+            return r;
     }
     g_launch = StartupTheme() != "blades";
     if (g_launch)
