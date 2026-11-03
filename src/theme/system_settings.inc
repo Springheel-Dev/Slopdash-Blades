@@ -358,6 +358,8 @@ void SetStatus(HXUIOBJ scene, const std::wstring& text)
 }
 
 // Shows the screen's items and labels (again, after a change).
+void RefreshLabels(HXUIOBJ scene, OpenScreen& s, int item, bool status = true);
+
 void RefreshScreen(HXUIOBJ scene, OpenScreen& s, int select)
 {
     s.screen->Rebuild();
@@ -386,6 +388,15 @@ void RefreshScreen(HXUIOBJ scene, OpenScreen& s, int select)
     }
     s.shown = now;
     s.generation = g_generation;
+    RefreshLabels(scene, s, list ? ListIndex(list) : 0);
+}
+
+// The screen's header, current setting, legends and the item's About: also
+// written as the scene is made, before it's first drawn (the scene file's own
+// "Language Settings" showed while it opened - the RetroAchievements panel's
+// glitch, 2026-11-03).
+void RefreshLabels(HXUIOBJ scene, OpenScreen& s, int item, bool status)
+{
     SetLabel(scene, L"labHeader", s.screen->Header());
     SetLabel(scene, L"labCurrentSettingsText", s.screen->CurrentHeading());
     SetLabel(scene, L"labCurrentSettings", s.screen->Current());
@@ -401,8 +412,10 @@ void RefreshScreen(HXUIOBJ scene, OpenScreen& s, int select)
         XuiControlSetEnable(b, legendText[k] != NULL);
         XuiElementSetShow(b, legendText[k] != NULL);
     }
-    SetStatus(scene, s.screen->About(ListIndex(list)));
-    s.screen->Preview(scene, ListIndex(list));
+    if (!status)
+        return;                         // (at creation: the list isn't filled yet)
+    SetStatus(scene, s.screen->About(item));
+    s.screen->Preview(scene, item);
 }
 
 void ScreenAction(HXUIOBJ scene, OpenScreen& s, int button)      // 0 A, 1 X, 2 Y
@@ -1236,6 +1249,7 @@ HRESULT LanguageSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
             if (list && g_opening->Tickboxes())
                 Log("list screen: checked list: %s",
                     SetStringProperty(list, L"Visual", L"List_Check") ? "yes" : "FAILED");
+            RefreshLabels(obj, g_screens[obj], 0, false);   // (the list fills at its timer)
             Log("list screen opened: %S at %u", g_opening->Header(), (unsigned)GetTickCount());
         }
         XuiSetTimer(obj, kSettingsTimer, 50);

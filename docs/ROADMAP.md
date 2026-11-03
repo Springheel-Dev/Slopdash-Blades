@@ -34,6 +34,13 @@ Agreed with the user on 2026-10-13. Nothing here is built yet unless marked.
 
 Also from the user (2026-10-15): the selected blade's label hides while a screen opens or closes over the blades *(done)*.
 
+## Next: the user's list (2026-11-03)
+
+1. **Trainers on and off, simply.** Switching a trainer on and off is awkward. In the game menu's Trainers, Y ("start with the game") should just say On / Off for the trainer and switch it, nothing more.
+2. **Launch games straight from the Game Library.** Games can't be launched at present without going into another menu. One button in the library (whatever the view) starts the highlighted game; the game menu stays on its own button.
+3. **File Manager names title ID folders.** A folder named by a title ID (`Content\0000000000000000\<TID>`, `Cache`, `Trainers\<TID>`, `cache\<TID>` and so on) shows the game's name beside it, from SlopDash's library and the catalog, so it's clear which game's folder you're opening.
+4. **The "xbox live" label on its blade tab sits too high** (the user, 2026-11-02), compared with the other tabs' labels: to check against 1888's own files before moving it, then retake the README's blade screenshots (01-05).
+
 ## Bugs
 
 - **RetroAchievements screen: the way back.** *(fixed in code 2026-10-15, blades1888.cpp Returning / ReturnFocus: still to check on the console)* B from it put the focus on the gamer card first, the blade closed, then the focus jumped back to RetroAchievements (blades1888.cpp: g_openedFocus and kRefocusTimer); the store's and the game menu's list screens open the same way (OpenFromBlades) and likely do the same. 1888's own screens (Console Settings) come back to their button directly.
