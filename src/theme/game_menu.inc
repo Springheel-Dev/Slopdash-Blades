@@ -572,8 +572,10 @@ private:
 };
 
 // --- Trainers (Aurora's kind: platform/trainers.h; in game:\Trainers\<TID>\) ------------
-// The game's trainers: A shows one's cheats, Y has it start with the game (one
-// at a time; Y again, not). Each is made for one build of the game (its title
+// The game's trainers: A shows one's cheats, Y switches it On or Off (On: it
+// starts with the game; one at a time). Every row says On or Off, and so does
+// the Y legend for the highlighted one (the user, 2026-11-03: "Turning off
+// trainers and on isn't easy. (Y) button ... should just say on/off"). Each is made for one build of the game (its title
 // update shows). The cheats screen: A switches a cheat on or off, X all off;
 // "button" cheats are used in the game with the trainer's own buttons.
 class CheatsScreen : public ListScreen
@@ -635,9 +637,9 @@ private:
 class TrainersScreen : public ListScreen
 {
 public:
-    TrainersScreen(unsigned tid) : m_tid(tid) {}
+    TrainersScreen(unsigned tid) : m_tid(tid), m_shown(0) {}
     const wchar_t* Header() { return L"Trainers"; }
-    const wchar_t* CurrentHeading() { return L"Starts With the Game"; }
+    const wchar_t* CurrentHeading() { return L"Trainer On"; }
     std::wstring Current()
     {
         for (size_t i = 0; i < m_found.size(); i++)
@@ -658,8 +660,8 @@ public:
                 row += L"  (Not a Trainer)";
             else if (t.fit == trainer::kWrongUpdate)
                 row += L"  (Needs " + t.info.UpdatesText() + L")";
-            else if (t.file == m_chosen)
-                row += L"  (On)";
+            else
+                row += t.file == m_chosen ? L"  (On)" : L"  (Off)";
             items.push_back(row);
         }
         if (items.empty())
@@ -682,6 +684,7 @@ public:
             s += L"Doesn't match this game's title update: it can't start with it.\r\n";
         else if (t.fit == trainer::kUnknownUpdate)
             s += L"This game's title update can't be told: it may not work.\r\n";
+        s += t.file == m_chosen ? L"On: it starts with the game. Y: Off.\r\n" : L"Off. Y: On.\r\n";
         if (trainers::AnyLoaded())
             s += L"A trainer is loaded until the console restarts.\r\n";
         std::wstring d = t.info.description;
@@ -700,7 +703,27 @@ public:
         }
         OpenListScreen(scene, new CheatsScreen(m_tid, m_found[i]));
     }
-    const wchar_t* YLabel() { return m_found.empty() ? NULL : L"Start With Game"; }
+    const wchar_t* YLabel()
+    {
+        if (m_found.empty())
+            return NULL;
+        int i = m_shown >= 0 && m_shown < (int)m_found.size() ? m_shown : 0;
+        return m_found[i].valid && m_found[i].file == m_chosen ? L"Turn Off" : L"Turn On";
+    }
+    // The Y legend follows the highlighted trainer.
+    void Preview(HXUIOBJ scene, int i)
+    {
+        m_shown = i;
+        HXUIOBJ y = Child(scene, L"legend_y");
+        bool any = i >= 0 && i < (int)m_found.size() && m_found[i].valid && m_found[i].fit != trainer::kWrongUpdate;
+        bool on = any && m_found[i].file == m_chosen;
+        if (y)
+        {
+            XuiControlSetText(y, on ? L"Turn Off" : L"Turn On");
+            XuiControlSetEnable(y, any || on);
+            XuiElementSetShow(y, any || on);
+        }
+    }
     void Y(HXUIOBJ scene, int i)
     {
         if (i < 0 || i >= (int)m_found.size() || !m_found[i].valid)
@@ -713,13 +736,14 @@ public:
         }
         trainers::Choose(m_tid, off ? "" : m_found[i].file);
         g_generation++;
-        SetStatus(scene, m_found[i].info.name + (off ? L" won't start with the game." : L" starts with the game."));
+        SetStatus(scene, m_found[i].info.name + (off ? L": Off" : L": On"));
     }
 
 private:
     unsigned m_tid;
     std::vector<trainers::Found> m_found;
     std::string m_chosen;
+    int m_shown;                    // the highlighted row (the Y legend's)
 };
 
 // --- File manager: copy, move, rename, delete (the user, 2026-10-22) -------------------
