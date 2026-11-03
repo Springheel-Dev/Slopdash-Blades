@@ -37,7 +37,7 @@ Also from the user (2026-10-15): the selected blade's label hides while a screen
 ## Next: the user's list (2026-11-03)
 
 1. **Trainers on and off, simply.** Switching a trainer on and off is awkward. In the game menu's Trainers, Y ("start with the game") should just say On / Off for the trainer and switch it, nothing more.
-2. **Launch games straight from the Game Library.** Games can't be launched at present without going into another menu. One button in the library (whatever the view) starts the highlighted game; the game menu stays on its own button.
+2. **Launch games straight from the Game Library.** Games can't be launched at present without going into another menu. One button in the library (whatever the view) starts the highlighted game; the game menu stays on its own button. *(built 2026-11-03: A starts the game in every view, X opens its menu, Back refreshes; the legends say so. Still to check on the console: A starting a game)*
 3. **File Manager names title ID folders.** A folder named by a title ID (`Content\0000000000000000\<TID>`, `Cache`, `Trainers\<TID>`, `cache\<TID>` and so on) shows the game's name beside it, from SlopDash's library and the catalog, so it's clear which game's folder you're opening.
 4. **The "xbox live" label on its blade tab sits too high** (the user, 2026-11-02), compared with the other tabs' labels: to check against 1888's own files before moving it, then retake the README's blade screenshots (01-05).
 
