@@ -23,7 +23,16 @@ The user's copy of the 9199 system update is read in place and never copied into
 | `$flash_nomni.xexp`, `$flash_nomnifwm.xexp` | 2.0.9199.0 | **2.0.8912.0** | not needed |
 | `$flash_XenonCLatin.xttp`, `$flash_XenonJKLatin.xttp` | font patches (`xttf` magic, not XEX2) | 1888's fonts | no tool yet |
 
-Every patch SlopDash needs is against **2.0.1888**, whose files the user already supplies for Blades: no other base is needed. Two faults in `xexpatch.py` on 9199's patches: the patched header's security info has load address 0 (header 0x10201, the image base, has the right one), and for hud and vk the resource table (0x2FF) reads 8 bytes off, so the script's resource dump fails or comes out empty. The images themselves patch.
+Every patch SlopDash needs is against **2.0.1888**, whose files the user already supplies for Blades: no other base is needed. Each 9199 patch's source digest matches the 6717 patch for the same module, so the base is the right one.
+
+**What `xexpatch.py` does with them** (2026-11-03): the images patch, and their XUIZ packages read. The patched *headers* don't come out right: the security info's load address is 0, and the resource table at 0x2FF is garbled (hud, vk, gamerprofile...).
+- The header delta is one LZX entry: 8 KB decoded against the 4 KB base header (hud: descriptor `old 0, new 0, 8192, 1500`).
+- Ruled out as the cause:
+  - the reference's placement: it now sits at the end of a zeroed window as in libmspack, and 6717's output is unchanged;
+  - a reference of only the source header size;
+  - a 16-bit chunk size before each frame (LZX DELTA style), which breaks the stream.
+- `xexpatch.py` now takes the load address from the image base (0x10201) and finds the packages by their XUIZ magic.
+- xam still fails its block hash: its data key is decrypted with the patched header's session key, so it's likely the same header fault. Open (question 9).
 
 ### The dashboard is XUI
 `$flash_dash.xex` holds 28 resources: 27 **XUIZ packages (version 1)** and the title's XDBF (FFFE07D1). Every scene in them is **XUIB version 5, tool version 0x000C**: the format and version of 1888's and 6717's scenes, and the XDK's own `XUI_VERSION` (`xuibase.h`). So the format is what SlopDash's XUI (the XDK's `xuirun.lib`, inside SlopDash's own title) already reads, with no upgrade step. 17559's system XUI (xam) reads only version 8; that matters for the Guide (section 3), not the dashboard.
@@ -33,32 +42,41 @@ The packages: `dashmain` (DashBkgnd, DashLoading, DashWaiting), `controlp` (the 
 `$flash_huduiskin.xex` holds four XUIZ packages: `skin` (the Guide's skin), `xam` (`hudbkgnd.xur`, `notifychat.xur`, HUD_open / HUD_close), `gamercrd` (`GamerCard.xur`, `markNXE.png`...) and `shrdres` (the shared images and button sounds behind `sharedres://`).
 
 - **Design canvas: 1280x720** (MobyRootScene and DashBkgnd: Width 1280, Height 720), not Blades' 1120x770.
-- **Locator transports in the scenes** (all 312, plus huduiskin's and hud's): `common://` 87, `sharedres://` 45, `xam://` 3, `controlpack://` 2 (DashBkgnd's `controlpack://aurascene.xur`), `file://` 2. Blades already resolves `common://` and `sharedres://` (`resources.cpp`); `controlpack://` and `xam://` are new, and which packages they name is in dash.xex's code (question 3).
+- **Locator transports in the scenes** (all 312, plus huduiskin's and hud's): `common://` 87, `sharedres://` 45, `xam://` 3, `controlpack://` 2 (DashBkgnd's `controlpack://aurascene.xur`), `file://` 2.
+- **What they resolve to** (dash.xex's XUI resource hook, `92140318`, 2026-11-03):
+  - `common://X` becomes `dashcommon.xzp` + X, and `controlpack://X` becomes `controlpack.xzp` + X. Both go through `921F4EB0`, which keeps the package name up to its `.` or 8 characters and formats `section://%X,%s#%s` (`92014258`): the module's own resources `dashcomm` and `controlp`. Blades' `common://` works the same way.
+  - `sharedres://X` goes to xam's export 796 (0x31C, the import thunk at `92740DD4`). In Blades that's the `shrdres` package (DECISIONS); in 9199 `shrdres` is in `$flash_huduiskin.xex`.
+  - `memorykey://` becomes `memory://%.*ws` (`921402B0`).
+  - Anything else, `xam://` included, returns E_NOTIMPL (`92140410`): it's left to XUI itself. Which package `xam://` names (3 uses: `PlayTimerIconSmall.png`...) is open; 9199 huduiskin's `xam` package holds `PlayTimerIconSmall.png`.
+- **Start-up** (partly read): dash.xex builds `dashmain.xzp`'s locator and creates `DashLoading.xur` first (`92142950`-`92142984`). Later steps load `controlpack://LegendScene.xur` (`92143518`) and `DashWaiting.xur` (`921435B4`). `DashBkgnd` is registered at `9213F0E8` as a class of its own, derived from `XuiPerspectiveScene` (its ObjectProc is at `9213D298`; the name and file sit at `9279F640`). The order after DashLoading isn't traced yet (question 3).
 - **The channels are data:** `homepage` holds `emb_homepage.xml` (the channel list: `defaultchannelid` XBOX360; Games, Video, Friends, Inside Xbox and Promotions as offline upsell scenes `EsOffline*`; Welcome), `xbox360channel.xml` (11 slots: DISK_IN_TRAY, GAMER_CARD, GAMES_LIBRARY, VIDEOLIBRARY, MUSICLIBRARY, PICTURELIBRARY, MEDIA_CENTER, MEDIA_ROOM, HDDVD_TRAY, SOLUTIONS, SETTINGS, each with its A action, e.g. `EcNavToGamesLibrary`), `communitychannel.xml`, `welcome.xml` and `config.xml`. dash.xex calls this system "epix" (`epix://xbox360channel.xml`). The channel strip itself (Moby / Rome) is code that reads these files.
 
-### Custom classes
-`tools/xurlearn.py` on all 27 packages (2026-11-03): **310 of 312 scenes decode** with the learned classes and 305 class overrides. The two that don't are `controlp#AuraScene.xur` ("garbage object at 0x22c3") and `controlp#PanelScene.xur` ("mask 0 doesn't match count 1 at 0x281"), both central to the channel view. The learner only tries string, unsigned and bool properties; these probably have others (question 4).
+### Custom classes: 9199 carries its own XUI
+**dash.xex has its own copy of XUI, newer than the XDK's.** It registers its built-in classes itself: XuiElement's children, XuiScene at `9218854C`, XuiShader at `92186310`... It builds every class's property definitions in code (GetPropDef functions, e.g. XuiShader's at `92183C90`, filling `92808938`).
 
-New classes that **the XDK's runtime doesn't have** (checked against `xuirun.lib`'s class names, 2026-11-03), learned from the scenes:
+`tools/xuicode.py` (2026-11-03) reads those registrations and definitions into a schema: 9199's own, by name and type. With it, **all 312 scenes decode** (`tools/xur.py`), AuraScene and PanelScene included. The schema is made on the PC from the user's dash.xex and isn't committed.
 
-| Class | Base | Stored properties | Used in |
+`xurlearn.py` alone had read 310: it guessed XuiShader's base wrong because its mask has 11 bits, and the learner stopped at 10. The learner now reads masks up to 16 bits, and with the 9199 schema it decodes 312 of 312, learning only the dashboard's own scene classes (148 overrides).
+
+Against the XDK's runtime schema (`tools/xui_schema.txt`), 9199's built-in classes keep the same properties in the same order and add some at the end: XuiButton (Press/Focus animation), XuiImage (`TextureSurfaceElement`), XuiList (`WrapBump`). The classes **the XDK's runtime doesn't have** (checked against `xuirun.lib`'s class names):
+
+| Class | Base | Properties (9199's own definitions) | Defined at |
 |---|---|---|---|
-| `XuiPerspectiveScene` | XuiScene | u32 | DashBkgnd's `backgroundScene`, AuraScene (17 scenes) |
-| `XuiShader` | XuiScene | none | AuraScene; the `.uxfx` effects (header `UXFX`, a `PC` and an `XB` section, D3D constant tables) |
-| `XuiTextureSurface` | XuiCanvas | none | PanelScene (15) |
-| `XuiAvatar` | XuiCanvas | bool, bool | GamerCardSlotScene and others (56) |
-| `XuiVariable` | XuiElement | string, u32, u32, u32 | controlp `Variables.xur` (40) |
-| `XuiHtmlElement`, `XuiHtmlPresenter` | XuiElement | string | MobyChannelScene's `Description`, subtitles |
-| `XuiVideo` | XuiElement | u32, u32, u32, bool | homepage `VideoScene` |
-| `AuraControl` | XuiElement | u32, u32, bool | homepage, arcade |
-| `MobyRootScene`, `RomeRootScene`, `MediaScene` | XuiTabScene | none | the navigation roots |
-| `DashScene`, `XuiGamerCard`, `LegacyControl`, `LiveVisionControl`, `ScriptScene`, `ScriptImage`, `ScriptList`, `VideoData`... | | | as in Blades: stand-ins first |
+| `XuiPerspectiveScene` | XuiScene | ProjectionScale, ProjectionCenterU, ProjectionCenterV (float) | `9217F508` |
+| `XuiShader` | XuiElement | Id, ShaderFile, TextureFileName, TextureSurfaceElement (string); WrapX, WrapY, BrushFlags (unsigned); CompositeEdge (float); ForceComposite (bool); EffectParams1-5 (vector) | `92183C90` |
+| `XuiTextureSurface` | XuiGroup | ShowSurface (bool) | `92183BD8` |
+| `XuiVariable` | XuiElement | Id (string), VectorVariable, FloatVariable, IntegerVariable | `92184168` |
+| `XuiAvatar` | XuiControl | UseActiveUserAvatar, EnableUserControl, QueueAnimation, PlayAnimation, UseCustomView, RenderView, CustomViewEyePosition / FocusPosition / UpDirection, ShowSelfShadow, ShowShadow, ShowCarryable, ShowHat | `92485418` |
+| `Xui3DScene` | XuiGroup | CameraElement, AmbientLight, SunLightDirection, SunLightColor | `92182E38` |
+| `Xui3DElement` | XuiElement | Id, Translation, Rotation, Scale, Pivot | `92183040` |
+| `Xui3DCamera`, `Xui3DMesh`, `Xui3DBone`, `Xui3DSkeleton` | Xui3DElement | FOV and Z range; mesh, texture, surface, skeleton; bones | `921832A0`, `921834C8`, `92183818` |
+| `XuiHtmlElement`, `XuiHtmlControl`, `XuiHtmlPresenter`, `XuiGamerCard`, `DashVideo`, `AuraControl`, `DashScene`, `Script*` | | | |
 
-A stand-in lets XUI load each of these, but what they draw (perspective, shaders, texture surfaces, avatars) was NXE's own code. It has to be read from dash.xex before it's built (question 5).
+A stand-in lets the XDK's XUI load each of these, but what they draw was 9199's own XUI code: perspective projection, compiled shaders (`.uxfx`: a `PC` and an `XB` section), drawing into a texture (XuiTextureSurface), the 3D scene and the avatar. Each has to be read from dash.xex and rebuilt in SlopDash (question 5).
 
 ### Avatars
 - **In 9199:** `AvatarEditor.xex` (16 MB: the avatar editor, its `.MsLiveAvatarAsset` animations and `Avatar_Music_*` sounds; it reads items from `%s/%08x/avataritems/%s.acp`), `AvatarMiniCreator.xex` (the avatar picker, `AvatarMiniCreator.xur`), `AvatarAssetPack.toc` (13.9 MB: a 20-byte hash, then version 1; the rest not read yet) and the dashboard's `XuiAvatar` element. Both avatar xexes import only xam and the kernel.
-- **From the console's own system:** the XDK's `xapilib.lib` imports xam's `XamAvatarInitialize`, `XamAvatarGetAssets`, `XamAvatarGetMetadataLocalUser` / `ByXuid` / `SignedOutProfile` / `Random`, `XamAvatarLoadAnimation`, `XamAvatarGenerateMipMaps` and `XamAvatarShutdown`: xam fetches avatar assets and metadata. The **renderer** (`XAvatarCreateRenderer` and the rest) is in `xavatar2.lib` (XDK docs: "Library: Use xavatar2.lib"). It isn't in the extracted `360Sync/xdk/lib/xbox`, but should be in the XDK installer (`360Sync/360Sync/XBOX360 SDK 21256.3.zip`, not extracted).
+- **From the console's own system:** the XDK's `xapilib.lib` imports xam's `XamAvatarInitialize`, `XamAvatarGetAssets`, `XamAvatarGetMetadataLocalUser` / `ByXuid` / `SignedOutProfile` / `Random`, `XamAvatarLoadAnimation`, `XamAvatarGenerateMipMaps` and `XamAvatarShutdown`: xam fetches avatar assets and metadata. The **renderer** (`XAvatarCreateRenderer` and the rest) is in `xavatar2.lib` (XDK docs: "Library: Use xavatar2.lib"). It was extracted 2026-11-03 (the user's go-ahead) from the installer's `6.cab` (`XDK\lib\xbox\xavatar2.lib`, 17,305,792 bytes) into `360Sync/xdk/lib/xbox`. Its headers `xavatar.h` and `xavatartypes.h` were already in `360Sync/xdk/include/xbox`.
 - **So the route:** the profile's own avatar from 17559's xam (metadata and assets), drawn by the XDK's renderer, placed where NXE's `XuiAvatar` elements are. That needs none of NXE's avatar files; they're for the editor and the picker. NXE's avatar lighting is in `Theme2/parameters.ini` (`AvatarLightingDirectional`, `AvatarLightingAmbient`).
 
 ### Themes
@@ -124,24 +142,33 @@ The theme id stays `nxe` (`platform/themes.cpp`), unavailable until its dashboar
 6. **The Guide**: 9199's hud and huduiskin through SlopGuide.
 7. **NXE's themes** (Theme0-2).
 
-## 6. Milestone 1: not started (2026-11-03)
+## 6. Milestone 1: blocked on 9199's own XUI classes (2026-11-03)
 
-The main scene can't be shown faithfully with what's known yet:
-- the channel view's two key scenes (AuraScene, PanelScene) don't decode yet;
-- five classes the main scenes use (XuiPerspectiveScene, XuiShader, XuiTextureSurface, XuiAvatar, XuiVariable) don't exist in the XDK's runtime, and what they draw is dash.xex code not yet read;
-- which scene dash.xex creates first, and what `controlpack://` names, is in its code.
+Done toward it:
+- every scene decodes, with 9199's own class definitions (`tools/xuicode.py`);
+- the transports are known (`common://`, `controlpack://`, `sharedres://`, `memorykey://`);
+- the first scene created is known (DashLoading);
+- `xavatar2.lib` is extracted.
 
-Showing MobyRootScene with plain stand-ins would be a look-alike, not NXE. The next steps, none needing the console:
-- (a) teach `xurlearn.py` float / colour / vector property types, and decode AuraScene and PanelScene;
-- (b) disassemble 9199's dash.xex (`tools/ppcdis.py`) for its start-up, the `controlpack://` / `xam://` transports and the five classes;
-- (c) fix `xexpatch.py`'s header faults and its xam case;
-- (d) extract `xavatar2.lib` from the XDK installer.
+**What blocks a faithful main screen:** the main screen is DashBkgnd (an `XuiPerspectiveScene` holding the Aura: `XuiShader` ripples and rings over figures) under the Moby / Rome channel strip. The strip's panels draw reflections through `XuiTextureSurface` + `XuiShader` (PanelScene). The XDK's XUI that SlopDash runs has none of these classes. Loaded with plain stand-ins, the scene would draw flat, with no perspective, no shader effects and no reflections, and the slots wouldn't be placed, since the Moby / Rome code places them. That's not NXE as it looked, so it isn't built yet.
+
+**What it takes**, each from dash.xex's code, cited as Blades' are:
+1. **XuiPerspectiveScene:** how ProjectionScale / CenterU / CenterV project its children. Its render path starts from the class registered at `92186044` (definitions `9217F508`).
+2. **XuiShader:** how a `.uxfx` file's `XB` section (compiled Xenon shaders with a D3D constant table) is bound, and what EffectParams1-5, CompositeEdge and ForceComposite feed it. Registered at `92186380`.
+3. **XuiTextureSurface:** drawing a group into a texture that XuiImage / XuiShader then use by `TextureSurfaceElement`. Registered at `921862C0`.
+4. **XuiVariable**, which the scenes' timelines animate (`Variables.xur`, 40 elements).
+5. **Moby / Rome:** the channel strip's layout and navigation over `emb_homepage.xml` (`CEpixHomePageScene`, `MobyRootScene` at `920276FC`, `RomeRootScene`).
+6. In SlopDash: stand-ins with behaviour for each class (as Blades' `blades1888.cpp` classes), drawing through D3D in XUI's render pass.
+
+This is the bulk of the NXE work: several sessions, not one. The first piece that can be built and checked alone is (1) + (4) with DashBkgnd's figures and images, but only once (1)'s projection has been read from the code.
+
+**How the files would reach the console for a test (no importer yet):** the theme pack layout of section 4: `Themes\nxe.pak` with the dash.xex packages (`dash/<resource>`) and huduiskin's (`huduiskin/<resource>`), built on the PC from the user's 9199 files by a tool like `themepak.py`. The main session copies it to `Usb:\Apps\SlopDash\Themes\`, and `ThemePack("nxe")` finds it.
 
 ## 7. Risks
 
 - **NXE's rendering classes are code.** Perspective, shaders (`.uxfx`), texture surfaces and avatars have to be rebuilt from dash.xex's disassembly. This is the bulk of the work.
 - **xam's patch:** without it, the `xam://` images and 9199 xam's own scenes are missing.
-- **Avatars** depend on `xavatar2.lib` from the installer, and on 17559's xam serving the profile's avatar to a homebrew title.
+- **Avatars** depend on `xavatar2.lib` (now extracted) and on 17559's xam serving the profile's avatar to a homebrew title.
 - **Memory:** 9199's dash.xex image is 15 MB (0xE63000 bytes); SlopDash would hold only its packages (about 6.4 MB), plus the library and XUI.
 - **Online-only screens** are shown as shipped, inert offline.
 - **Where the files sit:** `Assets/` is committed while the repo is private; the 9199 copy is only excluded locally (`.git/info/exclude`), so a fresh clone's `git add` or a `git add -f` could pick it up. The importer's test copy belongs in `ImporterAssets/input/nxe` (git-ignored).
@@ -149,14 +176,18 @@ Showing MobyRootScene with plain stand-ins would be a look-alike, not NXE. The n
 ## 8. Already built
 
 - `src/theme/nxe/nxe_dash.{h,cpp}`: `RunNxeDash`, a stub that logs and returns -1 so SlopDash runs Blades; called from `main.cpp` for `nxe`, which is never chosen while it's unavailable.
+- `tools/xuicode.py`: a module's own XUI classes and property definitions, as a schema.
+- `tools/xurlearn.py`: masks up to 16 bits. `tools/xexres.py` / `tools/xexpatch.py`: the LZX reference window, and the 9199 fallbacks.
 
 ## 9. Open questions
 
-1. Should the importer take the update as delivered (the `$SystemUpdate` folder, opened by the importer), the loose files from `Files/`, or both?
-2. Every patch NXE needs is against 2.0.1888, so NXE can't be built without Blades' 1888 files. Is that acceptable?
-3. (Code) What does dash.xex create first, and which packages do `controlpack://` and `xam://` name?
-4. (Files) What are the stored property types of AuraScene's and PanelScene's classes?
-5. (Code) What do XuiPerspectiveScene, XuiShader, XuiTextureSurface, XuiAvatar and XuiVariable draw or do?
-6. May `xavatar2.lib` be extracted from the XDK installer (`360Sync/360Sync/XBOX360 SDK 21256.3.zip`, 1.5 GB) into `360Sync/xdk/lib/xbox`, as the other extra libraries were?
-7. Avatar editing: is NXE's avatar editor (`AvatarEditor.xex`, a separate title) in scope, or only showing the profile's avatar?
+1. The importer: not now (the user, 2026-11-03).
+2. Answered 2026-11-03: building on the 1888 files is fine.
+3. (Code) The start-up order after DashLoading, and which package `xam://` names.
+4. Answered 2026-11-03 by `tools/xuicode.py`: the property types come from dash.xex's own definitions.
+5. (Code) How XuiPerspectiveScene, XuiShader, XuiTextureSurface, XuiVariable and the Moby / Rome strip draw and behave (section 6).
+6. Answered 2026-11-03: `xavatar2.lib` extracted.
+7. Answered 2026-11-03: the profile's avatar first; the editor waits.
 8. Answered 2026-11-03: the build (9199); avatars included; optional in the importer; its own Guide.
+9. (Tools) Why 9199's patched headers come out wrong (load address 0, the resource table garbled), and with them xam's data key.
+10. For the user: the faithful main screen needs 9199's 3D / shader / perspective XUI rebuilt in SlopDash from dash.xex's code, a multi-session job (section 6). Go ahead on that basis, piece by piece starting with XuiPerspectiveScene? (Running 9199's dash.xex itself on 17559 isn't an option the files support: 6717's dash.xex, launched on the console, stopped XBDM answering; DECISIONS, "Blades test 0.0.2".)
