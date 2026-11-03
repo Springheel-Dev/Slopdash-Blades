@@ -786,6 +786,17 @@ void RefreshLibrary(HXUIOBJ scene, bool rescan = true, int shown = 0)
         ApplyView(scene);                       // the view shows the new list
 }
 
+// X: the highlighted game's menu (Launch Game, achievements, saves, DLC, trainers...).
+void OpenSelectedGameMenu(HXUIOBJ obj)
+{
+    HXUIOBJ list = Descendant(obj, L"listTitles");
+    int item = list ? XuiListGetCurSel(list, NULL) : -1;
+    if (item < 0 || item >= (int)Games().size() || GetTickCount() - g_lastSettingsOpen <= 500)
+        return;
+    g_lastSettingsOpen = GetTickCount();        // (X arrives as a key and as the legend's press: one menu)
+    OpenGameMenu(obj, item);
+}
+
 HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     if (ViewMessage(obj, msg))
@@ -801,10 +812,14 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
                                                    L"Emulators" };     // (LibraryScope order)
         if (title && kHeaders[CurrentLibraryScope()])
             XuiControlSetText(title, kHeaders[CurrentLibraryScope()]);
+        // The buttons (the user, 2026-11-03: "Should be able to press a button
+        // from game library to launch without going into another menu"): A
+        // starts the game, X its menu (saves, DLC, trainers...), Back searches
+        // the drives again (Refresh, on X before).
         HXUIOBJ x = Child(obj, L"btnX");
         if (x)
         {
-            XuiControlSetText(x, L"Refresh");
+            XuiControlSetText(x, L"Game Menu");
             XuiControlSetEnable(x, TRUE);
             XuiElementSetShow(x, TRUE);
         }
@@ -854,6 +869,12 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
     else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_X)
     {
         // In case the legend button doesn't turn X into its own press.
+        OpenSelectedGameMenu(obj);
+        msg->bHandled = TRUE;
+    }
+    else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_BACK)
+    {
+        // A frame for "Refreshing..." to show; the scan runs on the next tick.
         HXUIOBJ totals = Descendant(obj, L"lblTotals");
         if (totals)
             XuiControlSetText(totals, L"Refreshing...");
@@ -911,17 +932,13 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         }
         else if (n->dwNotify == XN_PRESS && ElementId(n->hObjSource) == L"btnX")
         {
-            // A frame for "Refreshing..." to show; the scan runs on the next tick.
-            HXUIOBJ totals = Descendant(obj, L"lblTotals");
-            if (totals)
-                XuiControlSetText(totals, L"Refreshing...");
-            XuiSetTimer(obj, kRefreshTimer, 30);
+            OpenSelectedGameMenu(obj);
             msg->bHandled = TRUE;
         }
         else if (n->dwNotify == XN_PRESS &&
                  (Within(n->hObjSource, Descendant(obj, L"listTitles")) || ElementId(n->hObjSource) == L"btnA"))
         {
-            // A on a game opens its menu (Launch Game, achievements, saves...).
+            // A on a game starts it (its menu is on X).
             HXUIOBJ list = Descendant(obj, L"listTitles");
             int item = list ? XuiListGetCurSel(list, NULL) : -1;
             const std::vector<library::Game>& games = Games();
@@ -930,8 +947,8 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
                 msg->bHandled = TRUE;
                 if (GetTickCount() - g_lastSettingsOpen > 500)
                 {
-                    g_lastSettingsOpen = GetTickCount();    // A arrives twice (list and legend): one menu
-                    OpenGameMenu(obj, item);
+                    g_lastSettingsOpen = GetTickCount();    // A arrives twice (list and legend): once
+                    LaunchGame(games[item]);                // (returns only if it failed)
                 }
             }
         }
