@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import xur  # noqa: E402
 
 TYPES = [xur.STRING, xur.UINT, xur.BOOL]        # value sizes 2, 4, 1
-MAX_BITS = 10
+MAX_BITS = 16                   # a two-byte mask: 9199 dash.xex XuiShader sets property 10
 
 
 def read_xurs(path):
