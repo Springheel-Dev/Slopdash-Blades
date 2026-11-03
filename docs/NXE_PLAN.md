@@ -1,104 +1,162 @@
 # New Xbox Experience (NXE) theme: plan
 
-SlopDash's third theme: the Xbox 360 dashboard of November 2008, the New Xbox Experience. Written 2026-11-03, before any NXE file has been looked at. Everything below that is about NXE itself is either from a file in the project folders (cited) or listed as an open question at the end. The rules are Blades' (docs/BLADES1888.md): the look and behaviour come only from the user's own NXE files, read by the importer; SlopDash ships none of them; nothing is invented.
+SlopDash's third theme: the Xbox 360's New Xbox Experience dashboard, built from **2.0.9199 (June 2010)**, the user's choice (2026-11-03): the most feature-rich release with the classic NXE look. The rules are Blades' (docs/BLADES1888.md): the look and behaviour come only from the user's own files, read by the importer; SlopDash ships none of them; nothing is invented. Where something isn't known from a file, it's an open question (section 9).
 
-## 1. What's in the project folders (searched 2026-11-03)
+The user's answers (2026-11-03): avatars are in the first version ("Avatars are a functional aspect of NXE, they should be included"); NXE is optional in the importer, like the Original Xbox theme; NXE has its own Guide.
 
-Searched: `RetroDash` (with `Assets/` and `ImporterAssets/`) and `360Sync` (with `xdk/`).
+## 1. The user's 9199 files
 
-- **No NXE dashboard file.** There's no NXE-era `dash.xex`, `xam.xex`, skin, `.xzp`, system update or font. What is there:
-  - 2.0.1888: `Assets/2.0.1888.0FS/1888.FS`, `Assets/MicrosoftMajorDevBuild 2.0.1888.0`, `ImporterAssets/input/1888`;
-  - 2.0.6717: the system update `Assets/2.0.6717.0/2.0.6717.0/$SystemUpdate/su20076000_00000000` and `ImporterAssets/input/6717/dash.xex`;
-  - 2.0.17559 (Metro, not NXE): `createprofile.xex`, `gamerprofile.xex`, `vk.xex` and scenes in `Assets/17559`;
-  - the Original Xbox 5960 dashboard (`Assets/XboxDashboard5960`).
-- **The XDK's own documentation of NXE** (`360Sync/xdk/doc/x/GPDoc_594631502_Xbox360DevelopmentKit_20_en-us/xlast_content_packages_newxboxexp_assets.htm`): every game made after the November 2008 XDK carries, at its disc's root, a PIRS content package named `nxeart` holding `nxeslot.jpg` (420x320, the "Disc-in-Tray slot" image) and `nxebg.jpg` (1920x1080, the title's background), shown in the "My Xbox" channel of the NXE dashboard. These are the games' files, not the dashboard's: SlopDash can read them from the user's own games (`src/core/stfs.cpp` already reads STFS packages).
-- **Avatars in the XDK:** the docs describe the title-side avatar API (`XAvatarInitialize`, `XAvatarCreateRenderer`, `XAvatarGetMetadataLocalUser`...), but the extracted libraries (`360Sync/xdk/lib/xbox`) have no avatar library yet.
+The user's copy of the 9199 system update is read in place and never copied into the repo or committed: `Assets/SystemUpdate_9199/` in the main checkout (excluded locally). `$SystemUpdate_9199/` holds the packages as delivered (`su20076000_00000000`, "System Update", PIRS; `FFFE07DF00000001`-`7`; `584E07D200000000`, "Community Games Player Pack"); `Files/` holds their contents (66 files). Read 2026-11-03 with `tools/xexres.py`, `tools/xzp.py`, `tools/xexpatch.py`, `tools/xur.py` and `tools/xurlearn.py`; all output stayed in a scratch folder outside the repo.
 
-## 2. Which NXE build
+### Whole files and patches
+- **Whole:** `$flash_dash.xex` (4.8 MB, image 0x92000000, imports only xam.xex and xboxkrnl.exe), `$flash_huduiskin.xex`, `$flash_systemupdate.xex`, `$flash_ximecore.xex`, `$install_extender.xex`, and from the other packages `AvatarEditor.xex`, `AvatarMiniCreator.xex`, `Friends.xex`, `Party.xex`, `Marketplace.xex`, `Quickchat.xex`, `Voicemail.xex`, `Feedback.xex`, `XMsgr.xex`, `LivePack.xex`, `titlelauncher.xex`, `AvatarAssetPack.toc`, `mediasite.xzp`, `Theme0`-`Theme2`, `runtime/` (the XNA / .NET runtime for community games).
+- **Patches** (each patch's delta descriptor, header 0x5FF, gives its target and source version):
 
-The theme should come from one NXE build. 2.0.7357 is the November 2008 release; later NXE builds exist. Which one the theme recreates is the user's choice (question 1). What it takes depends on how the user has it:
+| Patch | Target | Source (the base the user must supply) | `tools/xexpatch.py` on 1888's file |
+|---|---|---|---|
+| `$flash_xam.xexp` | 2.0.9199.0 | 2.0.1888.0 `xam.xex` | **fails**: "block hash mismatch at 0x0" (as 6717's xam does) |
+| `$flash_hud.xexp` | 2.0.9199.0 | 2.0.1888.0 `hud.xex` | the image patches; its XUIZ package (165 KB, 17 scenes) is in the image at 0x17000 |
+| `$flash_signin.xexp`, `$flash_vk.xexp` | 2.0.9199.0 | 2.0.1888.0 | the image patches; XUIZ at 0x10000 / 0x12000 |
+| `$flash_gamerprofile`, `createprofile`, `deviceselector`, `minimediaplayer` `.xexp` | 2.0.9199.0 | 2.0.1888.0 | the image patches; the resource table can't be read (below) |
+| `$flash_bootanim`, `updater`, `mfgbootlauncher`, `ximedic` `.xexp` | 2.0.9199.0 | 2.0.1888.0 | not needed |
+| `$flash_aac.xexp` | 2.0.9199.0 | 2.0.1888.0 `aac.xex` (not in the 1888 set) | not needed |
+| `$flash_nomni.xexp`, `$flash_nomnifwm.xexp` | 2.0.9199.0 | **2.0.8912.0** | not needed |
+| `$flash_XenonCLatin.xttp`, `$flash_XenonJKLatin.xttp` | font patches (`xttf` magic, not XEX2) | 1888's fonts | no tool yet |
 
-- **As a system update package** (`$SystemUpdate\su20076000_00000000`, as 6717's): 6717's package, opened with `tools/stfs.py`, holds `$flash_dash.xex` whole (4.4 MB), every other module as an XEX delta (`$flash_xam.xexp`, `$flash_hud.xexp`, `$flash_huduiskin.xexp`, ... 21 of them) against 2.0.1888, the fonts as deltas (`$flash_XenonCLatin.xttp`), and the kernel (`xboxupd.bin`). If an NXE package has the same shape (not checked: question 2), its dash.xex comes out as it is, and its xam / hud / huduiskin from 1888's with `tools/xexpatch.py`. The user already supplies 1888's. Known gap: `xexpatch.py` patches hud and huduiskin cleanly but still fails on 6717's xam (DECISIONS, The Guide).
-- **As loose files** (a console's or a backup's flash): `dash.xex`, `xam.xex`, `hud.xex`, `huduiskin.xex` ... directly, read as 1888's are.
+Every patch SlopDash needs is against **2.0.1888**, whose files the user already supplies for Blades: no other base is needed. Two faults in `xexpatch.py` on 9199's patches: the patched header's security info has load address 0 (header 0x10201, the image base, has the right one), and for hud and vk the resource table (0x2FF) reads 8 bytes off, so the script's resource dump fails or comes out empty. The images themselves patch.
 
-## 3. Files the user supplies (for the importer's checklist)
+### The dashboard is XUI
+`$flash_dash.xex` holds 28 resources: 27 **XUIZ packages (version 1)** and the title's XDBF (FFFE07D1). Every scene in them is **XUIB version 5, tool version 0x000C**: the format and version of 1888's and 6717's scenes, and the XDK's own `XUI_VERSION` (`xuibase.h`). So the format is what SlopDash's XUI (the XDK's `xuirun.lib`, inside SlopDash's own title) already reads, with no upgrade step. 17559's system XUI (xam) reads only version 8; that matters for the Guide (section 3), not the dashboard.
 
-Provisional: the names are 1888's, since NXE's own module list hasn't been seen. The list is fixed once the files are in hand (`importer/make_manifest.py` FILES, a new set `nxe`, its SHA-1s from the known-good copy in `ImporterAssets/input/nxe`).
+The packages: `dashmain` (DashBkgnd, DashLoading, DashWaiting), `controlp` (the channel navigation: MobyRootScene, MobyChannelScene, RomeRootScene, RomeOverlayScene, AuraScene, PanelScene, LegendScene, Variables; the sounds `snd_channelup/down`, `snd_panelleft/right`, `snd_panelfold/unfold`, `snd_transitioninto/from`, `snd_buttonselect/back`; four `.uxfx` shader effects), `slots` (the tiles: TraySlotScene, GamesSlotScene, GamerCardSlotScene, VideoSlotScene, MusicSlotScene, PhotosSlotScene, SettingsSlotScene, MediaCenterSlotScene, HdDvdTraySlotScene, MediaRoomSlotScene, GamerCardSlotContainerScene), `homepage` (the channel definitions, below), `dashuisk` (the skin, `skin.xur`, 581 KB), `games`, `arcade`, `gamer`, `gamercar`, `consoles`, `memory`, `network`, `music`, `pictures`, `videos`, `dvd`, `iptv`, `messenge`, `accountm`, `download`, `firstrun`, `noobe`, `parental`, `signin`, `signupbo`, `thermal`, `dashcomm`, and `neon` (`modules.ox`, format unknown, and one JPEG). 312 scenes in all.
 
-| File | Need | What for |
-|---|---|---|
-| `dash.xex` (NXE build) | required | The dashboard: its channels, scenes, skin, sounds |
-| `xam.xex` (NXE build) | required | Shared images and sounds the dashboard's scenes name (1888's used `sharedres://` from xam), the Guide's frame |
-| `hud.xex`, `huduiskin.xex` (NXE build) | recommended | The NXE Guide (the console's Guide, as SlopGuide does for 1888) |
-| the NXE system update package | instead of the above | when the user has the update rather than loose files (section 2) |
-| fonts (if the NXE build's differ from 1888's) | recommended | as `xenonclatin.xtt` for Blades |
-| any other module the NXE dash.xex loads (avatar editor, sign-in...) | to find out | from dash.xex's imports and locators |
+`$flash_huduiskin.xex` holds four XUIZ packages: `skin` (the Guide's skin), `xam` (`hudbkgnd.xur`, `notifychat.xur`, HUD_open / HUD_close), `gamercrd` (`GamerCard.xur`, `markNXE.png`...) and `shrdres` (the shared images and button sounds behind `sharedres://`).
 
-The importer keeps the same rules: recognised by content, any folders or zips, never edits launch.ini, ships nothing. NXE would be optional, like the Original Xbox theme: without its files, everything else still builds.
+- **Design canvas: 1280x720** (MobyRootScene and DashBkgnd: Width 1280, Height 720), not Blades' 1120x770.
+- **Locator transports in the scenes** (all 312, plus huduiskin's and hud's): `common://` 87, `sharedres://` 45, `xam://` 3, `controlpack://` 2 (DashBkgnd's `controlpack://aurascene.xur`), `file://` 2. Blades already resolves `common://` and `sharedres://` (`resources.cpp`); `controlpack://` and `xam://` are new, and which packages they name is in dash.xex's code (question 3).
+- **The channels are data:** `homepage` holds `emb_homepage.xml` (the channel list: `defaultchannelid` XBOX360; Games, Video, Friends, Inside Xbox and Promotions as offline upsell scenes `EsOffline*`; Welcome), `xbox360channel.xml` (11 slots: DISK_IN_TRAY, GAMER_CARD, GAMES_LIBRARY, VIDEOLIBRARY, MUSICLIBRARY, PICTURELIBRARY, MEDIA_CENTER, MEDIA_ROOM, HDDVD_TRAY, SOLUTIONS, SETTINGS, each with its A action, e.g. `EcNavToGamesLibrary`), `communitychannel.xml`, `welcome.xml` and `config.xml`. dash.xex calls this system "epix" (`epix://xbox360channel.xml`). The channel strip itself (Moby / Rome) is code that reads these files.
 
-## 4. How Blades is built, and what carries over
+### Custom classes
+`tools/xurlearn.py` on all 27 packages (2026-11-03): **310 of 312 scenes decode** with the learned classes and 305 class overrides. The two that don't are `controlp#AuraScene.xur` ("garbage object at 0x22c3") and `controlp#PanelScene.xur` ("mask 0 doesn't match count 1 at 0x281"), both central to the channel view. The learner only tries string, unsigned and bool properties; these probably have others (question 4).
 
-| Blades piece | What it does | For NXE |
-|---|---|---|
-| `src/core/xex.cpp`, `tools/xexres.py` | Decrypts and unpacks a retail .xex (AES, LZX with E8 translation) and lists its resources (header 0x2FF) | Should work as it is: 1888's system modules and 6717's dash.xex both read. To check on NXE's files. |
-| `tools/stfs.py`, `tools/xexpatch.py` | Opens a system update; applies its XEX deltas to 1888's | Reusable if NXE comes as an update (section 2). xam's delta is the known gap. |
-| `src/core/xzp.cpp`, `tools/xzp.py` | Reads XUIZ packages (the resources inside dash.xex) | Reusable if NXE's resources are XUIZ packages too (question 4). |
-| `src/core/xur.cpp` `Upgrade1888` | Renumbers 1888's XuiControl properties (1888 lacks NavTabForward / NavTabBackward) | Probably not needed: 6717's scenes (2006) already load in the XDK's XUI runtime unchanged (`LoadDashboard`, DECISIONS "Blades test 0.0.2": XUIB version 5, tool version 0x000C = the XDK's `XUI_VERSION`). NXE is later still. To confirm by reading NXE's scenes with `tools/xur.py`. |
-| `tools/xurlearn.py`, `tools/gen_classes.py`, `src/platform/stand_ins.cpp` | Learns every custom class's stored properties from the scenes, generates stand-ins so XUI can load them | Reusable as it is: run on NXE's scenes gives `tools/nxe_classes.json` and `src/theme/nxe_classes.inc`. |
-| `src/core/pak.cpp`, `tools/themepak.py` | One theme pack per theme (`Themes\<id>.pak`), looked for by `ThemePack(id)` | Reusable: `Themes\nxe.pak`, entries `<module>/<resource>`. |
-| `src/platform/resources.cpp` | Holds the packages in memory; resolves `section://`, `common://`, `sharedres://` and `memory://` locators | The core is reusable. The transports NXE's scenes use have to be read from them (question 5). Today it holds one dashboard's globals (`g_modules`, `g_pack`); fine, since SlopDash runs one theme per run. |
-| `src/theme/blades1888.cpp` | The dashboard's own classes with behaviour (DashScene, the blades, the library lists) | Not reusable as code: NXE's classes are its own. The library, scanner, launcher, settings, store and file manager underneath (`src/platform/*`, `src/core/*`) are theme-independent and are reused as they are. |
-| `plugin/` (SlopGuide), `tools/guide1888.py`, `tools/xur5to8.py` | The 1888 Guide inside the console's own 17559 Guide: scenes converted to XUIB version 8 (the only one 17559 xam reads), its skin per theme (`game:\Guide\<theme>\skin.xzp`, `platform/themes.cpp`) | The mechanism is reusable for an NXE Guide. The conversion works on version 5 scenes; NXE's version is to be read from its files. |
-| `src/theme/xbox/` | The Original Xbox theme: its own D3D engine, its own loop, run from `main.cpp` before XUI starts | The model for the folder layout only. If NXE is XUI (likely, as 1888 and 6717 are: question 3), it runs in `main.cpp`'s XUI host as Blades does, not in an engine of its own. |
+New classes that **the XDK's runtime doesn't have** (checked against `xuirun.lib`'s class names, 2026-11-03), learned from the scenes:
 
-Also reusable without change: the game library (`core/library`, `platform/scanner`), covers and names (`platform/fetcher`, `core/catalog`), launching, profiles, achievements, settings, the theme switch (`platform/themes.cpp`), and the games' own `nxeart` packages (section 1) for the library's tiles.
+| Class | Base | Stored properties | Used in |
+|---|---|---|---|
+| `XuiPerspectiveScene` | XuiScene | u32 | DashBkgnd's `backgroundScene`, AuraScene (17 scenes) |
+| `XuiShader` | XuiScene | none | AuraScene; the `.uxfx` effects (header `UXFX`, a `PC` and an `XB` section, D3D constant tables) |
+| `XuiTextureSurface` | XuiCanvas | none | PanelScene (15) |
+| `XuiAvatar` | XuiCanvas | bool, bool | GamerCardSlotScene and others (56) |
+| `XuiVariable` | XuiElement | string, u32, u32, u32 | controlp `Variables.xur` (40) |
+| `XuiHtmlElement`, `XuiHtmlPresenter` | XuiElement | string | MobyChannelScene's `Description`, subtitles |
+| `XuiVideo` | XuiElement | u32, u32, u32, bool | homepage `VideoScene` |
+| `AuraControl` | XuiElement | u32, u32, bool | homepage, arcade |
+| `MobyRootScene`, `RomeRootScene`, `MediaScene` | XuiTabScene | none | the navigation roots |
+| `DashScene`, `XuiGamerCard`, `LegacyControl`, `LiveVisionControl`, `ScriptScene`, `ScriptImage`, `ScriptList`, `VideoData`... | | | as in Blades: stand-ins first |
 
-## 5. Architecture
+A stand-in lets XUI load each of these, but what they draw (perspective, shaders, texture surfaces, avatars) was NXE's own code. It has to be read from dash.xex before it's built (question 5).
+
+### Avatars
+- **In 9199:** `AvatarEditor.xex` (16 MB: the avatar editor, its `.MsLiveAvatarAsset` animations and `Avatar_Music_*` sounds; it reads items from `%s/%08x/avataritems/%s.acp`), `AvatarMiniCreator.xex` (the avatar picker, `AvatarMiniCreator.xur`), `AvatarAssetPack.toc` (13.9 MB: a 20-byte hash, then version 1; the rest not read yet) and the dashboard's `XuiAvatar` element. Both avatar xexes import only xam and the kernel.
+- **From the console's own system:** the XDK's `xapilib.lib` imports xam's `XamAvatarInitialize`, `XamAvatarGetAssets`, `XamAvatarGetMetadataLocalUser` / `ByXuid` / `SignedOutProfile` / `Random`, `XamAvatarLoadAnimation`, `XamAvatarGenerateMipMaps` and `XamAvatarShutdown`: xam fetches avatar assets and metadata. The **renderer** (`XAvatarCreateRenderer` and the rest) is in `xavatar2.lib` (XDK docs: "Library: Use xavatar2.lib"). It isn't in the extracted `360Sync/xdk/lib/xbox`, but should be in the XDK installer (`360Sync/360Sync/XBOX360 SDK 21256.3.zip`, not extracted).
+- **So the route:** the profile's own avatar from 17559's xam (metadata and assets), drawn by the XDK's renderer, placed where NXE's `XuiAvatar` elements are. That needs none of NXE's avatar files; they're for the editor and the picker. NXE's avatar lighting is in `Theme2/parameters.ini` (`AvatarLightingDirectional`, `AvatarLightingAmbient`).
+
+### Themes
+`Theme0` (four JPEG wallpapers), `Theme1` and `Theme2` (layered backgrounds `BackgroundLayer*`, `MidgroundLayer*`, `ForegroundLayer*`, `BannerLayer*`, `ChannelBackgroundBanner.png`, `Wallpaper*`, and `parameters.ini`: `SphereColor=3` / `SphereColor=2`, plus Theme2's avatar lighting) are NXE's built-in themes. How the layers are drawn is in dash.xex.
+
+## 2. Files the user supplies (importer checklist, set `nxe`, optional)
+
+Recognised by SHA-1 from the user's 9199 copy (`importer/make_manifest.py`: a new set `nxe`, its known-good copy in `ImporterAssets/input/nxe`). The names are as the update has them (`Files/`).
+
+| File | Need | What for | Base |
+|---|---|---|---|
+| `$flash_dash.xex` | required | The dashboard: channels, tiles, skin, every screen | |
+| `$flash_huduiskin.xex` | required | `sharedres://` images and sounds, the gamer card, the Guide's skin and frame | |
+| `$flash_hud.xexp` | required for the Guide | The Guide's screens | 1888 `hud.xex` (already required for Blades) |
+| `$flash_xam.xexp` | recommended | xam's own 9199 scenes and images (`xam://`) | 1888 `xam.xex` (already required). Needs `xexpatch.py` fixed first |
+| `$flash_signin.xexp`, `$flash_vk.xexp`, `$flash_gamerprofile.xexp`, `$flash_createprofile.xexp`, `$flash_deviceselector.xexp`, `$flash_minimediaplayer.xexp` | recommended | Sign in, keyboard, profile, device selector, music player | the 1888 files of the same names (already required or recommended) |
+| `$flash_XenonCLatin.xttp` | recommended | 9199's font | 1888 `xenonclatin.xtt` (recommended for Blades). Needs a font patcher |
+| `AvatarMiniCreator.xex`, `AvatarEditor.xex` | recommended | Choosing and editing an avatar | |
+| `Theme0`, `Theme1`, `Theme2` folders | recommended | NXE's built-in themes | |
+| `Friends.xex`, `Party.xex`, `Marketplace.xex`, `Quickchat.xex`, `Voicemail.xex`, `Feedback.xex`, `XMsgr.xex` | optional | Xbox LIVE screens, shown as shipped, inert offline | |
+
+Or the update as delivered (`$SystemUpdate\su20076000_00000000` plus the `FFFE07DF0000000x` packages), opened by the importer itself with `tools/stfs.py` (question 1). Not needed: the kernel (`xboxupd.bin`), `runtime/`, `MigrationVideo.wmv`, `LivePack.xex`, `titlelauncher.xex`, the IME files, `nomni`, `aac`, the certificates.
+
+## 3. How Blades is built, and what carries over
+
+| Blades piece | For NXE (from the 9199 files) |
+|---|---|
+| `core/xex.cpp`, `tools/xexres.py` | Read 9199's dash.xex and huduiskin.xex as they are (2026-11-03). |
+| `tools/xexpatch.py` | Patches hud, signin, vk and the rest from 1888; two header faults to fix; xam fails (as 6717's did). |
+| `core/xzp.cpp`, `tools/xzp.py` | Read every 9199 package (XUIZ version 1, UTF-16 names, as 1888's). |
+| `core/xur.cpp` `Upgrade1888` | Not needed: 9199's scenes are the XDK runtime's own version. |
+| `tools/xurlearn.py`, `gen_classes.py`, `platform/stand_ins.cpp` | 310 of 312 scenes as they are; the learner needs float / colour / vector property types for AuraScene and PanelScene. |
+| `core/pak.cpp`, `tools/themepak.py` | `Themes\nxe.pak`: `dash/<resource>`, `huduiskin/<resource>`, `hud/hud`... |
+| `platform/resources.cpp` | `common://` and `sharedres://` as for Blades; `controlpack://` and `xam://` added once their packages are known. |
+| `theme/blades1888.cpp` | Not reusable as code: NXE's classes with behaviour are new (`src/theme/nxe/`). |
+| `plugin/` (SlopGuide), `tools/xur5to8.py`, `tools/guide1888.py` | The NXE Guide: 9199's hud and huduiskin scenes are version 5, so they go through `xur5to8.py` as 1888's do. |
+| library, launcher, profiles, settings, store, file manager | As they are. |
+
+**Class tables stay out of the repo.** Blades' learned class tables are committed (`tools/blades1888_classes.json`). For NXE nothing extracted from the 9199 files is committed, so the importer learns NXE's classes on the user's PC and writes the table into `nxe.pak` (an entry `classes`), and SlopDash registers its stand-ins from the pack at start-up instead of from a generated `.inc`.
+
+## 4. Architecture
 
 ```
 src/theme/nxe/
-  nxe_dash.h / .cpp     the theme's entry point; later its custom classes with behaviour
-                        (what blades1888.cpp is for Blades)
-  nxe_classes.inc       generated stand-ins (tools/gen_classes.py on tools/nxe_classes.json)
-  *.inc                 screens, as Blades' are split (library, settings, ...)
-src/platform/resources.cpp   LoadDashboardNxePack(): the pack's packages, scenes upgraded only if needed
-src/platform/main.cpp        "nxe": load the pack, register its classes, run its first scene in the XUI host
-tools/nxepak.py (or themepak.py --nxe)   the importer's step: NXE's modules -> Themes\nxe.pak
-importer/                    a new optional set "nxe" in make_manifest.py / manifest.json / pipeline.py
+  nxe_dash.h / .cpp     the entry point (a stub, 2026-11-03); later the classes with behaviour
+  *.inc                 screens: channels, slots, library, settings
+src/platform/resources.cpp   LoadDashboardNxePack(): the pack's packages, the transports above
+src/platform/stand_ins.cpp   stand-ins from a table read at run time (the pack's "classes")
+src/platform/main.cpp        "nxe": the pack, its stand-ins, its first scene, in the XUI host as Blades
+tools/nxepak.py              the importer's step: 9199's files (and 1888's bases) -> Themes\nxe.pak
+importer/                    the optional set "nxe"
 ```
 
-The theme id stays `nxe` (`platform/themes.cpp`), marked unavailable until its dashboard runs. If its files aren't there, SlopDash says so and runs Blades, as the Original Xbox theme does.
+The theme id stays `nxe` (`platform/themes.cpp`), unavailable until its dashboard runs. Without its files SlopDash runs Blades.
 
-## 6. Screens, in order
+## 5. Screens, in order
 
-Each named only as far as the files are known; the scenes' real names come from NXE's dash.xex.
+1. **The first scene on screen.** DashBkgnd (XuiPerspectiveScene, the Aura behind it) and MobyRootScene (legends A, B, X, Y) with stand-ins, at 1280x720. What dash.xex creates first, and in what order, is code (question 3).
+2. **The channels and slots** from `emb_homepage.xml` / `xbox360channel.xml`: the Xbox 360 channel's 11 slots, the slot scenes from `slots`, MobyChannelScene's channel names (Prev1, Current, Next1-6), the channel sounds. Disc in Tray uses the game's own `nxeart` (`nxeslot.jpg`, `nxebg.jpg`; XDK `xlast_content_packages_newxboxexp_assets.htm`).
+3. **The game library** (`EcNavToGamesLibrary`; `arcade`'s ArcadeFilterScene, TitleDetailsRomeScene...), from SlopDash's library.
+4. **Avatars**: the gamer card slot's `XuiAvatar` (section 1, Avatars).
+5. **Settings** (the `SETTINGS` slot, `consoles`), with System > Themes back to Blades.
+6. **The Guide**: 9199's hud and huduiskin through SlopGuide.
+7. **NXE's themes** (Theme0-2).
 
-1. **Load and show the first scene.** NXE's main scene and skin from the pack, with stand-ins, on screen, controller navigating. The first milestone, as Blades' 0.0.12 was.
-2. **The channels and their tiles** (the "My Xbox" channel the XDK names): the main navigation, with the disc-in-tray slot filled from the game's own `nxeslot.jpg` and its `nxebg.jpg` behind.
-3. **The game library** (NXE's own game list screen, whichever scene dash.xex has for it): filled from SlopDash's library, launching through `platform/launcher`.
-4. **System settings**: NXE's own screens over the same settings Blades' Console Settings change (`platform/xconfig`), with System > Themes back to Blades.
-5. **The Guide**: NXE's hud / huduiskin in the console's Guide, through SlopGuide, after the dashboard works.
-6. **Avatars**: in the first version (the user, 2026-11-03: "Avatars are a functional aspect of NXE, they should be included"). After the channels work; how they're drawn depends on what NXE's files and the console's system code provide (the XDK has the XAvatar* docs but no avatar library).
+## 6. Milestone 1: not started (2026-11-03)
+
+The main scene can't be shown faithfully with what's known yet:
+- the channel view's two key scenes (AuraScene, PanelScene) don't decode yet;
+- five classes the main scenes use (XuiPerspectiveScene, XuiShader, XuiTextureSurface, XuiAvatar, XuiVariable) don't exist in the XDK's runtime, and what they draw is dash.xex code not yet read;
+- which scene dash.xex creates first, and what `controlpack://` names, is in its code.
+
+Showing MobyRootScene with plain stand-ins would be a look-alike, not NXE. The next steps, none needing the console:
+- (a) teach `xurlearn.py` float / colour / vector property types, and decode AuraScene and PanelScene;
+- (b) disassemble 9199's dash.xex (`tools/ppcdis.py`) for its start-up, the `controlpack://` / `xam://` transports and the five classes;
+- (c) fix `xexpatch.py`'s header faults and its xam case;
+- (d) extract `xavatar2.lib` from the XDK installer.
 
 ## 7. Risks
 
-- **NXE may not be all XUI scenes.** Its channel motion or avatars may be code in dash.xex or xam, as the Original Xbox dashboard's 3D was code. What's code has to be read from the disassembly (as Blades' view transform was from 1888's), which is slower than scenes.
-- **XUI version.** If NXE's scenes use a version or class layout the XDK's runtime (21256) refuses, they need an upgrade step like `Upgrade1888` (or a down-conversion, the reverse of `xur5to8.py`).
-- **Custom classes:** Blades had 303 (14 with stored properties); NXE may have more. The stand-in generator handles any number, but each class with behaviour is work.
-- **The system update route** depends on `xexpatch.py` patching NXE's xam, which fails today for 6717's.
-- **Memory:** 6717's dash.xex is 4.4 MB; NXE's size is unknown. SlopDash also holds the library and XUI. To measure once the files are in.
-- **Avatars:** the title-side API's library isn't in the extracted XDK; the console (17559) has its own avatar system, which may or may not match what NXE drew.
-- **Online-only screens** (Marketplace, Netflix, parties...) are shown as shipped and inert offline, as Blades' are.
-- **Where the files sit on the PC.** `Assets/` is committed while the repo is private (`.gitignore`); NXE files must not go there. The test copy belongs in `ImporterAssets/input/nxe` (git-ignored), as 1888's and 6717's do.
+- **NXE's rendering classes are code.** Perspective, shaders (`.uxfx`), texture surfaces and avatars have to be rebuilt from dash.xex's disassembly. This is the bulk of the work.
+- **xam's patch:** without it, the `xam://` images and 9199 xam's own scenes are missing.
+- **Avatars** depend on `xavatar2.lib` from the installer, and on 17559's xam serving the profile's avatar to a homebrew title.
+- **Memory:** 9199's dash.xex image is 15 MB (0xE63000 bytes); SlopDash would hold only its packages (about 6.4 MB), plus the library and XUI.
+- **Online-only screens** are shown as shipped, inert offline.
+- **Where the files sit:** `Assets/` is committed while the repo is private; the 9199 copy is only excluded locally (`.git/info/exclude`), so a fresh clone's `git add` or a `git add -f` could pick it up. The importer's test copy belongs in `ImporterAssets/input/nxe` (git-ignored).
 
-## 8. Open questions for the user
+## 8. Already built
 
-1. Which NXE build should the theme recreate? The user asked for the most capable, feature-rich one (2026-11-03). Recommended: the last update before the Kinect redesign (2.0.9199, June 2010), unless the user prefers the Kinect-era 2.0.12611+, which keeps NXE's layout but restyles it. Waiting on which files the user has.
-2. In what form do you have it: loose files from a console's flash (dash.xex, xam.xex, hud.xex, huduiskin.xex...), a system update package (`$SystemUpdate\su20076000_00000000`), or both? Please put a copy in `RetroDash\ImporterAssets\input\nxe` (git-ignored) so it can be read. Nothing NXE-era is in the project folders now.
-3. (Answered by the files once in hand) Is the NXE dashboard's UI XUI scenes inside dash.xex, as 1888's and 6717's are?
-4. (Files) Are its resources XUIZ packages, and does it use other packages outside dash.xex (on flash or the hard drive)?
-5. (Files) Which locator transports do its scenes use (`common://`, `sharedres://`, others)?
-6. The importer's README names `ClaudeApps\Xbox Backup` as the source of 6717's dash.xex. That folder is outside the ones I may open: does it hold an NXE dashboard too? If so, copy it into `ImporterAssets\input\nxe`.
-7. ~~Avatars~~ Answered 2026-11-03: included, they're a functional part of NXE.
-8. ~~Optional in the importer~~ Answered 2026-11-03: yes, like the Original Xbox theme.
-9. ~~Its own Guide~~ Answered 2026-11-03: its own Guide (hud / huduiskin through SlopGuide).
+- `src/theme/nxe/nxe_dash.{h,cpp}`: `RunNxeDash`, a stub that logs and returns -1 so SlopDash runs Blades; called from `main.cpp` for `nxe`, which is never chosen while it's unavailable.
+
+## 9. Open questions
+
+1. Should the importer take the update as delivered (the `$SystemUpdate` folder, opened by the importer), the loose files from `Files/`, or both?
+2. Every patch NXE needs is against 2.0.1888, so NXE can't be built without Blades' 1888 files. Is that acceptable?
+3. (Code) What does dash.xex create first, and which packages do `controlpack://` and `xam://` name?
+4. (Files) What are the stored property types of AuraScene's and PanelScene's classes?
+5. (Code) What do XuiPerspectiveScene, XuiShader, XuiTextureSurface, XuiAvatar and XuiVariable draw or do?
+6. May `xavatar2.lib` be extracted from the XDK installer (`360Sync/360Sync/XBOX360 SDK 21256.3.zip`, 1.5 GB) into `360Sync/xdk/lib/xbox`, as the other extra libraries were?
+7. Avatar editing: is NXE's avatar editor (`AvatarEditor.xex`, a separate title) in scope, or only showing the profile's avatar?
+8. Answered 2026-11-03: the build (9199); avatars included; optional in the importer; its own Guide.
