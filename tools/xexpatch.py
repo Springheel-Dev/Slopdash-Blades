@@ -150,13 +150,35 @@ if __name__ == "__main__":
     h = headers(hdr)
     secoff = struct.unpack(">I", hdr[16:20])[0]
     load = struct.unpack(">I", hdr[secoff + 0x110:secoff + 0x114])[0]
+    # 9199's patches (2026-11-03): the patched header's security info comes
+    # out with load address 0 and its resource table unreadable (hud, vk,
+    # gamerprofile...), though the image patches and its packages read. Not
+    # understood yet; the image base (optional header 0x10201) gives the
+    # load address, and the image's XUIZ packages are found by their magic.
+    if not load and 0x10201 in h:
+        load = h[0x10201]
     print("image %d bytes, load %#x, PE %r" % (len(img), load, img[:2]))
+    found = False
     if 0x2FF in h:
         o = h[0x2FF]
         rs = struct.unpack(">I", hdr[o:o + 4])[0]
-        for i in range((rs - 4) // 16):
+        for i in range((rs - 4) // 16 if 0 < rs < 0x400 else 0):
             name, addr, sz = struct.unpack(">8sII", hdr[o + 4 + 16 * i:o + 20 + 16 * i])
-            name = name.rstrip(b"\0").decode()
+            name = name.rstrip(b"\0").decode("latin-1")
             blob = img[addr - load:addr - load + sz]
+            if not 0 <= addr - load < len(img) or blob[:4] not in (b"XUIZ", b"XDBF"):
+                continue
             open(os.path.join(out, name + ".bin"), "wb").write(blob)
             print("  resource %s %d bytes %r" % (name, sz, blob[:4]))
+            found = True
+    if not found:
+        p = img.find(b"XUIZ")
+        while p >= 0:
+            total = struct.unpack(">I", img[p + 8:p + 12])[0]
+            if 22 < total <= len(img) - p:
+                open(os.path.join(out, "xuiz_%06X.bin" % p), "wb").write(img[p:p + total])
+                print("  XUIZ package at image offset %#x, %d bytes (by its magic)" % (p, total))
+                p += total
+            else:
+                p += 4
+            p = img.find(b"XUIZ", p)

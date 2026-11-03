@@ -85,6 +85,11 @@ def lzx(data, window_bits, out_len, ref=b""):
     slots = {15: 30, 16: 32, 17: 34, 18: 36, 19: 38, 20: 42, 21: 50}[window_bits]
     main_n = 256 + slots * 8
     main_lens = [0] * main_n; len_lens = [0] * 249
+    # libmspack (lzxd_set_reference_data) puts the reference at the end of a
+    # zeroed window: a match reaching back past it reads zeros, where a
+    # Python slice before the start would wrap round to the end.
+    if ref and len(ref) < (1 << window_bits):
+        ref = bytes((1 << window_bits) - len(ref)) + ref
     base = len(ref)
     out = bytearray(ref)
     out_len += base
