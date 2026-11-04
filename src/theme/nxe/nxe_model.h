@@ -15,8 +15,9 @@
 //                        1 in it, 2 in <epixapp>, 3 in <slot>, 4 in
 //                        <figurehead>, 5 in <epix>, 6 in <onclick>, 7 failed,
 //                        8 done).
-// A value one of the lookup tables below doesn't know fails the whole channel
-// definition (state 7), except <reflection>, whose miss is stored as -1.
+// An <action>, <format> or <tracking> the lookup tables below don't know fails
+// the whole channel definition (state 7); a <button> or <postaction> they
+// don't know is ignored, and a <reflection> is stored as -1.
 //
 // Used by the epix manager (nxe_epix.h) and by the channel strip and the slot
 // scenes, which show it.
@@ -282,16 +283,30 @@ struct EpixObject {
     EpixObject() : format(kFormatEmpty), scene(kSceneUnknown) {}
 };
 
+// A slot's rating (+70, 922DDAB8): <rating> as a number. 0FEDCDEFh, the
+// value it starts with, is "none": never blocked (922DDB28). Any other value
+// is checked by 922DDE90 (parental settings: open), and a slot it blocks
+// isn't shown.
+static const unsigned kEpixNoRating = 0x0FEDCDEF;
+
 // A <slot> (E8h bytes, 922D5A88; at most 64 a channel, 922D6018).
 struct EpixSlot {
-    std::string name;                   // +20 <name> (as written, not shown: the strings come from the descriptions)
+    std::string name;                   // +20 <name> (as written; not shown: the strings come from the descriptions)
     std::wstring description;           // +14 <description>   (%...% resolved, 922CA4A8)
     std::wstring description2;          // +18 <description2>
-    std::wstring description3;          // +1C <description3>
+    std::wstring description3;          // +1C <description3>: the panel's TITLE (922CF950)
     std::string epixid;                 // +3C <epixid>: the EpixObject it shows
-    int epix;                           // +40 that object's index in the channel (-1 if none),
-                                        //     resolved when the channel closes (922D60B8)
-    std::string shallowimg;             // +44 <shallowimg>
+    // The objects, resolved when the channel closes (922D5B70 for each slot,
+    // from 922D60B8); indexes into the channel's epix, -1 if none:
+    int sceneObject;                    // +4C the <epixid> object when its format is EpixScene
+    int otherObject;                    // +40 the <epixid> object in any other format
+    std::string shallowimg;             // +44 <shallowimg>. If it ends ".jpg", ".png" or ".jpeg"
+                                        //     (922D9F40) it becomes an IMG object of its own
+                                        //     (+48, 922D4408: format 6, path = shallowimg); else
+                                        //     it's dropped
+    std::string imageBoxstyle;          // that image object's +1C: boxstyle, or "nogradient" when the
+                                        //     slot has no boxstyle and no description / description2
+                                        //     (922D5C14; the same for an IMG <epixid> object, 922D5C88)
     std::string boxstyle;               // +28 <boxstyle>
     std::string initdata;               // +2C <initdata> (922F1990)
     int reflection;                     // +30 <reflection> yes 1 / no 0 (927F27E8; a miss is -1). Starts 1.
@@ -300,16 +315,18 @@ struct EpixSlot {
                                         //     clears it (922D5090); 0 adds "|SHADOW|FALSE" (922CF930)
     EpixTracking tracking;              // +38 <tracking>. Starts 4
     bool visible;                       // +68 <visible>: "no" clears it. Starts 1
-    int rating;                         // +70 <rating> (base 10; text left over is -1, 922DE038)
+    unsigned rating;                    // +70 <rating> (base 10; text left over gives FFFFFFFFh, 922DB634)
     bool hasCondition;
     EpixCondition condition;            // +60 <condition> (922D4B58)
     std::vector<EpixOnClick> onclick;   // +50 up to 4
-    EpixSlot() : epix(-1), reflection(1), shadow(true), tracking(kTrackingAll), visible(true),
-                 rating(0), hasCondition(false) {}
-    // 922D4190: no condition, or it holds. (The slot's full check, 922D5D80,
-    // also asks its rating, +70 via 922DDB28, and whether the strip has it,
-    // +64.)
+    EpixSlot() : sceneObject(-1), otherObject(-1), reflection(1), shadow(true), tracking(kTrackingAll),
+                 visible(true), rating(kEpixNoRating), hasCondition(false) {}
+    // 922D4190: no condition, or it holds.
     bool ConditionHolds() const { return !hasCondition || condition.Holds(); }
+    // Whether the strip gets the slot (922D19A0): it's <visible>, and 922D5D80
+    // passes it: its rating doesn't block it and its condition holds.
+    // (ratingBlocks: 922DDB28, false for kEpixNoRating.)
+    bool Shown(bool ratingBlocks) const { return visible && !ratingBlocks && ConditionHolds(); }
     // The onclick for a button (VK_PAD_A for the A press), or 0.
     const EpixOnClick* OnClick(unsigned vk) const
     {
@@ -321,47 +338,62 @@ struct EpixSlot {
 };
 
 // <epixapp>: a channel filled by another module (communitychannel.xml's
-// livepack.xex). +54 of the channel definition (24h bytes, 922D6140).
+// livepack.xex). +54 of the channel (24h bytes, 922D6140).
 struct EpixApp {
     std::string id;                     // +00 <id>
     std::string path;                   // +04 <path>
-    bool enabled;                       // channel +58: <enabled>yes</enabled>; cleared again
-                                        // if the channel has no slots (922D6118)
-    EpixApp() : enabled(false) {}
 };
 
-// A <channeldef> (inline in emb_homepage.xml or in its own file).
-struct EpixChannelDef {
-    std::wstring description;           // +1C <description>: the channel's name (%...% resolved)
-    unsigned spacing;                   // +50 <spacing>, clamped to 200..1100 (922DBA44). 0 if absent
-    unsigned pass1slots;                // +5C <pass1slots>; 64 or more becomes 1 (922DBA04). 0 if absent
-    bool hasCondition;
-    EpixCondition condition;            // +48 <condition> (922D5620)
-    bool hasApp;
-    EpixApp app;
-    // +2C <figurehead>: a slot of its own, outside the slot list; only its
-    // <epixid> and <shallowimg> are read (state 4). Its object is resolved
-    // as the slots' are (922D60F0).
-    bool hasFigurehead;
-    EpixSlot figurehead;
-    std::vector<EpixSlot> slots;        // +30 in file order
-    std::vector<EpixObject> epix;       // +3C
-    EpixChannelDef() : spacing(0), pass1slots(0), hasCondition(false), hasApp(false), hasFigurehead(false) {}
-    // 922D45C8: no condition, or it holds.
-    bool ConditionHolds() const { return !hasCondition || condition.Holds(); }
-};
-
-// A <channel> of emb_homepage.xml (922DBB88).
+// A <channel> (64h bytes, 922D5F20; at most 32 a home page, 922CEB00): its
+// <id> and <definitionpath> from emb_homepage.xml, the rest from its
+// <channeldef>, inline or in the file definitionpath names. 922DA5D8 parses
+// the definition straight into the channel.
 struct EpixChannel {
     std::string id;                     // +18 <id>
     std::string definitionpath;         // +20 <definitionpath> ("epix://<file>": the homepage package)
-    bool loaded;                        // the definition parsed (a failed one drops the channel, 922CF148)
-    EpixChannelDef def;
-    EpixChannel() : loaded(false) {}
+    std::wstring description;           // +1C <description>: the channel's name (%...% resolved)
+    unsigned spacing;                   // +50 <spacing>, clamped to 200..1100 (922DBA44). Starts 510 (1FEh)
+    unsigned pass1slots;                // +5C <pass1slots>; 64 or more becomes 1 (922DBA04). Starts 1
+    bool enabled;                       // +58 starts 1. <epixapp> clears it, its <enabled>yes</enabled>
+                                        //     sets it again; a channel with an <epixapp> and no slots
+                                        //     is cleared (922D6118). A cleared channel isn't shown
+    bool hasCondition;
+    EpixCondition condition;            // +48 <condition> (922D5620). One that doesn't parse or
+                                        //     evaluate fails the definition, and the channel is dropped
+    bool hasApp;
+    EpixApp app;                        // +54
+    // +2C <figurehead>: a slot of its own (made with the channel), outside
+    // the slot list; only its <epixid> and <shallowimg> are read (state 4),
+    // and its object is resolved as the slots' are (922D60F0). Its IMG
+    // object's path is the channel's ICON; with none, ICON is
+    // "sharedres://ico_64x_xboxlive.png" (922D44E0).
+    EpixSlot figurehead;
+    std::vector<EpixSlot> slots;        // +30 in file order (those whose condition failed to parse are gone)
+    std::vector<EpixObject> epix;       // +3C (+44 the count)
+    bool loaded;                        // the definition parsed: one that fails drops the channel (922CF148)
+    EpixChannel() : spacing(510), pass1slots(1), enabled(true), hasCondition(false), hasApp(false), loaded(false) {}
+    // 922D45C8: no condition, or it holds.
+    bool ConditionHolds() const { return !hasCondition || condition.Holds(); }
+    // Whether the strip gets the channel (922D21F8): its condition holds and it's enabled.
+    bool Shown() const { return loaded && ConditionHolds() && enabled; }
 };
 
+// How the strip is filled (922D21F8, on the home page scene's message
+// 080000C0h): channels go to MobyRootScene in list order, starting from the
+// start channel (922CF260) and wrapping round to the ones before it; each
+// shown channel is added (922D19A0, through MobyRootScene's 9248F280) with
+// the text
+//   "TITLE|<description>|ICON|<icon>|STEP|<spacing>"   (92028394)
+// and then each of its shown slots (922CF868, through 9248E980).
+// The start channel (922CF260): the home page's one-shot override (+58) if
+// set, else <defaultchannelid>. For emb_homepage.xml and homepage.xml, it's
+// "WELCOME" instead (if there's such a channel) when bit 08000000h of the
+// console's retail flags (ExGetXConfigSetting user category 3, setting 0Ch)
+// is clear.
+static const unsigned kEpixRetailFlagWelcomeSeen = 0x08000000;
+
 struct EpixHomePage {
-    std::string defaultchannelid;       // <defaultchannelid>: the channel the strip starts on
+    std::string defaultchannelid;       // +54 <defaultchannelid>
     std::vector<EpixChannel> channels;  // in file order
     // The channel with an id, or -1. Ids are compared without case, as
     // 9199's parser compares its names (9214C3B0: ASCII letters only).
