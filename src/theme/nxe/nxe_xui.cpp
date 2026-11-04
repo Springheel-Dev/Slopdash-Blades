@@ -40,9 +40,12 @@ float FloatProp(const XUIElementPropVal* vals, const bool* set, int i, float fal
 //     whose row 2, column 3 (_34) is ProjectionScale * 0.001 (9219E858-
 //     9219E960; 0.001 at 9200DAC4), and the translation back: T(-c) P T(c)
 //     (921CA4E8 multiplies);
-//   - it's set on the DC through slot 64h (921C00F8), the scene's children
-//     are drawn (92178EB0 first child, 9217FBF8), and slot 64h gets back what
-//     slot 68h (921C0120) held before; the message is marked handled.
+//   - it's set on the DC through slot 64h (921C00F8), the scene is drawn by
+//     its base class (92178EB0 gets the base object: it clears the result
+//     and looks the handle up, as the XDK's XuiGetBaseObject does; 9217FBF8
+//     sends it the message, clearing bHandled first, as XuiSendMessage
+//     does), and slot 64h gets back what slot 68h (921C0120) held before.
+//     The message is marked handled (9219E7BC).
 // Slots 64h and 68h are a set / get pair 9199's XUI has and the XDK's doesn't
 // (the XDK's DC thunks run 54h SetTransform, 5Ch SetViewTransform, 60h
 // GetViewTransform, then 20h SelectBrushEx; 9199's run 54h, 5Ch, 60h, 64h,
@@ -54,10 +57,19 @@ float FloatProp(const XUIElementPropVal* vals, const bool* set, int i, float fal
 // any perspective is kept while one is drawing, and each works from that.
 D3DXMATRIX g_plainView;
 int g_perspectiveDepth = 0;
+// The scenes being drawn now. If XUI hands this handler a handle whose base
+// object is this class again (a stand-in built on XuiPerspectiveScene), the
+// message comes back here: it's passed on then, to the base class.
+HXUIOBJ g_drawing[16];
 
 HRESULT PerspectiveProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal* vals, const bool* set)
 {
     if (msg->dwMessage != XM_RENDER)
+        return S_OK;
+    for (int i = 0; i < g_perspectiveDepth && i < 16; i++)
+        if (g_drawing[i] == obj)
+            return S_OK;
+    if (g_perspectiveDepth >= 16)
         return S_OK;
     XUIMessageRender* render = (XUIMessageRender*)msg->pvData;
     HXUIDC dc = render->hDC;
@@ -82,13 +94,28 @@ HRESULT PerspectiveProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal* v
     D3DXMATRIX perspective;
     D3DXMatrixMultiply(&perspective, &view, &m);
     XuiRenderSetViewTransform(dc, &perspective);
-    g_perspectiveDepth++;
-    XuiElementRenderChildren(obj, render);
+    g_drawing[g_perspectiveDepth++] = obj;
+    HXUIOBJ base = NULL;
+    XuiGetBaseObject(obj, &base);
+    if (base)
+        XuiSendMessage(base, msg);
     g_perspectiveDepth--;
     XuiRenderSetViewTransform(dc, &current);
     msg->bHandled = TRUE;
     return S_OK;
 }
+
+// --- XuiVariable --------------------------------------------------------------
+// Registered at 921863D0 on XuiElement. Its properties (GetPropDef 92184168):
+// Id (string), VectorVariable (vector), FloatVariable (float),
+// IntegerVariable (integer). Its object proc is 92436568, "li r3, 0; blr": it
+// handles no message and draws nothing. It only holds values, which the
+// scenes' timelines animate (controlp's Variables.xur, 40 of them) for code to
+// read. Its instance (CreateInstance 9217D638, constructor 9217BEB8) starts
+// Id empty, the vector (0, 0, 0) (9218E288), the float 0 (920026E0) and the
+// integer 0: what a reader takes for a value the scene doesn't set.
+const StandInInfo kVariable = { L"XuiVariable", L"XuiElement", 4,
+                                { XUI_EPT_STRING, XUI_EPT_VECTOR, XUI_EPT_FLOAT, XUI_EPT_INTEGER } };
 
 }  // namespace
 
@@ -96,4 +123,6 @@ void RegisterNxeXuiClasses()
 {
     bool ok = RegisterStandInWithProc(kPerspectiveScene, PerspectiveProc);
     Log("nxe: XuiPerspectiveScene %s", ok ? "registered" : "NOT registered (already there, or no slot)");
+    ok = RegisterStandIns(&kVariable, 1) == 1;
+    Log("nxe: XuiVariable %s", ok ? "registered" : "NOT registered");
 }
