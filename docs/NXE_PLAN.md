@@ -9,11 +9,15 @@ The user (2026-11-04): work through to a fully functional NXE build, stopping on
 - `nxe.pak` (`tools/nxepak.py`); `LoadDashboardNxePack`; `controlpack://`.
 - XuiPerspectiveScene, checked on the console (test 1: the floor recedes).
 - XuiVariable.
-- XuiShader, single-shader path (`388f004`); built, not yet seen on the console.
+- XuiShader, single-shader path (`388f004`, `48b78b9`): checked on the console in test 3. The ripple rings draw and animate in perspective where the white wedge was.
 - main merged in (442a8f6).
 
-**In progress**
-- Console test 2: does the XuiShader path draw the ripple rings in place of the white wedge? The answer decides how XuiTextureSurface's render-to-texture and the shader compositing path are built.
+**Read, not built yet (2026-11-04)**
+- **The home page.** DashBkgnd's XM_INIT (`921433E8`) creates it through the epix manager (a singleton at `92838B10`). `922CD088` parses `emb_homepage.xml` and loads `homepage#homepage.xur`, whose scene is `CEpixHomePageScene` (registered at `922C4D80` on MobyRootScene; C++ vtable `920293BC`, messages at `922D8B58`). After that it loads `controlpack://LegendScene.xur` and `DashWaiting.xur`.
+- **The channel strip.** MobyRootScene (registered at `924894D0` on XuiPerspectiveScene; vtable `920B0F40`, messages at `9248EDD8`) handles XM_INIT, XM_DESTROY, XM_KEYDOWN / KEYUP, XM_TIMER, XM_TRANSITION_START / END / INTERRUPT and XM_GET_DISCARD_FLAGS.
+  - Its XM_INIT (`9248E4C0`) finds AnchorLayer, ChannelLayer and PanelLayer. It loads `MobyChannelScene.xur` and `Variables.xur`, lays the channels and panels out (`9248C8A0`, `9248CED8`) and starts timer 9001.
+  - Channels are 2020-byte records and panels 204-byte records (`9248CAA0`, `9248C97C`).
+- **Size.** The strip and its siblings (Moby, Rome, Aura, Legend, Panel: `92487000`-`92498000`) are about 17,400 instructions in 301 functions. The epix home page is about 32,800 and the slots about 10,200.
 
 **Next**
 - XuiTextureSurface (`921AB0E0`: a render target the element's size, its children drawn into it, shown if ShowSurface).
