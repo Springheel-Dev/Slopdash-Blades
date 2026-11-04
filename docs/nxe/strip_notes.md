@@ -177,3 +177,41 @@ Current, Prev1 (k = 0..7); +28..+44 flags per k (first channel marker);
 channels: cur = (int)pos (+1 if moving and not dir); Clear; SetName for
 each channel; frac = 0 if settled, else -fmod(pos,1) (dir) or
 1-fmod(pos,1); Layout(frac); Fold(Variables.TransitionChannel float).
+
+## Read since (and built in src/theme/nxe/nxe_strip.cpp)
+- 9248CED8 LayoutPanels(dt), 9248BF20 KeyDown, 9248ABB8 KeyUp, 9248E5F8
+  Timer (9001 every frame, dt = min(ms, 50) * 0.001; 9002 interrupts the
+  transitions after a scene transition state ends), 9248C780 PendingAction,
+  9248ACB8 SetState, 9248B400 / 9248E8A8 transitions, 9248AD48
+  SubOpacity, 9248DA40 AddPanel, 9248DFE8 RemovePanel, 9248E198,
+  9248E1F8 ReplacePanelScene, 9248E390 GoTo, 9248EB28 RemoveChannel,
+  9248ECF0, 9248ED38 Destroy, 9248BCB8 SetPanelText, 9248BEB0 GetCurrent,
+  9248B380 / 9248B3C0 the two handlers (+88/+8C, +90/+94), 9248B220
+  PlaySound (vars +94 + 4n), 92488668 PlaceShadow, 92188FF8 key map.
+- Panel record: +4 PanelScene, +8 its "Panel", +C the slot scene, +10
+  ReflectedItems / NonReflectedItems, +14 TITLE[512], +414 ATEXT,
+  +454 ACOMMAND, +554 XTEXT, +594 XCOMMAND, +694 YTEXT, +6D4 YCOMMAND,
+  +7D4 REFLECT, +7D8 SHADOW, +7DC EXTERNAL, +7E0 fold (0..1).
+- MobyRootScene: +30..+3C legend_a/b/x/y, +50 channel, +54 panel, +58 the
+  panel GoTo waits for, +84 held directions, +98 state (1 channels moving,
+  2 panels moving, 3 GoTo, 6-9 scene transition to / from / back to / back
+  from), +9C 0 on each state change.
+- The host (92489B30 -> 9279F63C, vtable 9200251C): vtbl[0] the device, whose
+  width is 960 when XGetVideoMode isn't wide screen (9213F2E8) = "narrow";
+  vtbl[1C] / [20] common strings 2 and 27 (table 9280A084, through
+  vtbl[14] 92140430 -> XuiLookupStringTableByIndex): the B legend text and
+  the panel index format. Taken from the caller (MobySetHostStrings).
+- Adaptations to the XDK's XUI (the only ones): the timer's elapsed time is
+  counted with GetTickCount (9199's message carries it at +4); XuiVariable
+  values are read from the stand-in's stored properties.
+
+## Open
+- Whether XUI's timelines animate the XuiVariable stand-in's properties (the
+  stand-in's property definitions have no flags). If the strip doesn't move
+  or fold on the console, check this first: the Moby* variables would read 0.
+- LegendScene (92489438; 4244-byte instance, ctor 9248AA18, code
+  92489868-9248AB38): not read yet.
+- RomeRootScene (9248F030.. 92491400, the Rome twin of each Moby function)
+  and AuraScene / AuraControl / LegacyControl: not read.
+- PanelScene.xur draws its reflection through XuiTextureSurface / XuiShader
+  (the fx area).
