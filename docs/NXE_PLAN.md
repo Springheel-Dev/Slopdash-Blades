@@ -176,6 +176,22 @@ The user's go-ahead (2026-11-04: "Go for it"): rebuild 9199's missing XUI pieces
 - **What it can show:** DashBkgnd and the AuraScene inside it, drawn through XuiPerspectiveScene. XuiShader and XuiTextureSurface are still plain stand-ins, so the shader effects (ripples, rings, the sphere's sheen) are missing. DashBkgnd's own start-up (XM_INIT at `921433E8`, which builds the home page) isn't rebuilt either. This is an engineering check of the perspective, not NXE as it looked.
 - **Known gap:** 9199's XuiImage has a 4th property, `TextureSurfaceElement`, which the XDK's lacks. Only `controlp#PanelScene.xur` uses it, and it will need its own handling.
 
+**On the console (2026-11-04, the main session's test):**
+- The pack loaded (174 ms). The scene loaded, with 346 stand-ins plus XuiPerspectiveScene.
+- On screen: a green-to-white sky with faint rings, a grey curved floor receding to a horizon at about 55%, and the Xbox orb low right. So the perspective reads plausibly.
+- Also a flat white wedge from mid-bottom to the bottom-right corner. It's AuraScene's ring images: `Rings_Pulse` and `Rings_Constant` hold `white.png` XuiImages (820x820, shown), each after an XuiShader using `xenonripple.uxfx`. The groups are rotated in 3D, so under perspective they become a wedge. Expected while XuiShader is a plain stand-in: the shader is what turns the white squares into rings.
+
+**Changed since** (`869fa9f`):
+- XuiPerspectiveScene now draws through its base class, as 9199 does (`92178EB0` / `9217FBF8` match the XDK's XuiGetBaseObject / XuiSendMessage), so the scene's own visual is drawn too.
+- XuiVariable is registered from its definitions: a value holder with no behaviour (object proc `92436568` returns 0).
+
+**XuiShader, read so far** (object proc `921798B0` passes to `921A05D0`):
+- It handles XM_RENDER (0), XM_DESTROY (10), XM_TIMER (39), XM_DISCARD_RESOURCES (40) and XM_INIT_RESOURCES (41).
+- On XM_RENDER it draws nothing itself. It loads its effect when flagged (`921A03D8`): it reads ShaderFile and checks the `UXFX` header, version 1 (`92195B30`). It then takes the section tagged `XB` into an effect cache at `92809DA4` (`921CC408`), kept at instance +13Ch. It loads TextureFileName (`921A0560` -> `921C2850`), kept at +148h, and marks the message handled.
+- TextureSurfaceElement is linked by Id to an XuiTextureSurface (`921958F0`, class handle at `928070A4`).
+- XuiTextureSurface draws its children into a render target the size of the element on XM_RENDER (`921AB0E0`).
+- **Not found yet:** where the shader's effect is applied to the white.png images (no code refers to the XuiShader class handle `928070A8` or to its name outside registration). That's the next thing to read.
+
 ## 7. Risks
 
 - **NXE's rendering classes are code.** Perspective, shaders (`.uxfx`), texture surfaces and avatars have to be rebuilt from dash.xex's disassembly. This is the bulk of the work.
