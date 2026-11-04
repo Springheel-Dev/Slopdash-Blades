@@ -1785,10 +1785,10 @@ int __cdecl main()
         hr = g_app.LoadFirstScene(pkg.c_str(), L"dashmain.xur", NULL, &scene);
         Log("scene %Sdashmain.xur: %08X", pkg.c_str(), (unsigned)hr);
     }
-    if (g_nxe && PackageLocator(kNxeTestPackage, base))
+    if (g_nxe && PackageLocator(NxeTestPackage(), base))
     {
-        hr = g_app.LoadFirstScene(base.c_str(), kNxeTestScene, NULL, &scene);
-        Log("nxe test: scene %S%S: %08X", base.c_str(), kNxeTestScene, (unsigned)hr);
+        hr = g_app.LoadFirstScene(base.c_str(), NxeTestScene(), NULL, &scene);
+        Log("nxe test: scene %S%S: %08X", base.c_str(), NxeTestScene(), (unsigned)hr);
     }
     g_app.m_designW = kDesignWidth;
     g_app.m_designH = kDesignHeight;

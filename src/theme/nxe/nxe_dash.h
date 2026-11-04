@@ -32,6 +32,12 @@ void RegisterNxeClasses();
 static const wchar_t* const kNxeTestPackage = L"dashmain";
 static const wchar_t* const kNxeTestScene = L"DashBkgnd.xur";
 
+// The test's scene: SlopDash.ini "nxe.test.scene=<package>#<file>" (e.g.
+// "slots#GamesSlotScene.xur", "arcade#ArcadeFilterScene.xur") opens that one
+// instead of kNxeTestPackage / kNxeTestScene.
+const wchar_t* NxeTestPackage();
+const wchar_t* NxeTestScene();
+
 // 9199's design canvas: MobyRootScene and DashBkgnd are 1280 x 720.
 static const float kNxeDesignWidth = 1280.0f;
 static const float kNxeDesignHeight = 720.0f;

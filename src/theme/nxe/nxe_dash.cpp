@@ -104,6 +104,39 @@ bool NxeTestRequested()
     return GetSetting("nxe.test") == "1";
 }
 
+namespace {
+std::wstring g_testPackage, g_testScene;
+void ReadTestScene()
+{
+    if (!g_testPackage.empty())
+        return;
+    std::string v = GetSetting("nxe.test.scene");
+    size_t hash = v.find('#');
+    if (hash != std::string::npos && hash > 0 && hash + 1 < v.size())
+    {
+        g_testPackage = Wide(v.substr(0, hash));
+        g_testScene = Wide(v.substr(hash + 1));
+    }
+    else
+    {
+        g_testPackage = kNxeTestPackage;
+        g_testScene = kNxeTestScene;
+    }
+}
+}  // namespace
+
+const wchar_t* NxeTestPackage()
+{
+    ReadTestScene();
+    return g_testPackage.c_str();
+}
+
+const wchar_t* NxeTestScene()
+{
+    ReadTestScene();
+    return g_testScene.c_str();
+}
+
 bool LoadNxe()
 {
     std::string pack = ThemePack("nxe");
