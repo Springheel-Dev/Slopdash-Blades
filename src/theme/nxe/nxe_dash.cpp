@@ -14,6 +14,8 @@
 #include "platform/settings.h"
 #include "platform/stand_ins.h"
 #include "platform/themes.h"
+#include "theme/nxe/nxe_library.h"
+#include "theme/nxe/nxe_slots.h"
 #include "theme/nxe/nxe_xui.h"
 
 namespace {
@@ -118,6 +120,9 @@ bool LoadNxe()
 void RegisterNxeClasses()
 {
     RegisterNxeXuiClasses();
+    RegisterNxeSlotClasses();
+    RegisterNxeLibraryClasses();
     int n = g_classes.empty() ? 0 : RegisterStandIns(&g_classes[0], (int)g_classes.size());
     Log("nxe: %d stand-ins registered", n);
+    RegisterNxeLibraryClassesLate();
 }
