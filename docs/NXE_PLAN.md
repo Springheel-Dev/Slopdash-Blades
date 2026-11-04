@@ -164,6 +164,18 @@ This is the bulk of the NXE work: several sessions, not one. The first piece tha
 
 **How the files would reach the console for a test (no importer yet):** the theme pack layout of section 4: `Themes\nxe.pak` with the dash.xex packages (`dash/<resource>`) and huduiskin's (`huduiskin/<resource>`), built on the PC from the user's 9199 files by a tool like `themepak.py`. The main session copies it to `Usb:\Apps\SlopDash\Themes\`, and `ThemePack("nxe")` finds it.
 
+### Engineering test 1: XuiPerspectiveScene and DashBkgnd (2026-11-04)
+
+The user's go-ahead (2026-11-04: "Go for it"): rebuild 9199's missing XUI pieces one at a time. Built first:
+- **XuiPerspectiveScene** (`src/theme/nxe/nxe_xui.cpp`), from its registration (`92185FD0`), definitions (`9217F508`), instance (`9217D338`: 1, 0.5, 0.5) and its XM_RENDER code (`9219E788`). The code is described step by step in the source.
+  - One step is applied differently: 9199 sets the matrix through a DC slot (64h) the XDK's XUI doesn't have. Here it's multiplied onto the view transform instead.
+  - The reason: 9199 takes the centre through the view transform first, so its matrix works after it.
+  - Nested perspective scenes each work from the plain view, as 9199's slot is replaced, not multiplied.
+- **The pack:** `tools/nxepak.py` makes `nxe.pak` on the PC from `$flash_dash.xex` and `$flash_huduiskin.xex`. Its class table comes from `tools/xuicode.py` and `tools/xurlearn.py`, so no class list derived from the files is in the repo. `resources.cpp` `LoadDashboardNxePack` loads it, and `controlpack://` resolves to `controlp`.
+- **The test:** `nxe.test=1` in `SlopDash.ini` makes SlopDash open `dashmain#DashBkgnd.xur` instead of a theme, scaled from 1280x720. NXE stays unavailable in System > Themes.
+- **What it can show:** DashBkgnd and the AuraScene inside it, drawn through XuiPerspectiveScene. XuiShader and XuiTextureSurface are still plain stand-ins, so the shader effects (ripples, rings, the sphere's sheen) are missing. DashBkgnd's own start-up (XM_INIT at `921433E8`, which builds the home page) isn't rebuilt either. This is an engineering check of the perspective, not NXE as it looked.
+- **Known gap:** 9199's XuiImage has a 4th property, `TextureSurfaceElement`, which the XDK's lacks. Only `controlp#PanelScene.xur` uses it, and it will need its own handling.
+
 ## 7. Risks
 
 - **NXE's rendering classes are code.** Perspective, shaders (`.uxfx`), texture surfaces and avatars have to be rebuilt from dash.xex's disassembly. This is the bulk of the work.
