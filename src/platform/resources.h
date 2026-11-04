@@ -23,6 +23,12 @@ bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomC
 // decrypted; the scenes are upgraded as above. The pack is kept for the run.
 bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>& custom);
 
+// The New Xbox Experience (2.0.9199) from its pack (<Themes>\nxe.pak,
+// tools/nxepak.py): dash.xex's packages ("dash/<resource>") and
+// huduiskin.xex's ("huduiskin/<resource>"), as they are. The pack is kept for
+// the run; its "classes" entry is read with ThemePackFile.
+bool LoadDashboardNxePack(const char* path);
+
 // A file in the loaded theme pack (e.g. "xenonclatin.xtt"); false if it isn't there.
 bool ThemePackFile(const char* name, const unsigned char** data, unsigned* size);
 

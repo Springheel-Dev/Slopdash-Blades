@@ -82,7 +82,7 @@ struct Registered
 {
     const StandInInfo* info;
     XUIElementPropDef defs[kStandInMaxProps];
-    wchar_t names[kStandInMaxProps][4];     // "P0".."P9"
+    wchar_t names[kStandInMaxProps][4];     // "P0".."P15"
 };
 
 Registered g_classes[kMaxClasses];
@@ -126,9 +126,13 @@ HRESULT APIENTRY GetProp(DWORD dwIndex, PVOID pvObj, XUIElementPropVal* pVal)
 typedef HRESULT (APIENTRY* SetFn)(DWORD, PVOID, const XUIElementPropVal*);
 typedef HRESULT (APIENTRY* GetFn)(DWORD, PVOID, XUIElementPropVal*);
 const SetFn kSet[kStandInMaxProps] = { SetProp<0>, SetProp<1>, SetProp<2>, SetProp<3>, SetProp<4>,
-                                       SetProp<5>, SetProp<6>, SetProp<7>, SetProp<8>, SetProp<9> };
+                                       SetProp<5>, SetProp<6>, SetProp<7>, SetProp<8>, SetProp<9>,
+                                       SetProp<10>, SetProp<11>, SetProp<12>, SetProp<13>, SetProp<14>,
+                                       SetProp<15> };
 const GetFn kGet[kStandInMaxProps] = { GetProp<0>, GetProp<1>, GetProp<2>, GetProp<3>, GetProp<4>,
-                                       GetProp<5>, GetProp<6>, GetProp<7>, GetProp<8>, GetProp<9> };
+                                       GetProp<5>, GetProp<6>, GetProp<7>, GetProp<8>, GetProp<9>,
+                                       GetProp<10>, GetProp<11>, GetProp<12>, GetProp<13>, GetProp<14>,
+                                       GetProp<15> };
 
 HRESULT APIENTRY Create(HXUIOBJ hObj, void** ppvObj)
 {
@@ -245,8 +249,9 @@ bool RegisterOne(const StandInInfo& info, CreateFn create, PFN_OBJECT_PROC proc)
     for (int p = 0; p < info.count && p < kStandInMaxProps; p++)
     {
         r.names[p][0] = L'P';
-        r.names[p][1] = (wchar_t)(L'0' + p);
-        r.names[p][2] = 0;
+        r.names[p][1] = (wchar_t)(p < 10 ? L'0' + p : L'1');
+        r.names[p][2] = (wchar_t)(p < 10 ? 0 : L'0' + p - 10);
+        r.names[p][3] = 0;
         XUIElementPropDef& d = r.defs[p];
         d.dwId = (DWORD)p;
         d.dwOffset = (DWORD)(offsetof(Instance, raw) + sizeof(((Instance*)0)->raw[0]) * p);

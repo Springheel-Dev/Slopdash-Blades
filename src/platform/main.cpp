@@ -49,6 +49,9 @@
 // The theme running: Blades 6717 ("blades") or the launch dashboard, 2.0.1888
 // ("blades1888"). They share this app; each has its own scenes and classes.
 static bool g_launch = false;
+// The NXE engineering test (theme/nxe/nxe_dash.h): SlopDash.ini "nxe.test=1" and
+// <Themes>\nxe.pak there. Neither Blades theme runs then.
+static bool g_nxe = false;
 
 // Test automation (tools/xbauto.py): a key code (VK_PAD_...) written here over
 // XBDM (setmem; the address from build/SlopDash.map) is pressed and released
@@ -302,6 +305,11 @@ protected:
         }
         else
             Log("XuiSoundXAudioRegister: %08X", (unsigned)XuiSoundXAudioRegister());
+        if (g_nxe)
+        {
+            RegisterNxeClasses();
+            return S_OK;
+        }
         if (g_launch)
         {
             RegisterBlades1888Classes();    // real implementations first; stand-ins skip them
@@ -318,6 +326,12 @@ protected:
     virtual HRESULT UnregisterXuiClasses()
     {
         UnregisterStandIns();
+        if (g_nxe)
+        {
+            if (!kSilentSounds)
+                XuiSoundXAudioUnregister();
+            return S_OK;
+        }
         if (g_launch)
             UnregisterBlades1888Classes();
         else
@@ -695,6 +709,15 @@ public:
             buttons = pad.Gamepad.wButtons;
         WORD pressed = buttons & ~m_prevButtons;
         m_prevButtons = buttons;
+        if (g_nxe)
+        {
+            // The NXE test: XUI's own input, timers and drawing only; none of
+            // the Blades themes' handling below.
+            (void)pressed;
+            CXuiModule::RunFrame();
+            m_frame++;
+            return;
+        }
         if (DWORD f = g_showFrame)
         {
             if (m_root)
@@ -1558,7 +1581,13 @@ int __cdecl main()
         if (r >= 0)
             return r;
     }
-    g_launch = StartupTheme() != "blades";
+    // The NXE engineering test: NXE's packages instead of a theme's.
+    if (NxeTestRequested())
+    {
+        g_nxe = LoadNxe();
+        Log("nxe test: %s", g_nxe ? "running" : "no usable nxe.pak: the theme as usual");
+    }
+    g_launch = !g_nxe && StartupTheme() != "blades";
     if (g_launch)
     {
         // Blades needs the user's 1888 and 6717 files: in one pack,
@@ -1599,7 +1628,7 @@ int __cdecl main()
         else if (!LoadDashboard1888(folder, custom, dash6717.c_str()))
             return MissingTheme("dash.xex");
     }
-    else if (!LoadDashboard(kDashPath, kSharedResPath))
+    else if (!g_nxe && !LoadDashboard(kDashPath, kSharedResPath))
         return 1;
     ScanLibrary();
     StartFetcher();
@@ -1750,11 +1779,16 @@ int __cdecl main()
         Log("guide skin %S (prefix Hud): %08X", skin.c_str(), (unsigned)hr);
     }
     HXUIOBJ scene = NULL;
-    if (PackageLocator(L"dashmain", base))
+    if (!g_nxe && PackageLocator(L"dashmain", base))
     {
         const std::wstring& pkg = base;
         hr = g_app.LoadFirstScene(pkg.c_str(), L"dashmain.xur", NULL, &scene);
         Log("scene %Sdashmain.xur: %08X", pkg.c_str(), (unsigned)hr);
+    }
+    if (g_nxe && PackageLocator(kNxeTestPackage, base))
+    {
+        hr = g_app.LoadFirstScene(base.c_str(), kNxeTestScene, NULL, &scene);
+        Log("nxe test: scene %S%S: %08X", base.c_str(), kNxeTestScene, (unsigned)hr);
     }
     g_app.m_designW = kDesignWidth;
     g_app.m_designH = kDesignHeight;
@@ -1769,7 +1803,7 @@ int __cdecl main()
     {
         g_app.RecordOriginal(scene);
         Log("main scene: %u elements", (unsigned)g_app.m_original.size());
-        if (!g_launch)
+        if (!g_launch && !g_nxe)
             ApplyBladesOptions(g_app.m_root);     // e.g. the Homebrew blade
     }
     g_app.m_openBlade = 0;
@@ -1789,6 +1823,8 @@ int __cdecl main()
         SetBlades1888Layer(layer ? layer : scene);
         g_app.FitLaunchDash(layer ? layer : scene);
     }
+    else if (scene && kScaleScene && g_nxe)
+        g_app.ScaleScene(scene, kNxeDesignWidth, kNxeDesignHeight);
     else if (scene && kScaleScene)
         g_app.ScaleScene(scene, kDesignWidth, kDesignHeight);
     g_app.m_scaled = false;

@@ -10,7 +10,8 @@
 #include <xtl.h>
 #include <xui.h>
 
-enum { kStandInMaxProps = 10 };
+// 16: 2.0.9199's XuiShader stores 14 (dash.xex 92183C90), its XuiAvatar 13.
+enum { kStandInMaxProps = 16 };
 
 struct StandInInfo
 {

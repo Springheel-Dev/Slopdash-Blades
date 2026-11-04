@@ -36,7 +36,7 @@ def s16(v):
 
 class Image:
     def __init__(self, path, base):
-        self.d = open(path, "rb").read()
+        self.d = path if isinstance(path, (bytes, bytearray)) else open(path, "rb").read()
         self.base = base
         n = len(self.d) // 4
         self.W = struct.unpack(">%dI" % n, self.d[:n * 4])
@@ -197,8 +197,9 @@ def prop_defs(img, mem, start):
     return out
 
 
-def main(path, base, out_path, base_schema=None):
-    img = Image(path, base)
+def schema_text(image, base, base_schema=None, verbose=True):
+    """The schema as text, from an image (a path or its bytes)."""
+    img = Image(image, base)
     funcs = functions(img)
     sims = {}
     for lo, hi in funcs:
@@ -263,8 +264,9 @@ def main(path, base, out_path, base_schema=None):
         lines.append("class " + " : ".join(ch))
         lines.append("")
         emit(defs_of(func) if func else [], 1)
-        print("%-32s : %-22s %3d props  (registered at %08X, definitions %s)" % (
-            c, bn, len(defs_of(func)) if func else 0, at, "%08X" % func if func else "none"))
+        if verbose:
+            print("%-32s : %-22s %3d props  (registered at %08X, definitions %s)" % (
+                c, bn, len(defs_of(func)) if func else 0, at, "%08X" % func if func else "none"))
     # Classes the module uses but doesn't register itself (XuiElement: its
     # base is NULL, so it isn't picked up), taken whole from another schema.
     if base_schema:
@@ -277,7 +279,11 @@ def main(path, base, out_path, base_schema=None):
             if block:
                 keep.append(line)
         lines = keep + lines
-    open(out_path, "w", encoding="latin-1", newline="\n").write("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
+
+
+def main(path, base, out_path, base_schema=None):
+    open(out_path, "w", encoding="latin-1", newline="\n").write(schema_text(path, base, base_schema))
 
 
 if __name__ == "__main__":

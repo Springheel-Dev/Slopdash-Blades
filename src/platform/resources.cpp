@@ -335,6 +335,37 @@ bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>
     return true;
 }
 
+bool LoadDashboardNxePack(const char* path)
+{
+    DWORD t0 = GetTickCount();
+    std::string err;
+    if (!ReadAll(path, g_pack) || g_pack.empty())
+    {
+        Log("can't read %s (%u)", path, (unsigned)GetLastError());
+        return false;
+    }
+    if (!pak::List(&g_pack[0], g_pack.size(), g_packList, err))
+    {
+        Log("can't read %s: %s", path, err.c_str());
+        return false;
+    }
+    Log("read %s in %u ms: %u entries, %u bytes", path, (unsigned)(GetTickCount() - t0), (unsigned)g_packList.size(),
+        (unsigned)g_pack.size());
+    // 9199's scenes are the XDK runtime's own XUIB version (5, tool 0x000C):
+    // no upgrade (docs/NXE_PLAN.md). dash.xex's packages first, then
+    // huduiskin.xex's (its shrdres is "sharedres://", as xam's is in 1888).
+    if (!LoadPackModule("dash", NULL))
+    {
+        Log("no dash packages in %s", path);
+        return false;
+    }
+    if (!LoadPackModule("huduiskin", NULL))
+        Log("no huduiskin in %s: shared images, the gamer card and the Guide's skin won't show", path);
+    Log("%u packages, %u file names indexed (%u ms)", (unsigned)g_packages.size(), (unsigned)g_owner.size(),
+        (unsigned)(GetTickCount() - t0));
+    return true;
+}
+
 bool ThemePackFile(const char* name, const unsigned char** data, unsigned* size)
 {
     const pak::Entry* e = pak::Find(g_packList, name);
@@ -569,6 +600,14 @@ bool ResolveInPackages(const wchar_t* locator, std::wstring& out)
     {
         p = Find(L"sharedres");
         rest = s.substr(12);
+    }
+    else if (s.compare(0, 14, L"controlpack://") == 0)
+    {
+        // 9199's dash.xex (its resource hook, 92140318): controlpack:// is
+        // "controlpack.xzp", the module's package of that name cut to eight
+        // characters (921F4EB0): controlp.
+        p = Find(L"controlp");
+        rest = s.substr(14);
     }
     else if (s.compare(0, 10, L"section://") == 0)
     {
