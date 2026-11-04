@@ -660,6 +660,20 @@ bool ResolveInPackages(const wchar_t* locator, std::wstring& out)
 }
 }  // namespace
 
+bool PackageFileBytes(const wchar_t* file, const unsigned char** data, unsigned* size)
+{
+    std::map<std::wstring, size_t>::const_iterator owner = g_owner.find(Lower(file));
+    if (owner == g_owner.end())
+        return false;
+    const Package& p = g_packages[owner->second];
+    std::map<std::wstring, std::pair<unsigned, unsigned> >::const_iterator w = p.where.find(Lower(file));
+    if (w == p.where.end())
+        return false;
+    *data = p.data + w->second.first;
+    *size = w->second.second;
+    return true;
+}
+
 bool LocatorBytes(const wchar_t* locator, const unsigned char** data, unsigned* size)
 {
     std::wstring s(locator);

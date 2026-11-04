@@ -161,9 +161,18 @@ IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
     const XUIElementPropVal* file = StandInProperty(shader, L"XuiShader", kShaderFile);
     if (!file || file->type != XUI_EPT_STRING || !file->szVal || !*file->szVal)
         return NULL;
-    // The file is found as 9199 finds it: beside the scene (9219B328 joins the
-    // element's base path and the name).
-    LPCWSTR basePath = XuiElementGetBasePath(shader);
+    // The file is found as 9199 finds it: beside the scene (9219B328 joins a
+    // base path and the name). The XDK's XUI keeps a base path on the scene,
+    // not on every element (test 2: the shader's own gave nothing), so the
+    // nearest ancestor's is used.
+    LPCWSTR basePath = NULL;
+    for (HXUIOBJ o = shader; o && !(basePath && *basePath);)
+    {
+        basePath = XuiElementGetBasePath(o);
+        HXUIOBJ parent = NULL;
+        XuiElementGetParent(o, &parent);
+        o = parent;
+    }
     std::wstring locator = std::wstring(basePath ? basePath : L"") + file->szVal;
     std::map<std::wstring, IDirect3DPixelShader9*>::iterator it = g_effects.find(locator);
     if (it != g_effects.end())
@@ -174,9 +183,11 @@ IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
     unsigned size = 0;
     if (!ResolveLocator(locator.c_str(), resolved))
         resolved = locator;
-    if (!LocatorBytes(resolved.c_str(), &data, &size) || size < 12 || memcmp(data, "UXFX", 4) != 0 ||
-        Be32(data + 4) != 1)
-        Log("nxe: shader %S: no UXFX version 1 file", file->szVal);
+    if (!LocatorBytes(resolved.c_str(), &data, &size) && !PackageFileBytes(file->szVal, &data, &size))
+        Log("nxe: shader %S: not found (base path %S, locator %S)", file->szVal, basePath ? basePath : L"(none)",
+            resolved.c_str());
+    else if (size < 12 || memcmp(data, "UXFX", 4) != 0 || Be32(data + 4) != 1)
+        Log("nxe: shader %S: not a UXFX version 1 file (%u bytes)", file->szVal, size);
     else
     {
         unsigned count = Be32(data + 8);

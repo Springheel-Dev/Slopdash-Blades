@@ -59,3 +59,7 @@ void SoundsSettled();
 // The bytes of the file a resolved "memory://<package>#<file>" locator names,
 // or false if it isn't one of the dashboard's packages / files.
 bool LocatorBytes(const wchar_t* locator, const unsigned char** data, unsigned* size);
+
+// A file by its name alone, from the first package that holds it (as
+// "memory://" locators naming a file in another package are resolved).
+bool PackageFileBytes(const wchar_t* file, const unsigned char** data, unsigned* size);
