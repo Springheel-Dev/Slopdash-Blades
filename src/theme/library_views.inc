@@ -1101,6 +1101,12 @@ void LaunchSelect(int sel, int n)
             if (r.kind)
                 XuiControlSetText(r.kind, LaunchKind(g));
         }
+        // The row visual's GScore icon hidden again: a refresh brought it back
+        // over the tag (2026-11-03).
+        if (r.visual)
+            if (HXUIOBJ gscore = Child(r.visual, L"XuiImage1"))
+                if (XuiElementIsShown(gscore))
+                    XuiElementSetShow(gscore, FALSE);
         // Dark after every show: made dark with the row, and again with its
         // text, it was still white (showing a label sets its skin colour back?).
         const unsigned oneLine = XUI_FONT_STYLE_NO_WORDWRAP | XUI_FONT_STYLE_SINGLE_LINE | XUI_FONT_STYLE_ELLIPSIS;

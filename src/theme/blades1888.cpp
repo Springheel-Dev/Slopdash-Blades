@@ -1332,6 +1332,76 @@ const DWORD kOpenGameTimer = 0x4F475431;        // "OGT1": the Xbox theme's game
 const DWORD kRefocusTimer = 0x52464F43;         // "RFOC"
 HXUIOBJ g_root = NULL;          // dashmain.xur's RootScene
 
+// A screen opened from the blades shows once they've opened round it. It
+// was drawn at once, at its full size, while the blades still met in the
+// middle (the level timer plays <n>Open up to 100 ms later, after the
+// screen's load: 0.9 s for RetroAchievements), so it lay across them and
+// then the blades slid apart under it - the user's "glitch on the panels",
+// 2026-11-03 (and the blade mask rule: nothing over a blade's edge). Now its
+// contents are clear (opacity 0) until the blades' Open has played, then fade
+// in. The contents, not the screen: XUI's own transition into the screen sets
+// the screen's show and opacity as it ends (at +492 ms, before Open's 571), and
+// a screen hidden or cleared itself came back early (2026-11-03's log).
+const DWORD kRevealTimer = 0x5256454C;          // "RVEL"
+const DWORD kRevealFade = 120, kRevealLongest = 1500;    // ms: the fade; shown by then whatever happens
+HXUIOBJ g_reveal = NULL;        // the screen waiting to show
+struct RevealKid
+{
+    HXUIOBJ obj;
+    float own;                  // its own opacity (what it shows at once revealed)
+    float set;                  // what the reveal last gave it
+};
+std::vector<RevealKid> g_revealKids;    // the screen's children
+DWORD g_revealOpened = 0;       // when it opened
+DWORD g_revealFrom = 0;         // when the blades' Open will have finished (0: not started yet)
+
+// The screen's children at a (0..1) of their own opacity. One whose opacity
+// other code changed meanwhile keeps that as its own (the Game Library's
+// views clear its stock list as they build: the fade put it back, under
+// Launch, 2026-11-03).
+void RevealAt(float a)
+{
+    // (children added since - a library view's own elements - joined, at their own opacity)
+    HXUIOBJ c = NULL;
+    for (XuiElementGetFirstChild(g_reveal, &c); g_reveal && c; XuiElementGetNext(c, &c))
+    {
+        bool known = false;
+        for (size_t i = 0; i < g_revealKids.size() && !known; i++)
+            known = g_revealKids[i].obj == c;
+        if (!known)
+        {
+            RevealKid k = { c, 1.0f, 1.0f };
+            XuiElementGetOpacity(c, &k.own);
+            k.set = k.own;
+            g_revealKids.push_back(k);
+        }
+    }
+    for (size_t i = 0; i < g_revealKids.size(); i++)
+    {
+        RevealKid& k = g_revealKids[i];
+        float now = k.set;
+        XuiElementGetOpacity(k.obj, &now);
+        if (now - k.set > 0.001f || k.set - now > 0.001f)
+            k.own = now;
+        k.set = k.own * a;
+        XuiElementSetOpacity(k.obj, k.set);
+    }
+}
+
+void HideUntilBladesOpen(HXUIOBJ scene)
+{
+    if (!scene || !g_root)
+        return;
+    if (g_reveal)
+        RevealAt(1.0f);                 // (one still waiting: shown as it was)
+    g_revealKids.clear();
+    g_reveal = scene;
+    RevealAt(0.0f);
+    g_revealOpened = GetTickCount();
+    g_revealFrom = 0;
+    XuiSetTimer(g_root, kRevealTimer, 16);
+}
+
 // A press on a blade's button: its PressPath's screen opens over the blades
 // (beside the main scene, in its layer), as 1888's own code did; the main
 // scene's level timer then plays the blade's "<n>Open". False if the button
@@ -1358,6 +1428,10 @@ bool OpenScreen(HXUIOBJ source, HXUIOBJ content = NULL)
     if (SUCCEEDED(hr))
         hr = XuiSceneNavigateForward(g_root, TRUE, scene, XUSER_INDEX_FOCUS);
     Log("1888 blades: open %S: %08X", path.c_str(), (unsigned)hr);
+    // (not held back till the blades open, as the shared screens are: 1888's
+    // own scenes, the Game Library among them, change their children as they
+    // build, and the fade fought that - its stock list showed under Launch, and
+    // the blades opened 4 s late, 2026-11-03)
     if (SUCCEEDED(hr) && content)
         HideBlade(content, focus);
     return SUCCEEDED(hr);
@@ -1507,6 +1581,8 @@ HRESULT OpenFromBlades(HXUIOBJ from, HXUIOBJ scene)
         return S_OK;                // (only asked whether it would)
     HXUIOBJ focus = XuiElementGetFocus();
     HRESULT hr = XuiSceneNavigateForward(g_root, TRUE, scene, XUSER_INDEX_FOCUS);
+    if (SUCCEEDED(hr))
+        HideUntilBladesOpen(scene);
     HXUIOBJ content = ContentOf(from);
     if (SUCCEEDED(hr) && content)
         HideBlade(content, focus);
@@ -2753,6 +2829,19 @@ public:
         return id.compare(0, 3, L"Tab") == 0 ? _wtoi(id.c_str() + 3) : 0;
     }
 
+    // How long the blade's <n><what> range plays, in ms (XUI's timelines: 60 frames a second).
+    DWORD RangeMs(const wchar_t* what)
+    {
+        wchar_t from[24], to[24];
+        _snwprintf_s(from, 24, _TRUNCATE, L"%d%s", m_blade, what);
+        _snwprintf_s(to, 24, _TRUNCATE, L"%d%sEnd", m_blade, what);
+        int a = -1, b = -1;
+        if (FAILED(XuiElementFindNamedFrame(m_hObj, from, &a)) || FAILED(XuiElementFindNamedFrame(m_hObj, to, &b)) ||
+            b < a)
+            return 0;
+        return (DWORD)(b - a) * 1000 / 60;
+    }
+
     void Play(const wchar_t* what)
     {
         wchar_t from[24], to[24];
@@ -2897,6 +2986,30 @@ public:
             bHandled = TRUE;
             return S_OK;
         }
+        if (t->nId == kRevealTimer)
+        {
+            bHandled = TRUE;
+            if (!g_reveal)
+            {
+                XuiKillTimer(m_hObj, kRevealTimer);
+                return S_OK;
+            }
+            DWORD now = GetTickCount();
+            DWORD start = g_revealFrom ? g_revealFrom : g_revealOpened + kRevealLongest;
+            if (now - g_revealOpened >= kRevealLongest && start > now)
+                start = now;                // (shown by then whatever happens)
+            float a = now < start ? 0.0f : (float)(now - start) / kRevealFade;
+            RevealAt(a > 1.0f ? 1.0f : a);
+            if (a > 0.0f && g_revealFrom && now - start < 20)
+                Log("1888 reveal: showing %u ms after it opened", (unsigned)(now - g_revealOpened));
+            if (a >= 1.0f)
+            {
+                g_reveal = NULL;
+                g_revealKids.clear();
+                XuiKillTimer(m_hObj, kRevealTimer);
+            }
+            return S_OK;
+        }
         if (t->nId == kRefocusTimer)
         {
             XuiKillTimer(m_hObj, kRefocusTimer);
@@ -2990,7 +3103,16 @@ public:
         if (!m_blade)
             m_blade = CurrentBlade();
         if (m_level == 0 && depth >= 1)
+        {
             Play(L"Open");
+            if (g_reveal)
+            {
+                DWORD ms = RangeMs(L"Open");
+                g_revealFrom = GetTickCount() + ms;
+                Log("1888 reveal: Open plays %u ms, %u ms after the screen opened", (unsigned)ms,
+                    (unsigned)(GetTickCount() - g_revealOpened));
+            }
+        }
         else if (m_level == 1 && depth == 2)
             Play(L"OpenFull");
         else if (m_level == 2 && depth == 1)
@@ -3000,6 +3122,12 @@ public:
         m_level = depth;
         if (!depth)
         {
+            if (g_reveal)                   // (gone before it showed)
+            {
+                g_reveal = NULL;
+                g_revealKids.clear();
+                XuiKillTimer(m_hObj, kRevealTimer);
+            }
             m_blade = 0;
             m_closedAt = GetTickCount();
             ShowBladeAgain();
