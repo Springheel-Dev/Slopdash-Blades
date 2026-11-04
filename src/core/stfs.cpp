@@ -44,16 +44,54 @@ struct Package
         return first + ((size_t)blk << 12);
     }
 
-    size_t HashEntry(unsigned b) const
+    // The hash tables. A read-write package (shift 1) keeps two copies of each
+    // table, and only one is current: which, the level above says (bit 0x40 of
+    // its entry's status), and for the top table bit 1 of the volume
+    // descriptor's block separation. Reading the first copy always followed
+    // stale next-block links: a profile's 240 KB Assassin's Creed II GPD ran
+    // off the package, wasn't read, and its 16 achievements were missing from
+    // the Achievements screen (2026-11-04). The layout checked
+    // against every hash in two profiles.
+    unsigned Step0() const { return shift ? 0xAC : 0xAB; }
+    unsigned Step1() const { return shift ? 0x723A : 0x718F; }
+    unsigned Allocated() const { return Be32(d + 0x395); }
+    int TopLevel() const { return Allocated() <= 170 ? 0 : Allocated() <= 28900 ? 1 : 2; }
+
+    unsigned BackingL0(unsigned b) const
     {
-        unsigned group = b / 170;
-        unsigned blk = shift == 0 ? group * 171 : group * 172;
-        if (b >= 170)
-            blk += ((b / 28900) + 1) << shift;
-        if (b >= 28900)
-            blk += 1 << shift;
-        return first + ((size_t)blk << 12) + (b % 170) * 24;
+        if (b < 170)
+            return 0;
+        unsigned r = (b / 170) * Step0();
+        if (b / 28900 == 0)
+            return r + (1u << shift);
+        return r + (((b / 28900) + 1) << shift) + (1u << shift);
     }
+    unsigned BackingL1(unsigned b) const { return b < 28900 ? Step0() : (1u << shift) + (b / 28900) * Step1(); }
+
+    size_t Table(unsigned backing, bool second) const
+    {
+        return first + ((size_t)backing << 12) + (second && shift ? 4096 : 0);
+    }
+    size_t Top() const
+    {
+        int level = TopLevel();
+        unsigned backing = level == 0 ? 0 : level == 1 ? BackingL1(0) : Step1();
+        return Table(backing, (d[0x37B] & 2) != 0);
+    }
+    bool Second(size_t entry) const { return entry + 24 <= size && (d[entry + 20] & 0x40) != 0; }
+    size_t L1(unsigned b) const
+    {
+        if (TopLevel() == 1)
+            return Top();
+        return Table(BackingL1(b), Second(Top() + (b / 28900) * 24));
+    }
+    size_t L0(unsigned b) const
+    {
+        if (TopLevel() == 0)
+            return Top();
+        return Table(BackingL0(b), Second(L1(b) + ((b / 170) % 170) * 24));
+    }
+    size_t HashEntry(unsigned b) const { return L0(b) + (b % 170) * 24; }
 
     // count blocks from start (chained through the hash tables unless contiguous).
     bool Read(unsigned start, unsigned count, bool contiguous, std::vector<unsigned char>& out) const
