@@ -416,7 +416,12 @@ def main(src=None, out=None):
         REST[n]["blade_4_grey_rt"] = shown(at_x(REST[n]["blade_4_grey_rt"], rt_x[4]), False)
     # Their labels likewise: one x each on the right (Xbox Live's one tab nearer).
     lab_x = {m: px(REST[2][LABEL[m]]) for m in (2, 3, 4)}
-    lab_x[1] = lab_x[2] - (lab_x[3] - lab_x[2])
+    # Xbox Live's, in the nearest right tab, as 1888 places the nearest right
+    # tab's label (Games', with Xbox Live selected) from its tab: 106.8 points.
+    # (One label's step further left, as before, put it 110 from its tab: the
+    # widest gap to the blade's inner edge of any label, 21 pixels against
+    # 12-17 - the user, 2026-11-03.)
+    lab_x[1] = rt_x[4] + (lab_x[2] - rt_x[1])
     LABEL_DX = {LABEL[m]: lab_x[m] - px(REST[1][LABEL[m]]) for m in (1, 2, 3, 4)}
     for m in (1, 2, 3, 4):
         REST[1][LABEL[m]] = at_x(REST[1][LABEL[m]], lab_x[m])
