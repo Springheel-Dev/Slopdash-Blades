@@ -42,6 +42,7 @@
 #include "theme/blades1888.h"
 #include "theme/xbox/xbox_dash.h"
 #include "theme/nxe/nxe_dash.h"
+#include "theme/nxe/nxe_strip.h"
 #include "platform/stand_ins.h"
 #include "theme/blades_classes.inc"
 #include "theme/blades1888_classes.inc"
@@ -1785,10 +1786,13 @@ int __cdecl main()
         hr = g_app.LoadFirstScene(pkg.c_str(), L"dashmain.xur", NULL, &scene);
         Log("scene %Sdashmain.xur: %08X", pkg.c_str(), (unsigned)hr);
     }
-    if (g_nxe && PackageLocator(kNxeTestPackage, base))
+    if (g_nxe && PackageLocator(nxe::NxeStripTest() ? L"controlp" : kNxeTestPackage, base))
     {
-        hr = g_app.LoadFirstScene(base.c_str(), kNxeTestScene, NULL, &scene);
-        Log("nxe test: scene %S%S: %08X", base.c_str(), kNxeTestScene, (unsigned)hr);
+        const wchar_t* first = nxe::NxeStripTest() ? L"MobyRootScene.xur" : kNxeTestScene;
+        hr = g_app.LoadFirstScene(base.c_str(), first, NULL, &scene);
+        Log("nxe test: scene %S%S: %08X", base.c_str(), first, (unsigned)hr);
+        if (scene && nxe::NxeStripTest())
+            nxe::NxeStripTestFill(scene);
     }
     g_app.m_designW = kDesignWidth;
     g_app.m_designH = kDesignHeight;

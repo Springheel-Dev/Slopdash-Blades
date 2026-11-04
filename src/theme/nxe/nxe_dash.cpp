@@ -100,7 +100,8 @@ int RunNxeDash(const std::string& pack, const std::string& folder)
 
 bool NxeTestRequested()
 {
-    return GetSetting("nxe.test") == "1";
+    std::string t = GetSetting("nxe.test");
+    return t == "1" || t == "strip";       // "strip": nxe_strip.h's test
 }
 
 bool LoadNxe()

@@ -16,9 +16,12 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #include <vector>
 
 #include "platform/log.h"
+#include "platform/resources.h"
+#include "platform/settings.h"
 #include "platform/stand_ins.h"
 
 namespace nxe {
@@ -1995,6 +1998,44 @@ void RegisterNxeStripClasses()
     Log("nxe: VariablesScene %08X", (unsigned)CVariablesScene::Register());
     Log("nxe: MobyChannelScene %08X", (unsigned)CMobyChannelScene::Register());
     Log("nxe: MobyRootScene %08X", (unsigned)MobyStrip::Register());
+}
+
+bool NxeStripTest()
+{
+    return GetSetting("nxe.test") == "strip";
+}
+
+void NxeStripTestFill(HXUIOBJ scene)
+{
+    MobyStrip* s = MobyStripFromHandle(scene);
+    Log("nxe strip test: MobyRootScene %s", s ? "found" : "NOT found");
+    if (!s)
+        return;
+    std::wstring slots;
+    if (!PackageLocator(L"slots", slots))
+    {
+        Log("nxe strip test: no slots package");
+        return;
+    }
+    static const wchar_t* const kFirst[] = { L"GamesSlotScene.xur", L"VideoSlotScene.xur", L"MusicSlotScene.xur",
+                                             L"PhotosSlotScene.xur", L"SettingsSlotScene.xur" };
+    static const wchar_t* const kSecond[] = { L"GamerCardSlotScene.xur", L"MediaCenterSlotScene.xur",
+                                              L"TraySlotScene.xur" };
+    MobyAddChannel(s, 1, L"TITLE|Test 1|ICON||STEP|510", 0xFFFF);
+    MobyAddChannel(s, 2, L"TITLE|Test 2|ICON||STEP|510", 0xFFFF);
+    for (int c = 0; c < 2; c++)
+    {
+        const wchar_t* const* list = c ? kSecond : kFirst;
+        int n = c ? 3 : 5;
+        for (int i = 0; i < n; i++)
+        {
+            std::wstring init = L"SCENE|" + slots + list[i] + L"|TITLE|" + list[i];
+            BOOL ok = MobyAddPanel(s, c, 100 * (c + 1) + i, init.c_str(), NULL, -1);
+            Log("nxe strip test: channel %d panel %S: %s", c, list[i], ok ? "added" : "FAILED");
+        }
+    }
+    for (BYTE u = 0; u < 4; u++)
+        XuiElementSetUserFocus(scene, u);
 }
 
 }  // namespace nxe

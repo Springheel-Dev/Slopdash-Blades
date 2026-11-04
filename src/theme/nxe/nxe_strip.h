@@ -79,4 +79,12 @@ void MobySetHostStrings(const wchar_t* backText, const wchar_t* indexFormat);
 // RegisterNxeXuiClasses, before the pack's stand-ins.
 void RegisterNxeStripClasses();
 
+// The strip's engineering test, until the home page fills it: SlopDash.ini
+// "nxe.test=strip" opens controlp#MobyRootScene.xur on its own instead of
+// DashBkgnd, and NxeStripTestFill gives it two channels of the user's slot
+// scenes (slots package), named "Test 1" and "Test 2". Test data, not NXE's:
+// the real channels and slots come from emb_homepage.xml through the epix area.
+bool NxeStripTest();
+void NxeStripTestFill(HXUIOBJ scene);
+
 }  // namespace nxe
