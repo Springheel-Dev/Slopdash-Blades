@@ -215,3 +215,21 @@ each channel; frac = 0 if settled, else -fmod(pos,1) (dir) or
   and AuraScene / AuraControl / LegacyControl: not read.
 - PanelScene.xur draws its reflection through XuiTextureSurface / XuiShader
   (the fx area).
+
+## Where to carry on
+1. Console test of nxe.test=strip (see the agent's report): fix what it shows.
+2. LegendScene. Ctor 9248AA18 (4244 bytes, vtable 920B0C18): +8 = 1; three
+   records of 532 bytes from +C (+0, +4, +8 ints, +C and +10C strings,
+   +20C / +210 floats), three of 520 from +864; strings of 128 at +118 (x4,
+   step 532) and +96C (x4, step 520) set empty; +85C, +1084, +108C hold
+   state functions (9248A960, 9248A790, 9248A790) that 92489868 (its update)
+   calls with dt until they stop changing. Functions 92489868-9248AB38;
+   strings Label_Head / HeadR / HeadSL / HeadSR, legend_a..y, AButton...
+   YButton, LTitle / RTitle / SLTitle / SRTitle, Show / Hide (+End), Press.
+   Who calls it (DashBkgnd's start-up, 92143518) is the epix area's.
+3. RomeRootScene (9248F9A0 ctor; 9248FA68 keys, 9248FCE0 layout,
+   92490738 add panel, 92490E70 init with ColumnLayer / OverlayLayer /
+   RomeOverlayScene.xur): Moby's twin, using the Rome* variables.
+4. The scratch tools (fn.py: pdata-bounded functions, lis/addi annotation,
+   names) were in the session scratchpad, which another session cleared;
+   they're quick to remake from the method above.
