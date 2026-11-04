@@ -1,5 +1,32 @@
 # New Xbox Experience (NXE) theme: plan
 
+## Status (kept current)
+
+The user (2026-11-04): work through to a fully functional NXE build, stopping only for a console test that decides the way on, or a real blocker.
+
+**Done**
+- The 9199 files read; the schema from dash.xex's own code (`tools/xuicode.py`); all 312 scenes decode.
+- `nxe.pak` (`tools/nxepak.py`); `LoadDashboardNxePack`; `controlpack://`.
+- XuiPerspectiveScene, checked on the console (test 1: the floor recedes).
+- XuiVariable.
+- XuiShader, single-shader path (`388f004`); built, not yet seen on the console.
+- main merged in (442a8f6).
+
+**In progress**
+- Console test 2: does the XuiShader path draw the ripple rings in place of the white wedge? The answer decides how XuiTextureSurface's render-to-texture and the shader compositing path are built.
+
+**Next**
+- XuiTextureSurface (`921AB0E0`: a render target the element's size, its children drawn into it, shown if ShowSurface).
+- The compositing path (`921A09E8`).
+- The Moby / Rome channel strip.
+- DashBkgnd's start-up and home page (`921433E8`).
+- Channel navigation.
+- The game library channel.
+- System settings.
+- The NXE Guide.
+- Avatars.
+- NXE selectable in System > Themes.
+
 SlopDash's third theme: the Xbox 360's New Xbox Experience dashboard, built from **2.0.9199 (June 2010)**, the user's choice (2026-11-03): the most feature-rich release with the classic NXE look. The rules are Blades' (docs/BLADES1888.md): the look and behaviour come only from the user's own files, read by the importer; SlopDash ships none of them; nothing is invented. Where something isn't known from a file, it's an open question (section 9).
 
 The user's answers (2026-11-03): avatars are in the first version ("Avatars are a functional aspect of NXE, they should be included"); NXE is optional in the importer, like the Original Xbox theme; NXE has its own Guide.

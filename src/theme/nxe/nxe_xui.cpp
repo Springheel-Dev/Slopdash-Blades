@@ -244,8 +244,17 @@ HXUIOBJ g_shaded = NULL;                        // the element drawing through i
 HXUICLASS g_shaderClass = NULL;
 PFN_MESSAGE_FILTER g_prevFilter = NULL;
 
+// For the first console test: whether XUI sets its pixel shader through the
+// device at all, and whether it does so while an effect is current.
+unsigned g_wrappedCalls = 0, g_substituted = 0, g_effectDraws = 0;
+
 HRESULT STDMETHODCALLTYPE WrappedSetPixelShader(IXuiDevice* self, IDirect3DPixelShader9* shader)
 {
+    if (++g_wrappedCalls == 1 || g_wrappedCalls == 1000)
+        Log("nxe: XUI's SetPixelShader called (%u calls; %u during an effect; %u elements drawn through one)",
+            g_wrappedCalls, g_substituted, g_effectDraws);
+    if (g_effect)
+        g_substituted++;
     g_xuiShader = shader;
     return g_setPixelShader(self, g_effect ? g_effect : shader);
 }
@@ -334,6 +343,9 @@ HRESULT APIENTRY ShaderFilter(HXUIOBJ obj, XUIMessage* msg)
             if (effect)
             {
                 SetEffect(effect, obj, shader);
+                if (++g_effectDraws == 1 || g_effectDraws == 500)
+                    Log("nxe: %u elements drawn through a shader (XUI's SetPixelShader: %u calls, %u during one)",
+                        g_effectDraws, g_wrappedCalls, g_substituted);
                 g_shaded = obj;
                 XuiSendMessage(obj, msg);
                 g_shaded = NULL;
