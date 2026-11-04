@@ -1,0 +1,179 @@
+# The channel strip (Moby / Rome): working notes
+
+The strip agent's memory: what 9199's dash.xex (load address 92000000) does, read
+function by function, so a later session can carry on. Addresses are 9199's.
+Nothing here is copied from the files; it describes the code.
+
+## How it was read
+- Image: `tools/xexres.py` `xex_image`, section raw offsets set to their
+  addresses, then the XDK's `dumpbin -disasm -section:.text`.
+- XUI API names: 9199's XUI is the XDK's xuirun with other scheduling. Names
+  come from matching instruction multisets against `xuirun.lib`
+  (`dumpbin -disasm`), then by the element field each wrapper reads
+  (XuiElement: +C width, +10 height, +14 opacity, +18 first child,
+  +1C last child, +20 next, +24 prev, +28 parent, +2C position, +38 scale,
+  +44 rotation, +54 pivot).
+
+| Address | Name |
+|---|---|
+| 92189920 / 998 / A88 / B00 | XuiElementGetParent / FirstChild / Next / Prev |
+| 92189888, 92189B78 | XuiElementAddChild, InsertChild |
+| 92189C68 / CB8 | XuiElementGet / SetPosition |
+| 92189DA8, DF8, EE8 | XuiElementSetScale, SetRotation, SetPivot |
+| 92189E48 / E98 | XuiElementGet / SetOpacity |
+| 922DF968 | XuiElementSetShow (XM_SET_SHOWSTATE) |
+| 92270ED8 | XuiControlSetEnable |
+| 92189FE8 | XuiElementGetChildById |
+| 9218CC30, 92291128 | XuiElementSetBounds, GetBounds |
+| 9218F518 | XuiSceneCreate |
+| 92193ED8 / F98 | XuiSetTimer / KillTimer |
+| 9217FBF8 | XuiSendMessage |
+| 92178E30 | XuiObjectFromHandle |
+| 921794C0 | the instance of class r4 in an object's chain |
+| 9218A698 / 6F0, 9218CD98 | XuiVariable float (+14) / integer (+18), vector (+8) |
+| 9218AA90 / AE0 | XuiTextElementSetText / GetText |
+| 922CF0E0 | XuiControlSetText |
+| 9218A4F8, 9218A558, 9218A450 | XuiElementPlayTimeline, FindNamedFrame, GetTimeline |
+| 924DC488, 924DC148, 924DBB58 | D3DXQuaternionRotationYawPitchRoll, D3DXMatrixRotationY, D3DXVec3TransformCoord |
+| 924AB0D8 | fmod |
+| 92740994 / 984 | Enter / LeaveCriticalSection |
+
+## Classes (registered 92489730: all eight)
+| Class | Base | Registered | Create | Instance |
+|---|---|---|---|---|
+| VariablesScene | XuiScene | 92489270 | 92488E40 | 188 bytes, vtable 920B0470, proc 92488DD8 |
+| AuraScene | XuiPerspectiveScene | 92489308 | | |
+| AuraControl | XuiElement | 924893A0 | | |
+| LegendScene | XuiScene | 92489438 | | |
+| MobyRootScene | XuiPerspectiveScene | 924894D0 | 92489070 | 188, ctor 9248BAD8, vtable 920B0F40, proc 9248EDD8 |
+| MobyChannelScene | XuiScene | 92489568 | 924890F0 | |
+| RomeRootScene | XuiPerspectiveScene | 92489600 | | |
+| LegacyControl | XuiControl | 92489698 | | |
+
+All share the object proc 9213D298, which calls the instance's vtable[0]
+(the CXuiElementImplBase pattern: instance +0 vtable, +4 the handle).
+
+## VariablesScene (proc 92488DD8)
+XM_INIT (92488D48): finds SceneTransitions (+B4) and 43 children by id from
+the table at 927F7108, into +8..+B0:
++8 SceneTransitions/TransitionScene, +C .../TransitionSubElements,
++10 .../TransitionChannel, +14 .../TransitionPanel, +18 MobyDefaultSpacing,
++1C MobyFoldSpeed, +20 MobyFoldNextRange, +24 MobyUnfoldSpeed,
++28 MobyUnfoldEaseRange, +2C MobyUnfoldNextRange, +30 MobyUnfoldMinSpeed,
++34 MobyFrontPosition, +38 MobyBackPosition, +3C MobyVisiblePanelDistance,
++40 MobyVisiblePanelDistanceSD, +44/48/4C MobyChannelInput Acceleration /
+Deceleration / MaxVelocity, +50/54/58 MobyPanelInput..., +5C-+90 the Rome
+set (DefaultSpacing, FoldSpeed, FoldNextRange, UnfoldSpeed, UnfoldEaseRange,
+UnfoldNextRange, UnfoldMinSpeed, FrontPosition, BackPosition,
+VisiblePanelDistance, ...SD, InputAcceleration, InputDeceleration,
+InputMaxVelocity), +94-+B0 SoundButtonBack, SoundButtonSelect,
+SoundChannelUp, SoundChannelDown, SoundPanelLeft, SoundPanelRight,
+SoundPanelFold, SoundPanelUnfold.
+XM_TIMELINE_START (20) on SceneTransitions sets +B8 = 1; XM_TIMELINE_END
+(15) clears it.
+
+## The scroller (40 bytes; channels, and each channel's panels)
++0 pos, +4 velocity, +8 target, +C accel (60), +10 decel (100),
++14 max velocity (10) (Init 92487F48), +18 max index (float), +1C direction
+(target > pos when last set), +20 wrap, +24 moving.
+- 92487F98 SetRange(n, wrap): max = max(n,0); target clamped to max.
+- 92487FD8 SetParams(accel, decel, maxvel). 92487FE8 IsSettled: pos == target.
+- 92488008 Jump(p): pos = p, vel = 0. 92488020 Offset(d): pos and target
+  += d, clamped to [0, max].
+- 92488098 SetTarget(t): dir = t > target; wrap: t into [0, max+1); else
+  clamp [0, max]; moving = 1.
+- 92488158 / 924881E0: pos and target in one unwrapped space (wrap only).
+- 92488730 Next: if target - pos < 1: target + 1 (wrap or clamp), dir set.
+- 924887B8 Prev: if target - pos > -1: target - 1 (wrap or clamp).
+- 92488850 Update(dt): if moving, dt and max velocity x 1.75 (920687C0).
+  If target != pos and |target-pos| / |v| > |v| / decel: accelerate toward
+  target by accel*dt, clamped to +-maxvel; else decelerate to 0 by decel*dt.
+  pos += v*dt; on crossing the target or v == 0: pos = target, v = 0,
+  moving = 0. Wrap: pos >= max+1 -> pos - (max+1).
+
+## MobyRootScene instance (188 bytes, ctor 9248BAD8)
++4 handle, +8 AnchorLayer, +C ChannelLayer, +10 PanelLayer,
++14 channels {ptr, ?, count +1C, capacity +20} (204-byte records),
++24 MobyChannelScene (scene handle), +28 Variables scene handle,
++2C VariablesScene instance (XuiObjectFromHandle of +28), +30 legend
+state (9248B2C8), +50 current channel index?, +5C channel scroller,
++9C float, +A0 critical section.
+
+Channel record (204 = CC; init 9248BA10, copy 9248D9A0):
++0 id, +4 STEP (float; default Variables.MobyDefaultSpacing), +8 PAGELENTH
+(int, -1), +C PAGELENTHSD (int, -1), +10 TITLE wchar[64], +90 INDEX
+("TRUE" -> 1; default 1), +94 panels {ptr, ?, count +9C, capacity +A0}
+(2020-byte records), +A4 the channel's panel scroller.
+
+Panel record (2020 = 7E4; init/copy 9248B0F8):
++0 id, +4 handle (shown/hidden), +C handle (9248CDE8 returns it), +14...,
+strings at +414 [32], +454 [128], +554 [32], +594 [128], +694 [32],
++6D4 [128] (ATEXT/ACOMMAND, XTEXT/XCOMMAND, YTEXT/YCOMMAND?), +7D4 = 1,
++7D8 = 1, +7DC = 0, +7E0 float 0.
+
+Attribute strings (92487B58 GetAttr(str, key, out, len)): "KEY?value|KEY?value";
+a key matches at the start or after a bar; the value runs from one character
+after the key to the next bar. Returns 0 if absent or too long.
+
+### Public methods (locked by +A0; called from epix, 922C..922E)
+| Wrapper | Does |
+|---|---|
+| 9248CC18(id) | channel index of id, or -1 |
+| 9248CC88(i) | channel id at i |
+| 9248CCE8(i) | panel count of channel i |
+| 9248CD48(ci, id) -> 9248BBC0 | panel index of id |
+| 9248CD98(ci, pi) -> 9248BC18 | panel id |
+| 9248CDE8(ci, pi) -> 9248BC68 | panel +C |
+| 9248CE38(ci, pi, ?, ?) -> 9248BCB8 | a panel's string by key (ATEXT...) |
+| 9248CE90 -> 9248BEB0 | |
+| 9248E980 -> 9248DA40 | add a panel (attributes; loads PanelScene.xur) |
+| 9248E9E8 -> 9248DFE8, 9248EA38 -> 9248E198, 9248EA78 -> 9248E1F8, 9248EAD0 -> 9248E390 | |
+| 9248EE90 -> 9248EB28, 9248EED8 -> 9248ECF0 | |
+| 9248F280 -> 9248F030 | add a channel (id, attributes, position; 0xFFFF appends) |
+| 9248B380, 9248B3C0 | |
+
+9248F030 AddChannel(id, attrs, pos): reads TITLE[64], STEP (float, else
+MobyDefaultSpacing), PAGELENTH, PAGELENTHSD (ints, else -1), INDEX
+(== "TRUE"). If pos is the current channel (+50), hides (SetShow 0) each of
+its panels' +4 and +C. Appends (pos 0xFFFF) or inserts at pos; channel
+scroller range = count-1, wrap 1; then 9248C8A0.
+
+### XM_ handlers (9248EDD8)
+INIT 9248E4C0, DESTROY 9248ED38, KEYDOWN 9248BF20, KEYUP 9248ABB8,
+TIMER 9248E5F8, TRANSITION_START 9248B400, TRANSITION_END (handled),
+TRANSITION_INTERRUPT 9248E8A8, GET_DISCARD_FLAGS (0, handled).
+
+XM_INIT (9248E4C0): SetBounds(1280, 720); finds AnchorLayer, ChannelLayer,
+PanelLayer; XuiSceneCreate controlpack://MobyChannelScene.xur (+24) and
+controlpack://Variables.xur (+28); +2C = instance of +28; the channel scene
+goes in before ChannelLayer's previous sibling... (InsertChild with
+GetPrev(ChannelLayer)) if there is a ChannelLayer, else AddChild;
+9248C8A0(0); 9248CED8(0); 9248B2C8(+30); SetTimer(9001, 1).
+
+## MobyChannelScene instance
++4 handle; +8..+24 handles Queue\Next6, Next5, Next4, Next3, Next2, Next1,
+Current, Prev1 (k = 0..7); +28..+44 flags per k (first channel marker);
++48 Current's y; +4C Description; +50 Queue\Marker1; +54 Queue\Marker2
+(Init 9248B8D0).
+- 9248AF00 Clear: the eight texts "" and flags 0.
+- 9248AE00 SetName(i, cur, count, title): d = i - cur (mod count); k = 6 - d
+  (d >= 6 -> 0); text k = title; flag k = (count > 1 && i == 0); if d ==
+  count-1 also Prev1 (k 7).
+- 9248B548 Layout(frac): table of (y, scale, opacity) e0..e9:
+  (-140,.35,0) x3, (-120,.4,.1), (-95,.45,.2), (-70,.55,.35), (-40,.75,.5),
+  (0,1,1), (40,.75,0) x2 (constants in code, 9248B5B4-9248B680). Item k
+  goes from e[k+1] toward e[k] (frac >= 0) or e[k+2] (frac < 0) by |frac|;
+  y + Current's y; position (0,y,0), scale (s,s,1), opacity. Markers start
+  at opacity 0; up to two flagged items put Marker1/2 at the same place,
+  scale (-s,s,1).
+- 9248B7A8 Fold(f): a = f (f<0: f+1 and an offset of -pi/2); per item i:
+  a_i = 1.3pi*a - i*pi/10, clamped [0, pi/2] (0 when f == 0); FoldElement
+  (a_i + offset). Marker opacities x (1-|f|); Description opacity 1-|f|.
+- 92488480 FoldElement(h, angle): opacity x (1 - min(|a|*2/pi, 1));
+  rotation yaw a; position moved by R(a)*(-v) + v, v = (-128,0,0) for a>=0,
+  (0,0,128) for a<0.
+
+9248C8A0 UpdateChannelScene: if the channel scene exists and there are
+channels: cur = (int)pos (+1 if moving and not dir); Clear; SetName for
+each channel; frac = 0 if settled, else -fmod(pos,1) (dir) or
+1-fmod(pos,1); Layout(frac); Fold(Variables.TransitionChannel float).
