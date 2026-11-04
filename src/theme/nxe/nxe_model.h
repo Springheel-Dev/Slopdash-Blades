@@ -15,8 +15,9 @@
 //                        1 in it, 2 in <epixapp>, 3 in <slot>, 4 in
 //                        <figurehead>, 5 in <epix>, 6 in <onclick>, 7 failed,
 //                        8 done).
-// A value one of the lookup tables below doesn't know fails the whole channel
-// definition (state 7), except <reflection>, whose miss is stored as -1.
+// An <action>, <format> or <tracking> the lookup tables below don't know fails
+// the whole channel definition (state 7); a <button> or <postaction> they
+// don't know is ignored, and a <reflection> is stored as -1.
 //
 // Used by the epix manager (nxe_epix.h) and by the channel strip and the slot
 // scenes, which show it.
