@@ -12,9 +12,13 @@ It's one Windows program, `SlopDash Importer.exe`, with nothing to install. Poin
 
 **17 files from the original 2005 dashboard, version 2.0.1888:** `dash.xex`, `xam.xex`, `hud.xex`, `huduiskin.xex`, `signin.xex`, `createprofile.xex`, `gamerprofile.xex`, `vk.xex`, `deviceselector.xex`, `xenonclatin.xtt`, `minimediaplayer.xex`, `friends.xex`, `voicemail.xex`, `quickchat.xex`, `feedback.xex`, `marketplace.xex` and `updater.xex`.
 
-These are the files an Xbox 360 shipped with at launch, in November 2005, stored in the console's internal flash memory. You get them from a backup (dump) of the flash memory of a console still on that first software.
+*Where they come from:* the file system in the console's internal flash memory. These are the files an Xbox 360 shipped with at launch, in November 2005. Take a backup (dump) of the flash memory of a console still on that first software, and unpack its file system. You get a folder of about 20 system files, and the 17 above are among them. Point the importer at that folder.
 
-**1 file from version 2.0.6717:** `dash.xex`, from that version's system update package.
+**1 file from version 2.0.6717:** `dash.xex`.
+
+*Where it comes from:* the 2.0.6717 system update. Give the importer the update as it is: the file `su20076000_00000000`, in the update's `$SystemUpdate` folder. You don't need to unpack it, because the importer reads `dash.xex` straight out of it, where it's stored as `$flash_dash.xex`. Most of the update's other files are patches to the 2.0.1888 files, which is why only this one comes from 2.0.6717.
+
+You don't need XexTool or any other tool: the importer decrypts and unpacks these files itself.
 
 **A FAT32 USB stick**: the one your console starts from.
 
