@@ -27,3 +27,17 @@ recordings/
 # SlopDash Importer test set: the user's own Microsoft files and the importer's
 # output. Never committed.
 ImporterAssets/
+
+# Assets/ holds the dashboard assets only (the user, 2026-11-05): no tools,
+# console images or backups, or disassembly notes.
+Assets/HxDSetup/
+Assets/HxDSetup.zip
+Assets/XexTool_v6.3/
+Assets/XexTool_v6.3.zip
+Assets/boot-rom-image.zip
+Assets/hard-disk-image.zip
+Assets/console-backup/
+Assets/Guidelines .txt
+Assets/xam guidelines/
+Assets/xam guidelines.zip
+Assets/*.exe
