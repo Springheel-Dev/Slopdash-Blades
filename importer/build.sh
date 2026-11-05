@@ -22,7 +22,8 @@ elif docker info >/dev/null 2>&1; then
 else
     echo "no emcc and no Docker: web/core.wasm not built"
 fi
-[ -d .venv ] || { python -m venv .venv && .venv/Scripts/pip install -q cryptography pyinstaller; }
+# The pinned versions (requirements.txt): the versions the published exe was built with.
+[ -d .venv ] || { python -m venv .venv && .venv/Scripts/pip install -q -r requirements.txt; }
 .venv/Scripts/python make_manifest.py
 .venv/Scripts/python build_exe.py "$@"
 ls -l "dist/SlopDash Importer.exe"

@@ -24,6 +24,16 @@ Files are recognised by their contents (SHA-1, `slopdash_importer/manifest.json`
    - copies everything to `\Apps\SlopDash` and checks each file.
 4. **launch.ini:** it shows what to change in DashLaunch's `launch.ini`. It never edits that file itself.
 
+## Checking it
+
+The importer is open source (GPL v3, `LICENSE`), so you don't have to take any of the above on trust. [`REVIEW.md`](REVIEW.md) lists what it reads and writes, and what it never does, with where in the code. It also says what it's built from: one list, `sources.py`. The tests check those claims:
+
+```
+python -m unittest discover -s importer/tests -v
+```
+
+`python importer/export_public.py <empty folder>` copies the importer's complete source, and nothing else, into a folder of its own: the importer, the SlopDash tools and C++ it's built from, and the licence, with `SOURCES.sha1` listing every file. It refuses Microsoft files.
+
 ## Building it (developers)
 
 ```

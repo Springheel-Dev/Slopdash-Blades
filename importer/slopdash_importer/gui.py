@@ -313,7 +313,7 @@ class App(tk.Tk):
 
     def finish(self):
         if not self.keep_var.get():
-            shutil.rmtree(self.work, ignore_errors=True)
+            pipeline.remove_workspace(self.work)     # (only the folder the importer made)
         self.destroy()
 
 

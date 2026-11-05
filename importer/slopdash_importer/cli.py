@@ -31,7 +31,11 @@ def main():
         print("\nBlades can't be built: missing " + ", ".join(t["blades"][1]))
         return 1
     t0 = time.time()
-    stage = pipeline.Build(found, a.work).run()
+    try:
+        stage = pipeline.Build(found, a.work).run()
+    except pipeline.BuildError as e:
+        print("\nnot built: %s" % e)
+        return 1
     print("\nbuilt in %.0f s" % (time.time() - t0))
     n = usb.copy_tree(stage, a.out, log=print)
     print("%d files copied to %s and checked" % (n, a.out))

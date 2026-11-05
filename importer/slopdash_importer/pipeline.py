@@ -60,6 +60,33 @@ class BuildError(Exception):
     pass
 
 
+WORK_MARK = ".slopdash-importer-work"
+
+
+def clear_workspace(work):
+    """Empties the work folder for a new build, making it if it isn't there.
+    Only a folder the importer made (it holds WORK_MARK) or an empty one is
+    emptied: the command line's --work can name any folder, and deleting one
+    the importer didn't make would delete someone's files. Raises BuildError
+    for anything else."""
+    if os.path.exists(work) and not os.path.isdir(work):
+        raise BuildError("%s is a file, not a folder" % work)
+    if os.path.isdir(work) and os.listdir(work):
+        if not os.path.isfile(os.path.join(work, WORK_MARK)):
+            raise BuildError("%s isn't a SlopDash Importer work folder (it holds files and no %s): "
+                             "choose an empty or new folder" % (work, WORK_MARK))
+        shutil.rmtree(work)
+    os.makedirs(work, exist_ok=True)
+    open(os.path.join(work, WORK_MARK), "w").close()
+
+
+def remove_workspace(work):
+    """The work folder deleted at the end (the window's Finish), only if the
+    importer made it."""
+    if os.path.isfile(os.path.join(work, WORK_MARK)):
+        shutil.rmtree(work, ignore_errors=True)
+
+
 class Build:
     def __init__(self, found, workspace, log=print, step=None, release=None):
         self.found = found
@@ -111,8 +138,7 @@ class Build:
                  ("Building the 1888 Guide", self.guide),
                  ("Packing the Original Xbox theme", self.xbox),
                  ("Listing what was built", self.listing)]
-        if os.path.exists(self.work):
-            shutil.rmtree(self.work)
+        clear_workspace(self.work)
         os.makedirs(self.root)
         for i, (text, fn) in enumerate(steps):
             self.step_cb(i, len(steps), text)

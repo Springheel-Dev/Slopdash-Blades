@@ -19,13 +19,11 @@ TOOLS = os.path.join(REPO, "tools")
 RELEASE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "ImporterAssets", "release")
 SEP = os.pathsep
 
-# The tools the pipeline imports inside its steps (PyInstaller can't see those).
-HIDDEN = ("xexres", "xzp", "xur", "xur5to8", "xur5w", "xur8", "xurlearn", "guidens", "guideskin", "guide1888",
-          "dashmain5", "marketplace5", "xboxpak", "xboxscene", "xbox_materials", "xbox_preview", "xap", "xip",
-          "xpr", "x86dis", "stfs", "xexpatch", "themepak")
-# What the tools read beside themselves.
-TOOL_DATA = ("xui_schema.txt", "xui_schema_17559.txt", "blades1888_classes.json", "blades_classes.json",
-             "gp17559_parts.json")
+sys.path.insert(0, HERE)
+import sources  # noqa: E402   (the one list of what goes in: export_public.py uses it too)
+
+HIDDEN = sources.TOOL_MODULES
+TOOL_DATA = sources.TOOL_DATA
 
 args = [os.path.join(HERE, "run_importer.py"), "--onefile", "--noconsole", "--clean",
         "--name", "SlopDash Importer",
@@ -36,12 +34,11 @@ args = [os.path.join(HERE, "run_importer.py"), "--onefile", "--noconsole", "--cl
         "--add-data", os.path.join(HERE, "slopdash_importer", "manifest.json") + SEP + "slopdash_importer"]
 for name in TOOL_DATA:
     args += ["--add-data", os.path.join(TOOLS, name) + SEP + "."]
-for name in ("recRecord.png", "recStop.png", "recShot.png", "recStream.png", "recSettings.png"):
-    args += ["--add-data", os.path.join(REPO, "plugin", "art", name) + SEP + "art"]
+for path in sources.ART:
+    args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "art"]
 # SlopDash's own Original Xbox scripts, which tools/xboxpak.py adds to the packs.
-for name in os.listdir(os.path.join(REPO, "src", "theme", "xbox")):
-    if name.endswith(".slopdash.xap"):
-        args += ["--add-data", os.path.join(REPO, "src", "theme", "xbox", name) + SEP + "xbox_addons"]
+for path in sources.xbox_addons(REPO):
+    args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "xbox_addons"]
 for name in ("SlopDash.xex", "SlopGuide.xex"):
     args += ["--add-data", os.path.join(RELEASE, name) + SEP + "release"]
 for m in HIDDEN:
