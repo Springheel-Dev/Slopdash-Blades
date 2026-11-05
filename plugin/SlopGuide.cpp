@@ -142,16 +142,20 @@ const WCHAR kSkinUrl[] = L"file://SlopGuide:/skin.xzp#skin.xur";
 // The system's own skin (17559's), in the same package: loaded after ours, it
 // brings back the visuals only it has, while the names both have stay ours.
 
-// The skin SlopDash chose: its folder becomes the SlopGuide: drive.
-const char kGuideDevice[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide";
+// The skin SlopDash chose: its folder becomes the SlopGuide: drive. On the
+// hard drive with SlopDash (Hdd:\SlopDash\Guide), as SlopDash moved there on
+// 2026-11-03: left on the stick, the automation thread's log writes hung it
+// (the stick hangs SlopGuide's threads) and the Guide read SlopDash's old
+// cache (2026-11-04).
+const char kGuideDevice[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide";
 const char kGuideDrive[] = "\\System??\\SlopGuide:";
-const char kSkinFile[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\skin.xzp";
+const char kSkinFile[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\skin.xzp";
 // Made by SlopDash (or over XBDM while testing): the skin is loaded again.
-const char kTrigger[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\reload";
+const char kTrigger[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\reload";
 // Blades (launch): one package, the frame, the screens, the skin and the art.
-const char k1888File[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\blades1888.xzp";
+const char k1888File[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\blades1888.xzp";
 // A new package, put in place at start-up (TakeNextPackage).
-const char k1888Next[] = "\\Device\\Mass0\\Apps\\SlopDash\\Guide\\blades1888.next.xzp";
+const char k1888Next[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\blades1888.next.xzp";
 const WCHAR k1888Base[] = L"file://SlopGuide:/blades1888.xzp#";
 const WCHAR k1888Skin[] = L"file://SlopGuide:/blades1888.xzp#skin.xur";
 volatile LONG g_1888 = 0;           // the package is there: the 1888 Guide is on
@@ -1013,7 +1017,7 @@ void Install()
     // SlopDash's cache (the profiles' gamerscore and pictures, for the Guide's gamer card).
     KSTRING cacheLink, cacheDevice;
     RtlInitAnsiString(&cacheLink, "\\System??\\SlopDashCache:");
-    RtlInitAnsiString(&cacheDevice, "\\Device\\Mass0\\Apps\\SlopDash\\cache");
+    RtlInitAnsiString(&cacheDevice, "\\Device\\Harddisk0\\Partition1\\SlopDash\\cache");
     Log("SlopDashCache: %08X", (unsigned)ObCreateSymbolicLink(&cacheLink, &cacheDevice));
     // SlopDash's folder on the hard drive, for the user's own gamer pictures
     // (SlopDashPics:\GamerPictures: PNG or JPG files put there over FTP or

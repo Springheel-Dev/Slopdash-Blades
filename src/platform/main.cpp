@@ -996,6 +996,15 @@ public:
             Log("frame %u: input/animation", m_frame);
         CXuiModule::RunFrame();
         DWORD now = GetTickCount();
+        // A signed-out profile changed on disk: read again, so its saved copy
+        // (shown while it's signed in) is current. Every 5 s.
+        static DWORD profileCheck = 0;
+        if (now - profileCheck >= 5000)
+        {
+            profileCheck = now;
+            if (ProfilesChangedOnDisk())
+                ScanProfiles();
+        }
         if (detail || now - m_lastBeat >= 1000)
         {
             Log("frame %u: alive, %u s", m_frame, (unsigned)((now - m_started) / 1000));
