@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>The 2005 Blades dashboard, reborn on your Xbox 360.</b><br>
-  A homebrew dashboard for system software 2.0.17559, built from the original Blades dashboard's own assets.
+  An AI-assisted recreation of the original Blades dashboard, for system software 2.0.17559.
 </p>
 
 <p align="center">
@@ -16,130 +16,46 @@
 </p>
 
 <p align="center">
-  <a href="#what-is-slopdash">What is SlopDash</a> ·
-  <a href="#faq">FAQ</a> ·
-  <a href="#get-started">Get started</a> ·
+  <a href="#whats-slopdash">What's SlopDash?</a> ·
+  <a href="#work-in-progress">Work in progress</a> ·
+  <a href="#what-do-you-need">What do you need?</a> ·
   <a href="#screenshots">Screenshots</a>
 </p>
 
 ---
 
-## What is SlopDash
+## What's SlopDash?
 
-SlopDash brings back the Xbox 360's launch dashboard (2.0.1888, 2005) as it looked, sounded and moved, on the final Xbox 360 system software. It isn't a remake: the blades, transitions, sounds and font are the 2005 dashboard's own, taken from your copy of its files and upgraded on the fly to run on 17559's newer UI runtime. Nothing is redrawn or imitated.
+SlopDash is an AI-assisted recreation of the Xbox 360's original Blades dashboard (2.0.1888, 2005), running on the final system software, 2.0.17559. It uses the 2005 dashboard's own blades, transitions, sounds and font, built from your copy of its files, so it looks, sounds and moves as it did. On top of that, it's a full homebrew dashboard:
 
-On top of the original, it's a full homebrew dashboard:
+- **The real Blades:** Xbox Live, Games, Media and System, plus the Marketplace blade from the 2006 dashboard.
+- **The 2005 Guide:** the Guide button opens 1888's Guide over the dashboard or any game. That covers Sign In, your gamer card, Edit Gamer Profile and your achievements: every game you've played, each game's achievements with their unlock dates, and each achievement's details.
+- **Plugin support:** switch your DashLaunch plugins on and off from the Guide (Personal Settings > Plugins), with no editing of `launch.ini`.
+- **Homebrew Marketplace blade:** browse and install homebrew games, apps, emulators and dashboards from the repos you add, with download progress and update checks.
+- **File Manager:** browse your drives and folders, with game folders named by their game.
+- **Game Library:** Xbox 360, Arcade, Original Xbox and homebrew games in one place, with covers, screenshots, ESRB ratings and seven ways to browse. Each game has its own menu: saved games, downloadable content, title updates and trainers.
+- **Trainer support:** switch a game's trainers on and off from its menu. Aurora's trainer packs work as they are.
+- **Title updates:** switch each game's title updates and downloadable content on or off.
+- **Emulator support:** install emulators from the Marketplace blade and start them from Games > Emulators.
+- **Interchangeable with Aurora:** use either one, or switch between them in `launch.ini`. SlopDash reads Aurora's trainer packs and the same homebrew repos, and keeps its own folders and settings, so neither disturbs the other.
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>🎞️ The real Blades</h3>
-      Five blades: Xbox Live, Games, Media and System, plus the Marketplace blade from the 2006 dashboard. Their sounds, transitions and colours as they were.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🧭 The 1888 Guide, everywhere</h3>
-      The SlopGuide plugin swaps 17559's Guide for 2005's, in the dashboard and in games: Sign In, Create Gamer Profile, the gamer card and the keyboard.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🎮 Your whole library</h3>
-      Xbox 360, Arcade, Original Xbox and homebrew games and emulators in one place, with covers, screenshots, ESRB ratings and seven ways to browse.
-    </td>
-  </tr>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>🛒 A homebrew Marketplace</h3>
-      Browse and install homebrew games, apps and emulators from the repos you add, with download progress and update checks.
-    </td>
-    <td width="33%" valign="top">
-      <h3>💾 Your games, managed</h3>
-      Each game has its own menu: saves, downloadable content, title updates and trainers (Aurora's trainer packs work as they are).
-    </td>
-    <td width="33%" valign="top">
-      <h3>🔒 Your files stay yours</h3>
-      SlopDash ships none of Microsoft's files. The importer builds it from your own copies, on your PC, with nothing uploaded.
-    </td>
-  </tr>
-</table>
+It doesn't replace your dashboard for good. Take its line out of `launch.ini`, or start without the stick, and your console is as it was.
 
-Also in the box: an **Original Xbox dashboard** theme (2001), **System Info** with live temperatures, 1888's **music player** and **Pictures**, a **File Manager** and **RetroAchievements** sign-in.
+## Work in progress
 
-### Feature status
+- **RetroAchievements:** signing in works; the achievements themselves are still to come.
+- **Screen recorder:** not possible. On the console it managed about a frame a second, because the Xbox 360's hardware can't capture and compress the screen fast enough, so it's shelved.
+- **Trainers in games:** the Guide's Trainer screen is built and being tested with real trainers, along with searching a game's memory to make your own cheats.
+- **Faster ways into your games:** jump by letter, favourites, resume your last game, and sorting and filtering the library.
+- **USB keyboard and mouse:** typing wherever the on-screen keyboard opens, and pointing and clicking on the dashboard and in the Guide.
+- **Customising the blades:** your own colours and backgrounds.
 
-| | Feature | |
-|:-:|---|---|
-| ✅ | The five blades, their sounds and transitions | |
-| ✅ | The 1888 Guide in the dashboard and in games | Needs DashLaunch plugins (not on Peer Pressure) |
-| ✅ | Game Library: every game type, covers, seven views, rescan on USB | |
-| ✅ | Saved games: copy between drives, delete | |
-| ✅ | System Info, temperatures, power menu, low-space warning | |
-| ✅ | Original Xbox theme | Needs the Original Xbox dashboard's files |
-| ✅ | Homebrew store: browse, install, update checks | Downloads resume if the connection drops |
-| 🧪 | Title updates and DLC on or off | Tested with test files |
-| 🧪 | Trainers from the game menu, and in game from the Guide | Tested with a test trainer |
-| 🧪 | File Manager: copy, move, rename, delete | Browsing works |
-| 🧪 | RetroAchievements sign-in | Built |
+## What do you need?
 
-✅ works on the console · 🧪 built, still being tested
+- **A softmodded Xbox 360** on 2.0.17559, running BadUpdate, ABadAvatar (with XeUnshackle) or Peer Pressure, and the USB stick it starts from. With Peer Pressure, SlopDash runs as your dashboard, but the 2005 Guide doesn't, because Peer Pressure doesn't load DashLaunch plugins.
+- **The [SlopDash Importer](importer/README.md)**, and your own dashboard files. SlopDash is **bring your own assets**: it ships nothing of Microsoft's. You give the importer your own copies of the 2005 dashboard's files and one file from the 2.0.6717 system update, and it builds everything SlopDash needs on your PC and puts it on your USB stick. Nothing is downloaded or uploaded. [The importer's README](importer/README.md) lists the exact files and where they come from.
 
-## FAQ
-
-<details>
-<summary><b>Does SlopDash include Microsoft's files?</b></summary>
-<br>
-No. SlopDash's look comes from your own copies of the dashboard files, which the importer turns into SlopDash's theme on your PC. Nothing is downloaded or uploaded. It recognises the files by their contents, so it only takes the exact versions it needs.
-</details>
-
-<details>
-<summary><b>Does it replace my dashboard for good?</b></summary>
-<br>
-No. DashLaunch starts SlopDash from your USB stick in place of the dashboard. Take the <code>Default</code> line out of <code>launch.ini</code>, or start without the stick, and your console is as it was.
-</details>
-
-<details>
-<summary><b>Which consoles does it run on?</b></summary>
-<br>
-Any Xbox 360 on 2.0.17559 that runs BadUpdate, ABadAvatar (with XeUnshackle) or Peer Pressure. With Peer Pressure, SlopDash runs as your dashboard, but the 1888 Guide doesn't, because Peer Pressure doesn't load DashLaunch plugins.
-</details>
-
-<details>
-<summary><b>Do I need Aurora?</b></summary>
-<br>
-No. SlopDash is a dashboard of its own, with its own folders and settings. It reads Aurora's trainer packs and the same homebrew repos, but doesn't need Aurora installed.
-</details>
-
-<details>
-<summary><b>Where do emulators and their games go?</b></summary>
-<br>
-Install emulators from the Marketplace blade's Emulators shelf; they land in <code>hdd:\Emulators</code> and show under Games &gt; Emulators. Put your own ROMs in each emulator's ROMs folder (for Visual Boy Advance 360, <code>hdd:\Emulators\VBA360\ROMS</code>) and pick them in the emulator.
-</details>
-
-<details>
-<summary><b>Why is it called SlopDash?</b></summary>
-<br>
-It's an AI-crafted homebrew project, and SlopDash is its working name.
-</details>
-
-## Get started
-
-You'll need an Xbox 360 on **2.0.17559** softmodded with **BadUpdate** or **ABadAvatar** (with XeUnshackle) or **Peer Pressure**, the USB stick it starts from, a Windows PC, and **your own copies of the 2005 and 2006 dashboard files**.
-
-1. **Run SlopDash Importer.exe** and add the folders or zips your dashboard files are in. A checklist ticks off each file it recognises.
-2. **Pick your USB stick.** The importer builds SlopDash and puts it in `\Apps\SlopDash` (about 11 MB, or 95 MB with the Original Xbox theme).
-3. **Add two lines to `launch.ini`**, which the importer tells you, and start your console.
-
-📖 **[The full step-by-step guide](BRING_YOUR_OWN.md)** lists the exact files, shows every importer screen, and explains where everything goes on the stick.
-
-### Building from source
-
-Git Bash on Windows, with the Xbox 360 XDK:
-
-```bash
-./build.sh            # SlopDash: build/SlopDash.xex
-./plugin/build.sh     # SlopGuide
-./importer/build.sh   # the importer (see importer/README.md)
-```
-
-The design notes are in [docs/DECISIONS.md](docs/DECISIONS.md) and the plans in [docs/ROADMAP.md](docs/ROADMAP.md).
+To build SlopDash from source, see [docs/DECISIONS.md](docs/DECISIONS.md) and the build scripts (`build.sh`, `plugin/build.sh`, `importer/build.sh`).
 
 ## Screenshots
 
@@ -158,10 +74,19 @@ All taken on a real console.
   </tr>
 </table>
 
+### The 2005 Guide
+
 <p align="center">
   <img src="docs/images/showcase/09-guide.png" alt="The 1888 Guide over the dashboard" width="720"><br>
-  <b>The 1888 Guide</b>, over the dashboard or any game
+  <b>The Guide</b>, over the dashboard or any game
 </p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/showcase/21-guide-all-games.png" alt="The Guide's games list"><br><b>Your games</b>, with each one's achievements and gamerscore</td>
+    <td width="50%" valign="top"><img src="docs/images/showcase/22-guide-achievements.png" alt="A game's achievements in the Guide"><br><b>A game's achievements</b>, with the highlighted one's details and unlock date</td>
+  </tr>
+</table>
 
 ### Game Library views
 
@@ -190,17 +115,11 @@ Each library remembers its own view: press **Y** to choose one.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/showcase/13-store.png" alt="The homebrew store"><br><b>Homebrew store</b>: shelves of homebrew games, apps, emulators and dashboards from the repos you add</td>
-    <td width="50%" valign="top"><img src="docs/images/showcase/11-themes.png" alt="System > Themes"><br><b>Themes</b>: switch to the Original Xbox dashboard (2001); Back + Start returns to Blades</td>
+    <td width="50%" valign="top"><img src="docs/images/showcase/13-store.png" alt="The homebrew Marketplace"><br><b>Homebrew Marketplace</b>: shelves of homebrew games, apps, emulators and dashboards from the repos you add</td>
+    <td width="50%" valign="top"><img src="docs/images/showcase/14-system-info.png" alt="System Info"><br><b>System Info</b>: live CPU, GPU and memory temperatures, drives, network details and a power menu</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/images/showcase/14-system-info.png" alt="System Info"><br><b>System Info</b>: live CPU, GPU and memory temperatures, drives, network details and a power menu</td>
     <td valign="top"><img src="docs/images/showcase/15-media.png" alt="Music"><br><b>Media</b>: 1888's music player and Pictures, with your screenshots and a slideshow</td>
+    <td valign="top"></td>
   </tr>
 </table>
-
----
-
-<sub>SlopDash is homebrew. It isn't affiliated with or endorsed by Microsoft, and it includes none of Microsoft's files. Xbox, Xbox 360 and Xbox Live are trademarks of Microsoft. Please don't share your dashboard files or anything built from them.</sub>
-
-<p align="center"><sub>Copyright Jakben Imbel · GPL-3.0</sub></p>
