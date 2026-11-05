@@ -805,6 +805,13 @@ const OurName kOurNames[] = {
     { L"809_ChangeGamerTile.xur", L"GP_809_ChangeGamerTile.xur", true },
     { L"SelectGamerzone.xur", L"GP_SelectGamerzone.xur", true },
     { L"GamerZoneInfo.xur", L"GP_GamerZoneInfo.xur", true },
+    // (the achievements' scenes open each other by these names, next to ours:
+    // 804 asked for 802_Achievements.xur and got 80300013, 2026-11-05)
+    { L"GamerCardScene.xur", L"GP_GamerCardScene.xur", true },
+    { L"820_GameShowcaseMe.xur", L"GP_820_GameShowcaseMe.xur", true },
+    { L"802_Achievements.xur", L"GP_802_Achievements.xur", true },
+    { L"804_LoadAchievements.xur", L"GP_804_LoadAchievements.xur", true },
+    { L"828_AchievDetails.xur", L"GP_828_AchievDetails.xur", true },
     { L"KeyboardBase.xur", L"VK_KeyboardBase.xur", false },
 };
 
@@ -905,6 +912,8 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             // achievements, one achievement, and a loading screen, for 17559's
             // (tools/guide1888.py ACHIEVEMENTS; their parts checked against
             // 17559's by tools/gp_check.py).
+            else if (!_wcsicmp(name, L"GamerCardScene.xur"))
+                mine = L"GP_GamerCardScene.xur";
             else if (!_wcsicmp(name, L"820_GameShowcaseMe.xur"))
                 mine = L"GP_820_GameShowcaseMe.xur";
             else if (!_wcsicmp(name, L"802_Achievements.xur"))
