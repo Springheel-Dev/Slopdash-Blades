@@ -16,6 +16,12 @@ LONG XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
 namespace {
 
 std::vector<ProfileEntry> g_profiles;
+// Each profile file as the last scan saw it (path, last write, size), so a
+// change made while it's signed out (ThreeSixty, 360Sync, a copy over FTP) is
+// read before it's next signed in and locked. Without it the cache kept the
+// old numbers: Sam's 1,308 unlocks showed as 485 (2026-11-05).
+struct FileStamp { XUID xuid; std::string path; FILETIME written; DWORD size; };
+std::vector<FileStamp> g_stamps;
 XUID g_hiddenProfile = 0;              // the BadAvatar exploit's profile (not listed)
 const char* const kCacheDir = "game:\\cache\\profiles";
 
@@ -364,6 +370,7 @@ std::string GamerPicCache(XUID x)
 void ScanProfiles()
 {
     g_profiles.clear();
+    g_stamps.clear();
     EnumerateProfiles();
     static const char* const kContent[] = { "hdd:\\Content\\", "usb:\\Content\\" };
     for (size_t d = 0; d < 2; d++)
@@ -392,6 +399,8 @@ void ScanProfiles()
                 continue;
             }
             FindClose(ph);
+            FileStamp stamp = { (XUID)_strtoui64(fd.cFileName, NULL, 16), file, pf.ftLastWriteTime, pf.nFileSizeLow };
+            g_stamps.push_back(stamp);
             ProfileEntry p;
             p.gamerscore = p.gamesPlayed = p.achievements = -1;
             p.onUsb = d == 1;
@@ -471,6 +480,27 @@ void ScanProfiles()
     int n = _snprintf_s(count, sizeof(count), _TRUNCATE, "%u", (unsigned)g_profiles.size());
     CreateDirectoryA("game:\\Guide", NULL);
     WriteFileBytes("game:\\Guide\\profiles.txt", count, n > 0 ? (size_t)n : 0);
+}
+
+bool ProfilesChangedOnDisk()
+{
+    for (size_t i = 0; i < g_stamps.size(); i++)
+    {
+        const FileStamp& st = g_stamps[i];
+        if (SignedInSlot(st.xuid) >= 0)
+            continue;                       // locked: read when it's signed out
+        WIN32_FIND_DATAA pf;
+        HANDLE ph = FindFirstFileA(st.path.c_str(), &pf);
+        if (ph == INVALID_HANDLE_VALUE)
+            return true;                    // gone (deleted or moved)
+        FindClose(ph);
+        if (CompareFileTime(&pf.ftLastWriteTime, &st.written) != 0 || pf.nFileSizeLow != st.size)
+        {
+            Log("profiles: %s changed on disk: reading it again", XuidHex(st.xuid).c_str());
+            return true;
+        }
+    }
+    return false;
 }
 
 XUID HiddenProfile()
