@@ -47,6 +47,32 @@ def outline_index(o, path=(), out=None):
     return out
 
 
+def focus_problems(root):
+    """DefaultFocus and Nav* naming a part its scene hasn't (a renamed part:
+    nothing gets focus, the console's A goes nowhere)."""
+    out = []
+
+    def ids_under(n, acc):
+        if n["props"].get("Id"):
+            acc.add(n["props"]["Id"])
+        for c in n["children"]:
+            ids_under(c, acc)
+        return acc
+
+    def walk(n, scope):
+        p = n["props"]
+        for key in ("DefaultFocus", "NavUp", "NavDown", "NavLeft", "NavRight"):
+            want = p.get(key)
+            if want and want not in scope:
+                out.append("%s %s=%s: no such part" % (p.get("Id", n["class"]), key, want))
+        for c in n["children"]:
+            walk(c, scope)
+
+    scene = root["children"][0]
+    walk(scene, ids_under(scene, set()))
+    return out
+
+
 def main(pkg_path):
     data = open(pkg_path, "rb").read()
     files = {n: data[o:o + s] for n, o, s in xzp.entries(data)}
@@ -69,6 +95,7 @@ def main(pkg_path):
                 problems.append("%s is %s, 17559's is %s" % ("\\".join(path), got[0], cls))
             elif co and got[1] != co:
                 problems.append("%s class %s, 17559's %s" % ("\\".join(path), got[1], co))
+        problems += focus_problems(read_xur8(files[name]))
         print("%-32s %3d parts checked: %s" % (name, len(want), "ok" if not problems else "%d PROBLEMS" % len(problems)))
         for p in problems:
             print("    " + p)
