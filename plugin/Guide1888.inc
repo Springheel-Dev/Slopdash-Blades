@@ -1721,6 +1721,39 @@ void TrainerScreen(HXUIOBJ scene)
         SetNav(Child(scene, above), L"NavDown", L"");
 }
 
+// --- Achievements (the user, 2026-11-05) -------------------------------------------
+// The console's own achievements code fills 1888's scenes (tools/guide1888.py
+// ACHIEVEMENTS). 1888's details screen showed the game's title in its heading,
+// which 1888's code filled and 17559's doesn't (it stayed "<game title>"): the
+// title of the game whose list was last focused, put there as it's made.
+WCHAR g_achGame[64] = L"";
+
+void AchievementsSeen(HXUIOBJ scene)
+{
+    HXUIOBJ t = Child(scene, L"labGameTitle");
+    LPCWSTR s = t ? XuiControlGetText(t) : NULL;
+    if (s && *s)
+        wcsncpy_s(g_achGame, ARRAYSIZE(g_achGame), s, _TRUNCATE);
+}
+
+// The automation's key timer on a screen SlopGuide made: a still screen (the
+// achievement details) has no frames to take keys on, and the main menu's
+// timer doesn't run under the console's own screens (2026-11-05).
+void KeyTimerOn(HXUIOBJ scene)
+{
+    if (!scene || !p_SetTimer || !plugins::g_debugTools)
+        return;
+    typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
+    ((SetTimerFn)p_SetTimer)(scene, 0x52474B59, 50);   // (kKeyTimer, "RGKY": defined below)
+}
+
+void AchDetailsMade(HXUIOBJ scene)
+{
+    HXUIOBJ head = Child(scene, L"headerText");
+    if (head)
+        XuiControlSetText(head, g_achGame);
+}
+
 // --- Plugins (the user, 2026-10-22) -------------------------------------------------
 // Personal Settings > Plugins (Plugins.xur, tools/guide1888.py plugins_screen):
 // Performance (every plugin off), Debug (every one on), Debug Tools, then a
@@ -2797,6 +2830,9 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
              !wcscmp(raw, L"btnAllOn")))
             PluginsScreen(Parent(src));
     }
+    // A game's achievements focused: its title kept for the details screen.
+    if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SET_FOCUS && Child(obj, L"labGameTitle"))
+        AchievementsSeen(obj);
     // Screen Recorder's button focused: its screen is up (RecorderScreen).
     if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SET_FOCUS)
         RecorderSeen((XUINotify*)msg->pvData);

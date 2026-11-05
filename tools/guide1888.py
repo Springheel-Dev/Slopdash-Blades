@@ -977,7 +977,12 @@ def achievements_802(root):
     scene = root["children"][0]
     scene["props"].update(Id="SceneMain", ClassOverride="CAchievementsGridScene")
     lst = rename(root, "achievementList", "AchievementList", ClassOverride="CAchievementsGridList")
-    lst["props"]["Height"] = 418.0                      # (to the line at 520)
+    # 17559's list gives each achievement its picture and nothing else (17559
+    # showed a grid of them, the focused one's words above): 1888's two-line
+    # rows came out blank, the picture in the gamerscore's place (the console,
+    # 2026-11-05). A grid of pictures, as Change Gamer Picture's, the focused
+    # one's words in the strip under it (1888's dashboard did the same).
+    lst["props"].update(Height=418.0, Visual="List_tileGrid")   # (to the line at 520)
     rename(root, "headerText", "labGameTitle")
     rename(root, "achievementCountText", "labCountText", Position=("V", 620.0, 44.0, 0.0), Width=379.0)
     rename(root, "noAchievementsText", "labEmpty")
@@ -1000,6 +1005,19 @@ def achievements_802(root):
 def achievements_828(root):
     """1888's picture part (a brush control) as the image presenter 17559's
     code puts the achievement's picture in, where 1888's was."""
+    # 17559's gamerscore text has the G in it: 1888's own G picture beside
+    # it made two (the console, 2026-11-05), so it goes and the text takes
+    # its room. The heading: the game's title, SlopGuide's (AchDetailsMade).
+    scene = root["children"][0]
+    g = find_id(root, "XuiImage1")
+    if g is not None:
+        scene["children"].remove(g)
+    cred = find_id(root, "credText")
+    if cred is not None:
+        cred["props"]["Width"] = 170.0
+    head = find_id(root, "headerText")
+    if head is not None:
+        head["props"]["Text"] = ""
     pic = find_id(root, "achievementImage")
     if pic is not None:
         pic["class"] = "XuiImagePresenter"
