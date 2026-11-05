@@ -1,8 +1,10 @@
 # SlopDash Importer
 
+In order to comply with the grey area of copyright laws, SlopDash can't distribute Microsoft assets. You'll have to bring your own, but I've tried to make it as easy as possible with the importer tool.
+
 ## What this does
 
-Builds SlopDash's Blades assets from your own Xbox 360 files. SlopDash ships nothing of Microsoft's: bring your own assets.
+Builds SlopDash's Blades assets from your own Xbox 360 files.
 
 - One Windows exe, nothing to install
 - Builds on your PC, copies to `\Apps\SlopDash` on your USB stick
