@@ -10,13 +10,11 @@ It's one Windows program, `SlopDash Importer.exe`, with nothing to install. Poin
 
 **Files from two versions of the Xbox 360's own system software.** The importer recognises them by their contents, so their names and folders don't matter and zips are fine.
 
-**From the original 2005 dashboard, version 2.0.1888:**
-- **Required:** `dash.xex`, `xam.xex`, `hud.xex`, `huduiskin.xex`, `signin.xex`, `createprofile.xex`, `gamerprofile.xex`, `vk.xex` and `deviceselector.xex`.
-- **Recommended:** `xenonclatin.xtt` (the 2005 font) and `minimediaplayer.xex`, `friends.xex`, `voicemail.xex`, `quickchat.xex`, `feedback.xex`, `marketplace.xex` and `updater.xex`. Without these, a few screens won't open.
+**17 files from the original 2005 dashboard, version 2.0.1888:** `dash.xex`, `xam.xex`, `hud.xex`, `huduiskin.xex`, `signin.xex`, `createprofile.xex`, `gamerprofile.xex`, `vk.xex`, `deviceselector.xex`, `xenonclatin.xtt`, `minimediaplayer.xex`, `friends.xex`, `voicemail.xex`, `quickchat.xex`, `feedback.xex`, `marketplace.xex` and `updater.xex`.
 
 These are the files an Xbox 360 shipped with at launch, in November 2005, stored in the console's internal flash memory. You get them from a backup (dump) of the flash memory of a console still on that first software.
 
-**From version 2.0.6717:** `dash.xex` only. SlopDash takes the Marketplace blade from it. It comes from that version's system update package.
+**1 file from version 2.0.6717:** `dash.xex`, from that version's system update package.
 
 **A FAT32 USB stick**: the one your console starts from.
 
