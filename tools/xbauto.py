@@ -15,6 +15,7 @@ Steps:
     shot:<file.png> screenshot (tools/xbshot.py)
     rdlog[:<n>]     SlopDash's log, last n lines (default 20)
     guidelog[:<n>]  SlopGuide's in-memory log, last n lines
+    beat            whether SlopGuide's automation thread is turning (its heartbeat)
 
 How: SlopDash (src/platform/main.cpp g_autoKey) and SlopGuide
 (plugin/Guide1888.inc g_guideKey) each read a word that this writes over XBDM
@@ -108,7 +109,8 @@ def press(x, addr, key, wait=3.0):
         time.sleep(0.03)
         if x.getword(addr) == 0:
             return True
-    print("  %s: not taken" % key)
+    x.setword(addr, 0)                      # (never left to be pressed later, unseen)
+    print("  %s: not taken (cleared)" % key)
     return False
 
 
@@ -147,6 +149,12 @@ def main():
             x.setword(rd, 0xF009)
         elif name == "signin":
             x.setword(gd, 0xF001)
+        elif name == "beat":
+            ba = address(x, "SlopGuide.xex", os.path.join(ROOT, "plugin", "build", "SlopGuide.map"),
+                         "?g_autoBeat@g1888@@3KC")
+            first = x.getword(ba)
+            time.sleep(0.5)
+            print("  SlopGuide automation: %s" % ("turning" if x.getword(ba) != first else "STOPPED"))
         elif name == "createprofile":
             x.setword(gd, 0xF002)
         elif name == "wait":

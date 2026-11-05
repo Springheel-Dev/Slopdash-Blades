@@ -31,7 +31,7 @@ def outline(n):
 
 def main():
     src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "Assets", "17559", "gp")
-    scenes = {name: outline(guide1888.read17559(os.path.join(src, name))) for name in guide1888.GAMERPROFILE}
+    scenes = {name: outline(guide1888.read17559(os.path.join(src, name))) for name in guide1888.GAMERPROFILE + tuple(guide1888.ACHIEVEMENTS)}
     out = os.path.join(HERE, "gp17559_parts.json")
     json.dump(scenes, open(out, "w"), indent=1, sort_keys=True)
     print("%s: %d scenes" % (out, len(scenes)))

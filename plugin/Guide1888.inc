@@ -2232,10 +2232,14 @@ typedef HRESULT (APIENTRY *ProcessInputFn)(XINPUT_KEYSTROKE*);
 
 void DeliverGuideKey()
 {
+    // Taken here, on the Guide's own timer (it runs only while the Guide
+    // shows), not waiting for AutoThread to stamp it: when that thread
+    // stopped, every press stayed unread (2026-11-05). A key older than 6 s
+    // by AutoThread's stamp is stale (tools/xbauto.py clears its own).
     DWORD vk = g_guideKey, now = GetTickCount();
-    if (!vk || vk >= 0xF000 || !g_guideKeyTime)
+    if (!vk || vk >= 0xF000)
         return;
-    if (now - g_guideKeyTime > 6000 || !g_sysUiOpen)
+    if (g_guideKeyTime && now - g_guideKeyTime > 6000)
         return;
     g_guideKey = 0;
     XINPUT_KEYSTROKE k;
@@ -2672,7 +2676,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         HANDLE t = NULL;
         if (here == L"btnY" && button == 0 && InterlockedCompareExchange(&g_dashWatch, 1, 0) == 0)
         {
-            if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, WatchDashboard, NULL, 2)) && t)
+            if (NT_OK(StartThread(&t, WatchDashboard, NULL)) && t)
                 CloseHandle(t);
             else
                 g_dashWatch = 0;
@@ -2940,6 +2944,18 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
                 Open(src, L"Plugins.xur");      // Personal Settings > Plugins
                 msg->bHandled = TRUE;
             }
+            else if (first && n->dwNotify == XN_PRESS && id == L"btnAchievements")
+            {
+                // Personal Settings > Achievements (the user, 2026-11-05): the
+                // console's own achievements for the Guide's player (its
+                // gamerprofile code reads the profile live, a game's new
+                // unlocks included), in 1888's scenes (SlopGuide.cpp's gp
+                // branch: GP_820/802/804/828, tools/guide1888.py).
+                int user = GuideUser();
+                DWORD r = user >= 0 ? XShowAchievementsUI((DWORD)user) : ERROR_NOT_LOGGED_ON;
+                Log("achievements: player %d: %u", user, (unsigned)r);
+                msg->bHandled = TRUE;
+            }
             else if (first && n->dwNotify == XN_PRESS &&
                      (PluginRow(id.c_str()) >= 0 || id == L"btnDebugTools" || id == L"btnAllOff" ||
                       id == L"btnAllOn"))
@@ -3078,6 +3094,10 @@ void SignOutBadAvatar()
     }
 }
 
+// Counts the automation thread's turns (about 30 a second): the PC reads it
+// (tools/xbauto.py) to tell a thread that's stopped from a key not yet taken.
+volatile DWORD g_autoBeat = 0;
+
 DWORD WINAPI AutoThread(LPVOID)
 {
     Log("automation at %08X", (unsigned)(DWORD)&g_guideKey);
@@ -3088,6 +3108,7 @@ DWORD WINAPI AutoThread(LPVOID)
     for (;;)
     {
         Sleep(30);
+        g_autoBeat++;
         // The log to the stick, off the Guide's thread (SlopGuide.cpp FlushLog).
         if (InterlockedExchange(&g_flushWanted, 0))
             WriteLogNow();
@@ -3196,7 +3217,7 @@ DWORD WINAPI AutoThread(LPVOID)
             Log("auto: 2105 returned after %u ms", (unsigned)(GetTickCount() - t0));
             HANDLE t = NULL;
             if (InterlockedCompareExchange(&g_dashWatch, 1, 0) == 0 &&
-                NT_OK(ExCreateThread(&t, 0, NULL, NULL, WatchDashboard, NULL, 2)) && t)
+                NT_OK(StartThread(&t, WatchDashboard, NULL)) && t)
                 CloseHandle(t);
             FlushLog();
         }
@@ -3222,7 +3243,7 @@ void Install()
     if (!Resolve())
         return;
     HANDLE autoThread = NULL;
-    if (NT_OK(ExCreateThread(&autoThread, 0, NULL, NULL, AutoThread, NULL, 2)) && autoThread)
+    if (NT_OK(StartThread(&autoThread, AutoThread, NULL)) && autoThread)
         CloseHandle(autoThread);
     g_previous = ((SetMessageFilterFn)p_SetMessageFilter)(Filter);
     Log("1888 Guide behaviour on (filter chained to %p)", g_previous);
