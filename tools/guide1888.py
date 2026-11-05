@@ -1024,7 +1024,15 @@ def gamercard_scene(root):
     group of rows as 17559's group, with 17559's buttons in 17559's order."""
     scene = root["children"][0]
     scene["props"].update(Id="gamerCardScene", ClassOverride="GamerCardUIScene")
+    # Focus as 17559's: none on the scene (its code focuses the group it
+    # shows), each group on View Games. 808's (offlineButtonGroup,
+    # gamerTileButton) named parts this screen hasn't: nothing had focus and A
+    # went to the Guide's root (the console, 2026-11-05).
+    scene["props"].pop("DefaultFocus", None)
     rename(root, "txt_Header", "headerText", Text="Profile")
+    wait = find_id(root, "waitCursorControl")       # (808's: 17559's code here never hides it)
+    if wait is not None:
+        scene["children"].remove(wait)
     groups = {"onlineButtonGroup": "meOnlineButtonGroup", "offlineButtonGroup": "meOfflineButtonGroup"}
     for old, new in groups.items():
         g = find_id(root, old)
@@ -1042,13 +1050,14 @@ def gamercard_scene(root):
                 b["props"]["NavDown"] = rows[n + 1][0]
             kids.append(b)
         g["children"] = kids
-        g["props"].update(Id=new, Height=45.0 * len(rows) + 2.0)
+        g["props"].update(Id=new, Height=45.0 * len(rows) + 2.0, DefaultFocus="viewGamesButton")
 
 
 def achievements_804(root):
     """Loading: 1888's games frame with its heading, nothing to fill."""
     scene = root["children"][0]
     scene["props"].update(Id="SceneMain", ClassOverride="LoadAchievementsScene")
+    scene["props"].pop("DefaultFocus", None)        # (820's gameList: not here)
     keep = []
     for c in scene["children"]:
         i = c["props"].get("Id")
