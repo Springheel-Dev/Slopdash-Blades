@@ -29,12 +29,12 @@ An AI-assisted recreation of the original Blades dashboard.
 - RetroAchievements
 - Trainers from the Guide
 - USB keyboard and mouse
-- Screen recorder: not possible, hardware limitations
+- ~~Screen recorder~~: not possible, hardware limitations
 
 ## What do you need?
 
 - A softmodded Xbox 360 (BadUpdate, ABadAvatar or Peer Pressure)
-- The [SlopDash Importer](importer/README.md): bring your own assets
+- [SlopDash Importer](importer/README.md): bring your own assets
 
 ## Screenshots
 
