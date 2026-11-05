@@ -2232,14 +2232,15 @@ typedef HRESULT (APIENTRY *ProcessInputFn)(XINPUT_KEYSTROKE*);
 
 void DeliverGuideKey()
 {
-    // Taken here, on the Guide's own timer (it runs only while the Guide
-    // shows), not waiting for AutoThread to stamp it: when that thread
-    // stopped, every press stayed unread (2026-11-05). A key older than 6 s
-    // by AutoThread's stamp is stale (tools/xbauto.py clears its own).
-    DWORD vk = g_guideKey, now = GetTickCount();
+    // Taken on the Guide's own side: every frame of the Guide's frame (on
+    // any of its screens, the console's own included: the key timer, on the
+    // main menu, never fired over the achievements screens) and the timer.
+    // AutoThread pauses while the Guide is open (2026-11-05).
+    // (No age check: AutoThread pauses while the Guide is open, and the
+    // stamp it had left made every later key look stale, 2026-11-05. A key
+    // the Guide didn't take, tools/xbauto.py clears itself.)
+    DWORD vk = g_guideKey;
     if (!vk || vk >= 0xF000)
-        return;
-    if (g_guideKeyTime && now - g_guideKeyTime > 6000)
         return;
     g_guideKey = 0;
     XINPUT_KEYSTROKE k;
@@ -2600,6 +2601,8 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
 HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
 {
     DWORD m = msg->dwMessage;
+    if (g_guideKey && obj && obj == g_frameRoot && m == 0)
+        DeliverGuideKey();                  // (every frame, whatever screen is up)
     // The timer goes on the first element the system UI sends anything to once
     // the Guide is open (no message came to the frame object itself, 0.39); it
     // goes with that element, and is set again the next time the Guide opens.
@@ -2855,6 +2858,21 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         bool change = src && (n->dwNotify == XN_SELCHANGED || n->dwNotify == XN_VALUE_CHANGED);
         if (src && (change || n->dwNotify == XN_PRESS))
             PersonalChanged(src);           // (Voice, Vibration, Notifications, Online Status)
+        if (src && n->dwNotify == XN_PRESS && Id(src) == L"ctlGamerCard" && Id(obj) == L"sceneMainMenu")
+        {
+            // The Guide's gamer card: your profile (the user, 2026-11-05: the
+            // achievements from the Guide). 17559's own code pressed it to no
+            // effect; XShowGamerCardUI opens 17559's profile screen
+            // (GamerCardScene: View Games, Edit Profile...), in 1888's scenes
+            // (GP_GamerCardScene, GP_820/802/828).
+            int user = GuideUser();
+            XUID xuid = 0;
+            DWORD r = user >= 0 && XUserGetXUID((DWORD)user, &xuid) == ERROR_SUCCESS
+                          ? XShowGamerCardUI((DWORD)user, xuid) : ERROR_NOT_LOGGED_ON;
+            Log("gamer card: player %d: %u", user, (unsigned)r);
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
         if (src && n->dwNotify == XN_PRESS && PlayerPress(src))
         {
             msg->bHandled = TRUE;

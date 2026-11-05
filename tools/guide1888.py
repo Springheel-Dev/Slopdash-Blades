@@ -948,9 +948,14 @@ def gamerprofile(scenes, name, shared):
 #   828_AchievDetails    one achievement  -> 1888's 828 (its picture part made the
 #                                            image presenter 17559's code fills)
 #   804_LoadAchievements loading          -> 1888's 820 frame, heading only
+#   GamerCardScene       your profile     -> 1888's Edit Gamer Profile (808): its
+#                                            card, its rows as 17559's (View Games,
+#                                            Edit Profile...). The Guide's gamer
+#                                            card opens it (XShowGamerCardUI).
 # Every part 17559's code looks up is there (add_missing: 17559's outline,
 # tools/gp17559_parts.json).
-ACHIEVEMENTS = {"820_GameShowcaseMe.xur": "820_GameShowcaseMe.xur",
+ACHIEVEMENTS = {"GamerCardScene.xur": "808_editProfile.xur",
+                "820_GameShowcaseMe.xur": "820_GameShowcaseMe.xur",
                 "802_Achievements.xur": "821-2_GameAchievStatsMe.xur",
                 "828_AchievDetails.xur": "828_AchievDetails.xur",
                 "804_LoadAchievements.xur": "820_GameShowcaseMe.xur"}
@@ -1002,6 +1007,44 @@ def achievements_828(root):
         pic["props"].pop("Visual", None)
 
 
+GAMERCARD_ROWS = {
+    "meOfflineButtonGroup": (("viewGamesButton", "View Games"), ("editProfileButton", "Edit Profile"),
+                             ("gamerPreferencesButton", "Game Defaults"),
+                             ("signInPreferencesButton", "Sign-in Preferences"), ("addLiveButton", "Join Xbox Live"),
+                             ("fitnessButton", "Manage Exercise Info")),
+    "meOnlineButtonGroup": (("viewGamesButton", "View Games"), ("editProfileButton", "Edit Profile"),
+                            ("viewReputationButton", "View Rep"), ("gamerPreferencesButton", "Game Defaults"),
+                            ("signInPreferencesButton", "Sign-in Preferences"),
+                            ("accountSecurityButton", "Account Security"), ("fitnessButton", "Manage Exercise Info"))}
+
+
+def gamercard_scene(root):
+    """17559's GamerCardScene (your profile: View Games, Edit Profile...) in 1888's
+    Edit Gamer Profile: its heading, card and rows (45 apart, as 808's), each
+    group of rows as 17559's group, with 17559's buttons in 17559's order."""
+    scene = root["children"][0]
+    scene["props"].update(Id="gamerCardScene", ClassOverride="GamerCardUIScene")
+    rename(root, "txt_Header", "headerText", Text="Profile")
+    groups = {"onlineButtonGroup": "meOnlineButtonGroup", "offlineButtonGroup": "meOfflineButtonGroup"}
+    for old, new in groups.items():
+        g = find_id(root, old)
+        template = g["children"][0]
+        rows = GAMERCARD_ROWS[new]
+        kids = []
+        for n, (rid, text) in enumerate(rows):
+            b = copy.deepcopy(template)
+            b["props"].update(Id=rid, Text=text, Position=("V", 0.0, 45.0 * n, 0.0))
+            b["props"].pop("NavUp", None)
+            b["props"].pop("NavDown", None)
+            if n:
+                b["props"]["NavUp"] = rows[n - 1][0]
+            if n + 1 < len(rows):
+                b["props"]["NavDown"] = rows[n + 1][0]
+            kids.append(b)
+        g["children"] = kids
+        g["props"].update(Id=new, Height=45.0 * len(rows) + 2.0)
+
+
 def achievements_804(root):
     """Loading: 1888's games frame with its heading, nothing to fill."""
     scene = root["children"][0]
@@ -1025,7 +1068,9 @@ def achievements(scenes, theirs, shared):
         FIGURE_POINTS.append(first_points(read(os.path.join(scenes, "gp#809_ChangeGamerTile.xur"))[1]))
     r, root = read(os.path.join(scenes, "gp#" + ACHIEVEMENTS[theirs]))
     keep_all_classes(root)
-    if theirs == "802_Achievements.xur":
+    if theirs == "GamerCardScene.xur":
+        gamercard_scene(root)
+    elif theirs == "802_Achievements.xur":
         achievements_802(root)
     elif theirs == "828_AchievDetails.xur":
         achievements_828(root)
