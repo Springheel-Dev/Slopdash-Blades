@@ -78,4 +78,4 @@ A legal review comes before anything is public (the user's). Items for it: the r
 ## Open questions
 - Where the page is hosted, and under what name.
 - Whether the 10 MB-plus first download is acceptable, or whether porting the tools to C++ should come first.
-- How users get the 1888 and 6717 files off their own hardware: the TODO in `BRING_YOUR_OWN.md`. The one-drop design works best if that answer is "copy this folder", so the page can take that folder as it is.
+- How users get the 1888 and 6717 files off their own hardware: `importer/README.md` (the 1888 flash file system folder, and the 6717 system update as it is). The one-drop design takes both as they are.
