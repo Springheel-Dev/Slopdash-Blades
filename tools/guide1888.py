@@ -983,8 +983,12 @@ def achievements_802(root):
     # 2026-11-05). A grid of pictures, as Change Gamer Picture's, the focused
     # one's words in the strip under it (1888's dashboard did the same).
     lst["props"].update(Height=418.0, Visual="List_tileGrid")   # (to the line at 520)
-    rename(root, "headerText", "labGameTitle")
-    rename(root, "achievementCountText", "labCountText", Position=("V", 620.0, 44.0, 0.0), Width=379.0)
+    # 1888's placeholders ("<game title>", "<#> of <total #> Unlocked") showed
+    # where 17559's code writes nothing (a title without achievements), and
+    # the count ran under the clock (the console, 2026-11-05): empty, and the
+    # count ends at x 860, left of the clock.
+    rename(root, "headerText", "labGameTitle", Text="", Width=400.0)
+    rename(root, "achievementCountText", "labCountText", Position=("V", 560.0, 44.0, 0.0), Width=300.0, Text="")
     rename(root, "noAchievementsText", "labEmpty")
     rename(root, "backButton", "legend_B")
     y = find_id(root, "yButton")
