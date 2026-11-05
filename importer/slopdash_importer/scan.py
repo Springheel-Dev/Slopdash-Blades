@@ -1,30 +1,49 @@
-"""Finds the user's dashboard files: every file under the folders (and inside
-the .zip files) they point at, matched to the manifest by size, then SHA-1.
-Names don't matter; a file that matches nothing is ignored."""
+"""Finds the user's dashboard files: every file under the folders they point
+at, inside the .zip files there, and inside Xbox content packages (a system
+update's su..._00000000: stfspkg), matched to the manifest by size, then
+SHA-1. Names don't matter; a file that matches nothing is ignored."""
 import hashlib
 import json
 import os
 import zipfile
 
-MANIFEST = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json")))
+from . import stfspkg
+
+# A content package is looked inside when it has no extension (system updates'
+# su20076000_00000000) and is no bigger than this: a whole drive stays quick,
+# and a game's large packages aren't read.
+PACKAGE_MAX = 64 * 1024 * 1024
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json"), encoding="utf-8") as _f:
+    MANIFEST = json.load(_f)
 
 
 class Found:
-    """A manifest file found: where (a path, or a member of a zip)."""
+    """A manifest file found: where (a path, a member of a zip, a file in a
+    content package, or a file in a package in a zip)."""
 
-    def __init__(self, entry, path, member=None):
+    def __init__(self, entry, path, member=None, inner=None):
         self.entry = entry
         self.path = path
-        self.member = member
+        self.member = member        # in the zip at path
+        self.inner = inner          # in the content package (at path, or the zip's member)
 
     def read(self):
         if self.member is None:
-            return open(self.path, "rb").read()
-        with zipfile.ZipFile(self.path) as z:
-            return z.read(self.member)
+            with open(self.path, "rb") as f:
+                data = f.read()
+        else:
+            with zipfile.ZipFile(self.path) as z:
+                data = z.read(self.member)
+        return stfspkg.Package(data).read(self.inner) if self.inner else data
 
     def where(self):
-        return self.path if self.member is None else "%s > %s" % (self.path, self.member)
+        parts = [self.path] + [p for p in (self.member, self.inner) if p]
+        return " > ".join(parts)
+
+
+def might_be_package(name, size):
+    return not os.path.splitext(os.path.basename(name))[1] and 0x1000 <= size <= PACKAGE_MAX
 
 
 def key(entry):
@@ -47,6 +66,27 @@ def scan(sources, progress=None):
                 found[key(e)] = make(e)
                 return
 
+    def look_at_package(data, path, member=None):
+        """The files in a content package, if data is one."""
+        if not stfspkg.is_package(data):
+            return
+        try:
+            pkg = stfspkg.Package(data)
+            for name, size in pkg.sizes().items():
+                if size not in by_size:
+                    continue
+                if progress:
+                    progress(name)
+                digest = []
+
+                def d(name=name):
+                    if not digest:
+                        digest.append(hashlib.sha1(pkg.read(name)).hexdigest())
+                    return digest[0]
+                check(size, d, lambda e, n=name: Found(e, path, member, n))
+        except (stfspkg.PackageError, KeyError, IndexError, ValueError):
+            pass                                    # (not a package after all, or a damaged one)
+
     def look_at_zip(path):
         try:
             with zipfile.ZipFile(path) as z:
@@ -62,6 +102,8 @@ def scan(sources, progress=None):
                             digest.append(hashlib.sha1(z.read(info)).hexdigest())
                         return digest[0]
                     check(info.file_size, d, lambda e, m=info.filename: Found(e, path, m))
+                    if might_be_package(info.filename, info.file_size):
+                        look_at_package(z.read(info), path, info.filename)
         except (zipfile.BadZipFile, OSError):
             pass
 
@@ -73,6 +115,14 @@ def scan(sources, progress=None):
             size = os.path.getsize(path)
         except OSError:
             return
+        if might_be_package(path, size):
+            try:
+                with open(path, "rb") as f:
+                    if stfspkg.is_package(f.read(4)):
+                        f.seek(0)
+                        look_at_package(f.read(), path)
+            except OSError:
+                pass
         if size not in by_size:
             return
         if progress:
