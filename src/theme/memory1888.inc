@@ -1,5 +1,5 @@
 // --- Memory (System > Memory) -----------------------------------------------------
-// 1888's Memory area (the user, 2026-10-21: "solve memory"), on its own screens
+// 1888's Memory area, on its own screens
 // and in its own words (memory#Strings.xus):
 //   a drive (DeviceSelector) - A: its categories (Categories: Games, Gamer
 //   Profiles, Demos, Videos and Trailers, Themes, Gamer Pictures, each with

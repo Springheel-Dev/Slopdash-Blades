@@ -1,5 +1,5 @@
-// The Blades (launch) theme's colours, the user's own (System > Themes > X,
-// the user's request, 2026-10-15): each blade's colour (its background, its
+// The Blades (launch) theme's colours, the user's own (System > Themes > X):
+// each blade's colour (its background, its
 // jewel and its glow), the blades' frames, and the background behind them.
 // A colour keeps 1888's shading: each of the skins' own colours takes the
 // chosen hue, keeping its lightness (and, for the blades, its saturation).

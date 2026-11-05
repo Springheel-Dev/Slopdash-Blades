@@ -1,6 +1,6 @@
 """The USB stick: the removable drives Windows has, the copy (every file read
 back and checked), and what to put in DashLaunch's launch.ini, which the
-importer reads but never writes (the user's decision)."""
+importer reads but never writes."""
 import ctypes
 import hashlib
 import os

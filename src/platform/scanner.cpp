@@ -382,8 +382,7 @@ void ApplyScope()
         }
 }
 
-// --- Pictures from elsewhere (the user, 2026-10-22: "a fallback parser that
-// looks up other game directory for images") ------------------------------------
+// --- Pictures from elsewhere ------------------------------------
 // For a game with no picture of its own, after the walk: a picture beside it
 // (an extracted game's or homebrew's folder: a cover, box art or icon file, or
 // else any one picture there), then the title's own tile from another package

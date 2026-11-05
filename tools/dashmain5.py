@@ -165,7 +165,7 @@ class Strip:
 # Each blade's own whoosh, as 1888 has it: its switch sounds go by the blade
 # you arrive at (1888 dashmain Blade_Sounds: 1To2 dash_BladeSwitch_2, 2To1 _1,
 # 2To3 _3, 3To2 _2, 3To4 _4, 4To3 _3), Xbox Live _1 .. System _4. Copied by
-# analogy they came out one along (the user heard it, 2026-10-17). The
+# analogy they came out one along. The
 # Marketplace has none of its own (1888 had four blades; 6717's five share the
 # same four, one per gap): arriving there plays 6717's for that move, _1.
 ARRIVAL_SOUND = {1: "dash_BladeSwitch_1.xma", 2: "dash_BladeSwitch_1.xma", 3: "dash_BladeSwitch_2.xma",
@@ -228,7 +228,7 @@ def main(src=None, out=None):
     clone("blade_1_txt", "blade_0_txt", after="blade_1_txt", Text="marketplace")
     # In 1888's order, back, jewel, face (each after the one before: inserted
     # all after blade4's, they came out reversed and the back hid the jewel,
-    # so the Marketplace's selected tab drew grey, no blade: the user's report).
+    # so the Marketplace's selected tab drew grey, no blade).
     after = "blade4_top_face "
     for old, new in zip(TOP[1], TOP[0]):
         clone(old, new, after=after)
@@ -281,7 +281,7 @@ def main(src=None, out=None):
 
     # System has no right tabs: its right edge is the outer frame (wing_rt,
     # which stays put), and its B / A legend, moved with the rest, ran into it
-    # (the user's report). Those two stay where 1888 has them on the screen.
+    #. Those two stay where 1888 has them on the screen.
     for leg in ("legend_a", "legend_b"):
         n = find(s.nodes["Tab5"], leg)
         p = n["props"].get("Position") if n else None
@@ -335,7 +335,7 @@ def main(src=None, out=None):
             # 1888's left tab shapes turn 0.2 degrees more for each tab further
             # from the selected blade (about a pivot far to the left, -2750,
             # 385): the cascade. The Marketplace's continues it (it sat level
-            # with Xbox Live's, above the cascade: the user's report).
+            # with Xbox Live's, above the cascade).
             mp = dict(shown(old_rest[2]["blade_1_grey_Left"], True))
             angle = math.radians(0.2 * (n - 2)) / 2
             for nm in mp:
@@ -396,8 +396,7 @@ def main(src=None, out=None):
     # blade). The Marketplace's layout (1888's Xbox Live one, every blade one
     # along) had them up to 10 points off the others' (1888's moved one tab
     # right), and its tab shapes in other order: they jumped at the start of
-    # every Marketplace / Xbox Live switch (the user's report: the whole
-    # dashboard's positioning changed). Games', Media's and System's tabs stay
+    # every Marketplace / Xbox Live switch. Games', Media's and System's tabs stay
     # where the other layouts have them; Xbox Live's sits one tab nearer.
     def px(vals):
         return [v for nm, v in vals.items() if nm.endswith(":Position")][0][1]
@@ -420,7 +419,7 @@ def main(src=None, out=None):
     # tab's label (Games', with Xbox Live selected) from its tab: 106.8 points.
     # (One label's step further left, as before, put it 110 from its tab: the
     # widest gap to the blade's inner edge of any label, 21 pixels against
-    # 12-17 - the user, 2026-11-03.)
+    # 12-17.)
     lab_x[1] = rt_x[4] + (lab_x[2] - rt_x[1])
     LABEL_DX = {LABEL[m]: lab_x[m] - px(REST[1][LABEL[m]]) for m in (1, 2, 3, 4)}
     for m in (1, 2, 3, 4):
@@ -430,8 +429,7 @@ def main(src=None, out=None):
     # Live selected, about pivots far to the right, so a turn moves a tab's
     # edge about 6 points). The Marketplace's layout copied 1888's turns one
     # along: Xbox Live's tab sat at 0.6, System's at 0.6, and System's snapped
-    # back 0.2 as the Marketplace / Xbox Live switch ended (the user's report:
-    # the blades on the right shifted).
+    # back 0.2 as the Marketplace / Xbox Live switch ended.
     RT_BLADE = {"blade_4_grey_rt": 2, "blade_1_grey_rt": 3, "blade_2_grey_rt": 4, "blade_3_grey_rt": 5}
     ROT = [nm for nm in s.tracks["blade_2_grey_rt"].order if nm.endswith(":Rotation")][0]
     TURN = {d: s.nodes["blade_%d_grey_rt" % d]["props"]["Rotation"] for d in (1, 2, 3)}
@@ -526,7 +524,7 @@ def main(src=None, out=None):
                 # selected (its label: l1; its shape: 25.6, turned 0.2 degrees
                 # a tab), so it moves as that one does in 1888's same-numbered
                 # switch, unmoved (0.0.112 glided straight between rests, out
-                # of the cascade while the blades moved: the user's report).
+                # of the cascade while the blades moved).
                 # 4To5 / 5To4 have no 1888 counterpart: pinned rests.
                 if "To" in name and name in old_frames and END_OF.get(name):
                     return LEFTMOST[el], old_frames[name], old_frames[END_OF[name]], (0.0, 0.0)
@@ -558,7 +556,7 @@ def main(src=None, out=None):
         # The Marketplace's grey tab: Xbox Live's in 1888's switch (shown
         # until the selected tab's shape covers it, frame 9). Pinned, it stayed
         # under the sliding blade to the end: a double edge, then a single one
-        # at rest (the user's report).
+        # at rest.
         if el == "blade_0_grey_left":
             return "blade_1_grey_Left", a, b, (0.0, 0.0)
         # (the other left tab shapes: none shows with the Marketplace or Xbox
@@ -591,7 +589,7 @@ def main(src=None, out=None):
             return None
         return el
 
-    # The blade masks the contents it passes over (the user's request): the
+    # The blade masks the contents it passes over: the
     # sliding blade's leading edge is 1888's three "tween" shapes (its bend
     # going right, straight, bending left). A blade's content is clipped
     # (ClipChildren) to the left of that edge: coming in, the old blade's
@@ -738,7 +736,7 @@ def main(src=None, out=None):
             # starting place...): they stand; the resting layout only fills in
             # what they don't have (0.0.112 overrode them: the old content
             # stayed up until the end, then the new snapped in, and labels
-            # overlapped it: the user's report).
+            # overlapped it).
             own_start = any(k[0] == 0 for k in keys)
             own_end = any(k[0] == length for k in keys)
             if not keys or keys[0][0] != 0:
@@ -811,8 +809,8 @@ def main(src=None, out=None):
             # The screens opened over the blades likewise: their frames are
             # 1888's own, unmoved, so a Close ended in 1888's four-blade layout
             # (the right tabs and the panel's edge 44 points left of the rest:
-            # the description ran over the Media tab after the Game Library,
-            # the user's report). Eased onto the resting layout across the
+            # the description ran over the Media tab after the Game Library).
+            # Eased onto the resting layout across the
             # Close, off it across the Open.
             easing = (mode[0] == "along" and "To" in name) or (opened and name[1:] in ("Open", "Close"))
             # (an opened screen's layout is 1888's, unmoved: up to a tab and a
@@ -847,8 +845,8 @@ def main(src=None, out=None):
             # The left tab shapes in a switch between Xbox Live .. System: 1888's
             # switch with the same blades shows one fewer left tab, and the one
             # it brings in it keeps hidden, then snaps in at frame 10. Here that
-            # tab is already there: it held, then jumped (the user's report:
-            # Games and Media snapped). They slide from rest to rest over the
+            # tab is already there: it held, then jumped. They slide from rest
+            # to rest over the
             # switch's movement (frames 0 to 9) instead, as 1888's tabs do.
             if "To" in name and mode[0] == "move" and el.endswith(("_grey_Left", "_grey_left")) \
                     and el != "blade_0_grey_left":
@@ -904,8 +902,7 @@ def main(src=None, out=None):
             # And the rest of the resting layout (what shows, its colours, its
             # turn) at a Close's end and an Open's start: unpinned since
             # 0.0.113, a Close left the opened screen's stand-in tab up and the
-            # tabs where the screen had them (the user's report: System after
-            # Console Settings, the whole strip out of line).
+            # tabs where the screen had them.
             if opened and name[1:] in ("Open", "Close"):
                 rest_n = st if name[1:] == "Open" else en
                 if rest_n and el in REST[rest_n] and keys:
@@ -917,8 +914,7 @@ def main(src=None, out=None):
                         elif nm not in k[3]:
                             k[3][nm] = v
             # The selected blade's label while a screen opens or closes over the
-            # blades: gone while it slides (the user, 2026-10-15: "system" slid
-            # across with the blades), out over 3 frames, back over the last 4
+            # blades: gone while it slides, out over 3 frames, back over the last 4
             # once it has (nearly) landed.
             if opened and name[1:] in ("Open", "Close") and el == LABEL[int(name[0]) - 1] and length > 8:
                 op = [nm for nm in out_tracks[el].order if nm.endswith(":Opacity")]
@@ -940,15 +936,15 @@ def main(src=None, out=None):
                         k[3][op[0]] = opacity(k[0])
             # Media <-> System has no 1888 switch for the Marketplace's tab to
             # follow: pinned at both ends it crept the whole switch long, after
-            # the other tabs had stopped (the user's report: it slid down
-            # oddly). Over the switch's movement (frames 0 to 9), as they do.
+            # the other tabs had stopped. Over the switch's movement (frames 0
+            # to 9), as they do.
             if name in ("4To5", "5To4") and el in LEFTMOST:
                 n_from, n_to = (int(x) for x in name.split("To"))
                 keys = [[0, 0, (0, 0, 0), dict(REST[n_from][el])],
                         [min(9, length), 1, (0, 0, 0), dict(REST[n_to][el])],
                         [length, 1, (0, 0, 0), dict(REST[n_to][el])]]
-            # A blade switch's contents, as the System switch did (the user's
-            # choice): the old blade's fades out across the switch, the new one
+            # A blade switch's contents, as the System switch did: the old
+            # blade's fades out across the switch, the new one
             # fades in over its last four frames (1888's own), the rest stay hidden.
             if "To" in name and el in TAB.values():
                 n_from, n_to = (int(x) for x in name.split("To"))
@@ -964,7 +960,7 @@ def main(src=None, out=None):
                     return [time, interp, (0, 0, 0), v]
                 if el == TAB[n_from - 1]:
                     # (out over the switch's movement, 1888's first nine frames:
-                    # across the whole switch it lingered, the user's report)
+                    # across the whole switch it lingered)
                     keys = [tab_key(0, 0, 1.0, True), tab_key(min(9, length), 1, 0.0, False),
                             tab_key(length, 1, 0.0, False)]
                 elif el == TAB[n_to - 1]:

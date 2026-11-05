@@ -1,9 +1,9 @@
-// Join a Service (System > Network Settings, the user, 2026-10-17): online
+// Join a Service (System > Network Settings): online
 // services the console can use through SlopDash. XLink Kai (system link over
 // the internet: its engine runs on a PC, Mac or Raspberry Pi on the same wired
 // network; the console needs a wired connection and, for players over 30 ms
 // away, DashLaunch's pingpatch: teamxlink.co.uk's Xbox 360 setup guides). For
-// now pressing it says it's in progress (the user, 2026-10-22).
+// now pressing it says it's in progress.
 //
 // Included by system_settings.inc, after the list screens.
 
@@ -223,7 +223,7 @@ public:
     std::wstring Current() { return L"Online Play"; }
     void Rebuild()
     {
-        // (Insignia taken out, the user, 2026-10-22: original Xbox only.)
+        // (Insignia taken out: original Xbox only.)
         items.clear();
         items.push_back(L"XLink Kai");
     }
@@ -234,7 +234,7 @@ public:
     void Press(HXUIOBJ scene, int)
     {
         // (XLinkKaiScreen, the readiness checks, is held back until Kai works
-        // end to end: the user, 2026-10-22, "just say it's in progress".)
+        // end to end.)
         SetStatus(scene, L"XLink Kai: In Progress");
     }
 };

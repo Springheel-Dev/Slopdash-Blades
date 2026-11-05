@@ -1,4 +1,4 @@
-// Videos for Media > Videos (the user, 2026-10-21: "solve the media stuff"):
+// Videos for Media > Videos:
 // the Windows Media videos (.wmv, .xmv: WMV9, what the console's own player,
 // XMedia2, plays) on the hard drive, a USB drive and the disc, with their
 // title, publisher (author) and description from the file's header. 1888's

@@ -574,8 +574,8 @@ private:
 // --- Trainers (Aurora's kind: platform/trainers.h; in game:\Trainers\<TID>\) ------------
 // The game's trainers: A shows one's cheats, Y switches it On or Off (On: it
 // starts with the game; one at a time). Every row says On or Off, and so does
-// the Y legend for the highlighted one (the user, 2026-11-03: "Turning off
-// trainers and on isn't easy. (Y) button ... should just say on/off"). Each is made for one build of the game (its title
+// the Y legend for the highlighted one. Each is made for one build of the
+// game (its title
 // update shows). The cheats screen: A switches a cheat on or off, X all off;
 // "button" cheats are used in the game with the trainer's own buttons.
 class CheatsScreen : public ListScreen
@@ -746,7 +746,7 @@ private:
     int m_shown;                    // the highlighted row (the Y legend's)
 };
 
-// --- File manager: copy, move, rename, delete (the user, 2026-10-22) -------------------
+// --- File manager: copy, move, rename, delete -------------------
 // A folder's list: A opens a folder, Y the highlighted entry's options (Copy,
 // Move, Rename, Delete), X pastes what Copy or Move picked up into the folder
 // on screen. Copies, moves and deletes run on a thread of their own; the
@@ -1128,8 +1128,7 @@ private:
 
 // A folder's list (a game's own folder, or a whole drive's).
 // --- Folders named by a title ID: the game's name -------------------------------------
-// The user, 2026-11-03: "File manager should lookup game title ID's so users
-// know what folder they're going into". A folder whose name is a title ID (8
+// So you know which folder you're going into. A folder whose name is a title ID (8
 // hex digits: Content\<profile>\<TID>, Cache, Trainers\<TID>, SlopDash's
 // cache\<TID>...) is named after the game: from the library first (its own or
 // renamed name), then the dashboard's own, then the title name in the

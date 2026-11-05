@@ -261,7 +261,7 @@ std::map<HXUIOBJ, int> g_stars;                 // control -> its Rep, in quarte
 const DWORD kLayoutTimer = 0x47434C31;          // "GCL1"
 const DWORD kMeasureTimer = 0x47434D31;         // "GCM1"
 
-// The card's look (System > Themes > X > Gamer Card, the user, 2026-10-17;
+// The card's look (System > Themes > X > Gamer Card;
 // platform/blade_colours.h): 1888's own Xbox Live Gold or Silver banner on the
 // Live card (membershipTierScene), or its offline card (offlineBaseScene,
 // filled as the Live card is).
@@ -322,7 +322,7 @@ void BuildCard(HXUIOBJ obj)
     g_modes[obj] = mode;
     XuiSetTimer(obj, kLayoutTimer, 100);    // its size: once the new scene has started its own timeline
 
-    // The user's choice: the Live base (GamerCard.xur's onlineBaseScene: Rep,
+    // The Live base (GamerCard.xur's onlineBaseScene: Rep,
     // Gamerscore, Zone, under the gold membership banner), with the profile's
     // own gamer zone (the Guide reads it: ProfileZoneName; "Homebrew" with
     // none). The offline base and the extended panel stay hidden.
@@ -361,7 +361,7 @@ void BuildCard(HXUIOBJ obj)
     if (XUserGetXUID(user, &xuid) == ERROR_SUCCESS)
         ProfileNumbers(xuid, score, played, earned);
     // Newer: what the Guide read from the profile while it's signed in (all a
-    // profile made since its sign-in has: the user, 2026-10-17).
+    // profile made since its sign-in has).
     GuideCardNumbers(xuid, score, played, earned);
     // The profile's own settings, read now through the system (platform/achievements).
     AchievementData now;
@@ -453,7 +453,7 @@ void LogCard(HXUIOBJ obj)
 // The Guide closed (main.cpp, XN_SYS_UI): the cards were filled when they
 // were made, before the Guide read the profile and kept its picture,
 // gamerscore and zone (SlopGuide FillCard: cache\profiles\<XUID>); a zone
-// picked in the Guide never reached them (the user, 2026-10-17).
+// picked in the Guide never reached them.
 void RefreshCards()
 {
     int user = SignedInUser();
@@ -562,7 +562,7 @@ struct BladeContent
 const BladeContent kGames = { L"Games", L"gamesbla", L"gamesSignedIn.xur", L"gamesSignedOut.xur" };
 const BladeContent kMedia = { L"Media", L"mediabla", L"mediaSignedIn.xur", L"mediaSignedOut.xur" };
 const BladeContent kLive = { L"Xbox Live", L"live", L"liveSignedInNLUI.xur", L"liveSignedOutUI.xur" };
-// The Marketplace blade (6717's dashmain Tab1, DashMPScene: the user's choice),
+// The Marketplace blade (6717's dashmain Tab1, DashMPScene),
 // its content 6717's (blademp; signed in without Xbox Live: the NL scene, as
 // the Xbox Live blade's).
 const BladeContent kMarketplace = { L"Marketplace", L"blademp", L"marketplaceSignedInNL.xur",
@@ -972,7 +972,7 @@ HRESULT UserListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
             // signin.xex (90102140): line 2 is "Xbox Live" (its string 15) for a
             // profile with Xbox Live (901021BC; SlopDash knows it from the
             // system while the profile is signed in, and keeps it). Line 3 is
-            // where it is: "HDD" (14), or "MU" (35; the user's choice for USB).
+            // where it is: "HDD" (14), or "MU" (35, for USB).
             const ProfileEntry& pe = g_signinList[d->iItem];
             d->szText = SigninLine(pe, d->iData);
             msg->bHandled = TRUE;
@@ -1062,7 +1062,7 @@ void OpenSignIn()
 // showed it (gamerprofile#GamerCardScene.xur, class GamerCardUIScene, which
 // 1888's xam filled in): the card at its full size and the offline profile's
 // buttons (SlopDash runs offline). Not the console's XShowGamerCardUI: that's
-// 17559's, mangled in the 1888 Guide blade (the user, 2026-10-15).
+// 17559's, mangled in the 1888 Guide blade.
 void OpenGamerProfile()
 {
     HXUIOBJ app = HudShow(L"gamerprofile", L"GamerCardScene.xur");
@@ -1073,7 +1073,7 @@ void OpenGamerProfile()
 // 1888's own keyboard (vk#Keyboard.xur, class CKeyboardScene) in its Guide, for
 // SlopDash's text entry (Rename, RetroAchievements, Add Repo). Not the
 // console's XShowKeyboardUI: that's 17559's, dropped into the 1888 Guide blade,
-// its text tiny and its right column outside the blade (the user, 2026-10-15).
+// its text tiny and its right column outside the blade.
 // 1888's code for it isn't here; its key table is (1888 vk.xex at 917D1A38:
 // each key's text on its three pages, Alphabet, Accents and Symbols; LT / RT
 // step through them, labelled with the page they go to), and the keys do what
@@ -1324,7 +1324,7 @@ DWORD ShowKeyboard1888(DWORD, DWORD flags, LPCWSTR defaultText, LPCWSTR title, L
 // tab scene plays dashmain's own frames for it: "<n>Open" (second level,
 // _2ndLevel_Sounds), "<n>OpenFull" from there to a third level
 // (_3rdLevel_Sounds), and "<n>CloseFull" / "<n>Close" on the way back; n is the
-// blade (6717's dashmain, the user's choice: Tab1 Marketplace, Tab2 Xbox Live
+// blade (6717's dashmain: Tab1 Marketplace, Tab2 Xbox Live
 // .. Tab5 System; its frames are named the same way).
 const DWORD kLevelTimer = 0x4C564C31;           // "LVL1"
 const DWORD kBootTimer = 0x424F4F31;            // "BOO1"
@@ -1673,8 +1673,8 @@ std::wstring OwnString(HXUIOBJ obj, const wchar_t* cls, int index)
 // The panel's description box (its visual's Pane_txt) as wide as the panel:
 // the blades' visual (metaScene_1line_GamesMid) is drawn 420 wide with the box
 // anchored to its sides, and the blades' panels are 345, so the box shrank to
-// 270 and the text wrapped well short of the panel's edge (the user's report,
-// 2026-10-15: the Games blade's Emulators text). The visual's own 10 either side.
+// 270 and the text wrapped well short of the panel's edge. The visual's own 10
+// either side.
 void WidenPaneText(HXUIOBJ panel)
 {
     HXUIOBJ box = Find(panel, L"Pane_txt");
@@ -1695,7 +1695,7 @@ const DWORD kMetaTimer = 0x4D455431;            // "MET1"
 const DWORD kMetaPrebuildTimer = 0x4D455432;    // "MET2"
 // The panel's visual (metaScene_1line) shows the "Current Setting" in a text
 // presenter of its own, data 4 (Pane_txtCurrentSetting): MetaPanelScene answers
-// it, empty (no current setting there: the user's choice, 2026-10-15).
+// it, empty (no current setting there).
 std::map<HXUIOBJ, std::wstring> g_metaValues;   // panel -> its current-setting line
 // Panels whose texts lose the room 1888 left for the current setting (four
 // empty lines first, Console Settings'). By panel: the scene's base class
@@ -1966,7 +1966,7 @@ void DashMeta(HXUIOBJ obj, XUIMessage* msg)
     // first button again): kept. Building it anew - its scene, the banner's,
     // a scan of every profile on the drives - held one frame 300 to 700 ms
     // on every switch to Games or Media, the blades then jumped to the end
-    // of their slide (the user's report: they popped, not slid).
+    // of their slide.
     if (shown && g_metaFor[obj] == id)
         return;
     g_metaFor[obj] = id;
@@ -2028,7 +2028,7 @@ const DWORD kArcadeHomeTimer = 0x41524331;     // "ARC1": once the Arcade menu's
 HRESULT DashSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
     // Xbox Live Arcade's menu (arcade#2500_LiveArcadeHome.xur): no Last Played
-    // Game (btnRecent), the user's choice (2026-10-15).
+    // Game (btnRecent).
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, kArcadeHomeTimer, 20);
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kArcadeHomeTimer)
@@ -2086,7 +2086,7 @@ HRESULT SettingsRootProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*,
 }
 
 // --- the games blade: SlopDash's own buttons ----------------------------------------
-// The user's choice: Demos becomes Game Library (every game but Xbox Live
+// Demos becomes Game Library (every game but Xbox Live
 // Arcade's), Trailers becomes Emulators, Played Games goes; Xbox Live Arcade >
 // My Arcade Games is the Arcade games. Each sets the library's scope as it
 // opens it.
@@ -2109,14 +2109,14 @@ void GamesBladeSetup(HXUIOBJ content)
         SetStringProperty(trailers, L"PressPath", kLibraryScene);
         SetStringProperty(trailers, L"ImagePath", L"ico_32x_controller.png");
     }
-    // Played Games goes (the user, 2026-10-15: the Game Library has them all).
+    // Played Games goes.
     HXUIOBJ played = Child(content, L"navGames");
     if (played)
     {
         XuiElementSetShow(played, FALSE);
         XuiControlSetEnable(played, FALSE);
     }
-    // The user's order: Game Library, Xbox Live Arcade, Emulators,
+    // The order: Game Library, Xbox Live Arcade, Emulators,
     // Achievements (signed out: Create Gamer Profile first, no Achievements).
     // The rows take the file's places top down (Played Games' too, so no gap
     // is left where it was); up / down follow.
@@ -2159,7 +2159,7 @@ void GamesBladeSetup(HXUIOBJ content)
         (unsigned)rows.size());
 }
 
-// The Media blade, the user's way (2026-10-15): Applications (the library's
+// The Media blade: Applications (the library's
 // apps and homebrew dashboards: the Apps folders, where the store installs
 // them), Music, Media (Pictures and Video as one: the Pictures screen, its
 // sources; SlopDash plays no video yet), Media Center. The rows take the
@@ -2226,7 +2226,7 @@ void MediaBladeSetup(HXUIOBJ content)
 }
 
 // The System blade (DashSystemScene): SlopDash is a theme loader, and its
-// Themes takes Initial Setup's place (the user's choice), with its icon.
+// Themes takes Initial Setup's place, with its icon.
 void SystemBladeSetup(HXUIOBJ content)
 {
     HXUIOBJ setup = Child(content, L"navSystemSetUp");
@@ -2305,7 +2305,7 @@ const DWORD kTrayTimer = 0x54524159;            // "TRAY"
 
 // What's in the drive: kDiscReading while it can't answer yet (a disc takes
 // some seconds to spin up after the tray closes; looked at once, straight
-// away, a game disc was never found: the user's report).
+// away, a game disc was never found).
 DiscKind LookAtDisc()
 {
     WIN32_FIND_DATAA fd;
@@ -2455,7 +2455,7 @@ void CancelBox()
 // The Xbox Live blade's buttons that went to Xbox Live itself (Join, Connect,
 // Recover Gamertag): SlopDash runs offline, so the console's message box says
 // so (XShowMessageBoxUI: drawn by the Guide, in 1888's style with SlopGuide).
-// Short (the user's choice for messages, 2026-10-14).
+// Short.
 void SayOffline(const wchar_t* title)
 {
     static XOVERLAPPED ov;
@@ -2503,7 +2503,7 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             SystemBladeSetup(obj);
         // The Xbox Live blade's Connect to Xbox Live / Join Xbox Live (no Xbox
         // Live here): RetroAchievements, the online service SlopDash signs in to.
-        // A row like the other blades' (the user, 2026-10-15): 1888's one-line
+        // A row like the other blades': 1888's one-line
         // row button (btn_1line_icon, 330 x 47) where the Games blade's first
         // row sits, under the gamer card; no Recover Gamertag below it.
         static const wchar_t* const kRaButtons[] = { L"btnConnect", L"btnJoinXbox" };
@@ -2619,8 +2619,8 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 }
 
 
-// The blades' own control sounds on a blade switch (the user, 2026-10-17: a
-// "boop" with the whoosh): the focus landing on the new blade's first control
+// The blades' own control sounds on a blade switch: the focus landing on the
+// new blade's first control
 // (the gamer card, Console Settings...) played that control's focus sound
 // (btn_focus.xma) over the blade's whoosh and landing. As the Marketplace hub
 // does (HubSoundTick): a blade's controls' sounds (their visuals'
@@ -2701,7 +2701,7 @@ public:
     // Back from a screen, the focus goes straight to the button that opened
     // it. XUI's back navigation put it on the blade's first part first (the
     // tab, or the gamer card), then on this scene as it finished, before the
-    // button got it back: it bounced (the user's report, RetroAchievements).
+    // button got it back: it bounced.
     // While a screen closes (the level not 0 yet) any focus landing in the
     // blades, and for a moment after, this scene or a tab taking it, goes to
     // the button instead; the blade's own parts shown again first (hidden
@@ -2856,8 +2856,7 @@ public:
     // strip has no TransBackTo range) and left it at frame 0, the blades'
     // home pose; the level timer's <n>Close then started up to 100 ms later
     // from the open pose, so the strip snapped home, jumped back open and
-    // slid home again (the user's report and the console's frames,
-    // 2026-10-17: the screens overlapping as RetroAchievements closed). The
+    // slid home again. The
     // close is played here, as the screen goes, and XUI's transition is
     // taken as done.
     HRESULT OnTransitionStart(XUIMessageTransition* t, BOOL& bHandled)
@@ -3035,8 +3034,8 @@ public:
         return S_OK;
     }
 
-    // The level the blades should show (the user's rule, 2026-10-15: the
-    // blades only on the main menu). Each screen opened is a level deeper than
+    // The level the blades should show (the blades only on the main menu). Each
+    // screen opened is a level deeper than
     // the one it opened from, the third level's look (blades away) at most,
     // so a screen opened from a full-screen one keeps that look (HDTV Settings
     // brought them back: the back-scene chain skipped Display). Going back,
@@ -3310,7 +3309,7 @@ std::vector<Device> g_devices;
 void ScanDevices()
 {
     g_devices.clear();
-    // 1888's 96 x 96 drive icons (the user, 2026-10-15: sharper than the 32s):
+    // 1888's 96 x 96 drive icons:
     // the hard drive's from its music package, USB's from dashcomm.
     static const struct { const char* root; const wchar_t* name; const wchar_t* icon; } kDrives[] = {
         { "hdd:\\", L"Hard Drive", L"section://0,music#ico_96x_HD.png" },
@@ -3423,7 +3422,7 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == 0x44455632)
     {
         // Each item's bar (its visual's XuiProgressBar): how full the drive is,
-        // which 1888's code set (empty bars: the user's report).
+        // which 1888's code set (empty bars).
         XuiKillTimer(obj, 0x44455632);
         HXUIOBJ list = Child(obj, L"list_devices");
         for (size_t i = 0; list && i < g_devices.size(); i++)
@@ -3457,7 +3456,7 @@ HRESULT DeviceSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, 
 
 // A message in the console's own box (the Guide's: 1888's style with
 // SlopGuide), one OK button: for the settings SlopDash can't act on. Short
-// (the user's choice, 2026-10-14).
+//.
 void SayBox(const wchar_t* title, const wchar_t* text)
 {
     static XOVERLAPPED ov;
@@ -3681,7 +3680,7 @@ HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 // Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
 // Defaults). Windows Connect Now (2005's wireless setup from a PC's USB stick,
 // never supported here) is Join a Service: a placeholder until XLink Kai comes
-// (ROADMAP). The user's order (2026-10-15): Join a Service
+// (ROADMAP). The order: Join a Service
 // above Edit Settings, and no Restore to Factory Defaults. Renamed in place
 // (setting its ItemsText at runtime crashed, 0.0.52), the last row deleted.
 const int kVpnItem = 2, kEditItem = 3, kNetworkRows = 4;
@@ -3721,8 +3720,7 @@ HRESULT ConnStatusProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, c
             Show(obj, id, wireless && up);
         }
         SetText(obj, L"txt_SSID", up ? (wireless ? L"Network: Wireless" : L"Network: Wired") : L"Network: Not connected");
-        // The panel: the connection's details (the user's choice, 2026-10-15:
-        // what Edit Settings shows, here at a glance).
+        // The panel: the connection's details (what Edit Settings shows, at a glance).
         HXUIOBJ main = Child(obj, L"scene_main");
         SetText(main, L"txt_MetaBody", NetworkDetails().c_str());
         Show(obj, L"ctlLoading", false);
@@ -4014,8 +4012,8 @@ struct PictureRoot
     int depth;
     bool videos;                    // the recorder's clips (pictures::Find)
 };
-// Recordings (the user, 2026-10-18: the Screen Recorder's clips, above
-// Screenshots): SlopGuide records them to Hdd:\SlopDash\Recordings
+// Recordings (the Screen Recorder's clips, above Screenshots): SlopGuide
+// records them to Hdd:\SlopDash\Recordings
 // (plugin/Recorder.inc); the viewer plays them (ShowPicture). Screenshots:
 // SlopGuide's, taken from the Guide (2026-10-22), one folder per game.
 const PictureRoot kPictureRoots[] = {
@@ -4491,8 +4489,7 @@ const StandInProc kListProcs[] = { PlayedGamesListProc, DeviceListProc, AchTitle
 // 6717's banner buttons show focus by brightening their picture, and the
 // tiles have none yet: each has a highlight bar (rdTileHi<n>, the links' own
 // button) shown and played in its Focus range while the tile has the focus.
-// Each tile's picture (the user's choice, 2026-10-15; 6717's were Xbox Live's
-// and in no file): 1888's own icon for its category, on the tile's right,
+// Each tile's picture: 1888's own icon for its category, on the tile's right,
 // clear of the label along its bottom. From the packages that hold them.
 const DWORD kHubTimer = 0x48554231;             // "HUB1": once the tiles exist
 const wchar_t* const kTileIcons[] = { L"common://ico_64x_games.png", L"section://0,pictures#ico_96x_folder.png",
@@ -4530,7 +4527,7 @@ void AddTileIcons(HXUIOBJ hub)
 // The hub's buttons play 1888's focus sound (btn_Focus) as 1888's own do. But a
 // blade lands with its first button focused, and on 1888's blades that's the
 // gamer card, which has none: landing is silent. The Marketplace has no card,
-// so landing played its first tile's "boop" (the user, 2026-10-17). While the
+// so landing played its first tile's "boop". While the
 // focus is outside the hub its buttons' sounds are muted; a moment after it
 // lands inside they're back, for moving between them.
 const DWORD kHubSoundTimer = 0x48554253;        // "HUBS"
@@ -4586,7 +4583,7 @@ void HubSoundTick(HXUIOBJ hub)
 // each held, then crossfaded into the next. (First in the Marketplace hub's
 // banner; the user moved it here, the same day.)
 const DWORD kBannerTimer = 0x424E5253;          // "BNRS"
-const DWORD kSlideHold = 10000, kSlideFade = 1200, kSlideTick = 40;     // (slower: the user, 2026-10-15)
+const DWORD kSlideHold = 10000, kSlideFade = 1200, kSlideTick = 40;     // (slower)
 const float kSlideInset = 3.0f;
 
 struct Slideshow
@@ -4707,8 +4704,7 @@ bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg)
 }
 
 // The Marketplace hub's banner (scnBanner, 345 x 219, top right; empty since
-// the slideshow moved out): one fixed picture, the user's choice (2026-11-02:
-// "one fixed picture"), from the slideshow's tiles - 21.jpg, Dead Rising's
+// the slideshow moved out): one fixed picture, from the slideshow's tiles - 21.jpg, Dead Rising's
 // "Demo available now in Marketplace". Fitted as the slideshow's were.
 void ShowHubBanner(HXUIOBJ hub)
 {
@@ -5049,7 +5045,7 @@ void Blades1888Back()
 // A screen opened from one already open over the blades (a game's menu from
 // the Game Library): its full-screen frames now. Waiting for the focus to
 // reach it (the depth check, every 100 ms) started them half a second after
-// the screen showed (the user's report: severely delayed).
+// the screen showed.
 void Blades1888CancelBox()
 {
     launch::CancelBox();

@@ -211,7 +211,7 @@ HXUIOBJ FrameRoot()
 
 // Where the Guide sits across the screen. 1888's own place (xam 818D0248: 40
 // pixels left of the edge at 720 lines, -26.67 in the 852-wide canvas,
-// tools/guide1888.py FIT_AT) moved further left by the user's choice: by
+// tools/guide1888.py FIT_AT) moved further left: by
 // SlopGuide:\guide_x.txt (canvas units, read each time the Guide opens, so it
 // can be tuned without a rebuild), else 75 (about a fifth of the panel).
 const float kFitX = -40.0f * 480.0f / 720.0f;
@@ -564,8 +564,7 @@ void OpenSignIn()
 // xam 818E6A08 took the user), its scenes 1888's (SlopSceneCreate: CP_*.xur).
 typedef DWORD (*ShowCreateProfileFn)(DWORD user, DWORD flags);
 
-// The sign-in toast while a profile is made (the user, 2026-10-17: signed in
-// before the profile was even customised): the console signs the new profile
+// The sign-in toast while a profile is made: the console signs the new profile
 // in before Save Gamer Profile (createprofile 90103990, XamUserLogon: Save
 // Gamer Profile and Edit Gamer Profile work on the signed-in profile, so the
 // sign-in itself stays), but its toast is held - every notification screen
@@ -631,8 +630,8 @@ bool g_pickArmed = false;           // A pressed on the list: the next selection
 
 // --- The gamer zones (Edit Gamer Profile > Gamer Zone) ---------------------------
 // 17559's zone list (gamerprofile's SelectGamerZoneScene) showed 17559's art
-// (sharedres://ico_32x_Zone_*.png, its own redraw) and words (the user,
-// 2026-10-17). Its pictures: 1888's, in our package (tools/guide1888.py
+// (sharedres://ico_32x_Zone_*.png, its own redraw) and words. Its pictures:
+// 1888's, in our package (tools/guide1888.py
 // ZONE_ICONS, from 1888 xam's shrdres.bin). Its side panel: 1888's text for
 // each zone (1888 xam shrdres.bin's English strings, word for word).
 struct Zone { LPCWSTR icon, ours, about; };
@@ -657,12 +656,12 @@ int g_zoneRows = -1;                // the console's own rows; "Custom" is the o
 bool g_cardStale = false;
 int g_closeFrames = 0;              // frames until the Guide closes after Done
 // Edit Gamer Profile's gamer card (CardZoneInto keeps it): filled when made,
-// so a zone picked after showed the old one there (the user, 2026-10-17);
+// so a zone picked after showed the old one there;
 // filled again 1 and 3 seconds after a pick.
 HXUIOBJ g_zoneCard = NULL;
 int g_zoneCardFrames = 0;           // the gamer card to be read from the profile again (FillCard)
 
-// A zone of the user's own (the user, 2026-10-17): the profile keeps only one
+// A zone of the user's own: the profile keeps only one
 // of the four (XPROFILE_GAMERCARD_ZONE), so its name is SlopDash's, kept with
 // the profile's card (SlopDashCache:\profiles\<XUID>.czone, UTF-16) and
 // shown on the Guide's and the dashboard's gamer cards in the zone's place.
@@ -673,7 +672,7 @@ const WCHAR kCustomAbout[] = L"Name a zone of your own.\r\n\r\nIt joins this lis
 const WCHAR kSavedAbout[] = L"A zone of your own.\r\n\r\nIt shows on your gamer card in place of the four above.";
 // The zones made so far, for every profile (SlopDashCache:\zones.txt:
 // UTF-16, one per line), listed after the four as rows of their own, then
-// "New Zone..." (the user, 2026-10-17: "insert custom zones").
+// "New Zone...".
 const int kMaxZones = 12;
 WCHAR g_zoneNames[kMaxZones][32];
 int g_zoneNameCount = 0;
@@ -1021,7 +1020,7 @@ void ZonePanel()
 // --- The user's own gamer pictures (Change Gamer Picture) ----------------------------
 // PNG or JPG files in Hdd:\SlopDash\GamerPictures (SlopDashPics:, made at
 // start: SlopGuide.cpp), put there over FTP or with SlopDash's File Manager
-// (the user, 2026-10-17: "upload/select their own photos"), listed after
+//, listed after
 // 1888's pictures in Change Gamer Picture's grid. The profile's gamer picture
 // itself is one of the console's keys (XPROFILE_GAMERCARD_PICTURE_KEY), so a
 // photo is SlopDash's: kept with the profile's card (SlopDashCache:\profiles\
@@ -1349,7 +1348,7 @@ int GuideUser()
 // "fffe07d10002000c0001000c": 1888's own pictures are 64_<key>.png, in our
 // package). A new profile, signed in since it was made, never reached
 // SlopDash's cache (it reads a profile's file while it's signed out), so the
-// card had no gamerscore or picture (the user, 2026-10-17). What's read is
+// card had no gamerscore or picture. What's read is
 // kept for SlopDash's card too (SlopDashCache:\profiles\<XUID>: .card
 // "score games achievements", .zone the number, .png the picture).
 struct CardInfo
@@ -1431,8 +1430,8 @@ LPCWSTR ZoneName(int zone)
     return zone >= 1 && zone < ARRAYSIZE(kNames) ? kNames[zone] : L"None";
 }
 
-// The card's look, SlopDash's choice (System > Themes > X > Gamer Card, the
-// user, 2026-10-17: SlopDashCache:\gamercard.txt, "" Gold, "Silver", or
+// The card's look, SlopDash's choice (System > Themes > X > Gamer Card:
+// SlopDashCache:\gamercard.txt, "" Gold, "Silver", or
 // "Offline"): 1888's Xbox Live Gold or Silver banner on the Live card, or its
 // offline card (whose Gamerscore row is the Zone here: tools/guide1888.py
 // zone_row), filled as the Live card is.
@@ -1503,8 +1502,7 @@ void FillCard(HXUIOBJ card)
     // The texts are put back on every focus change (the console's own card
     // code clears them), but the profile is read and the picture set once per
     // card and profile: done each time, every move in the menu read the USB
-    // stick and reloaded the picture, and the Guide crawled (the user's
-    // report, 2026-10-13).
+    // stick and reloaded the picture, and the Guide crawled.
     static HXUIOBJ s_card = NULL;
     static XUID s_xuid = 0;
     static WCHAR score[16] = { 0 };
@@ -1592,7 +1590,7 @@ void FillCard(HXUIOBJ card)
 // The profile's zone on the cards that show a profile being made or edited
 // (Save Gamer Profile, and the offline gamer card on Edit Gamer Profile and
 // its screens): in place of Gamerscore and Achievements, which say the same
-// thing there (the user, 2026-10-17; tools/guide1888.py zone_row). Its row's
+// thing there. Its row's
 // value is "zoneValue": in the card's offlineBaseScene, or the screen itself.
 void CardZoneInto(HXUIOBJ scene)
 {
@@ -1630,7 +1628,7 @@ void CardZoneInto(HXUIOBJ scene)
 extern HXUIOBJ g_recScreen;         // (Screen Recorder's state line: RecorderScreen, below)
 extern DWORD g_recScreenTick;
 
-// --- Screen Recorder on the Guide (the user, 2026-10-18) ------------------------------
+// --- Screen Recorder on the Guide ------------------------------
 // The main menus' recorder panel (Record, Stop and its state) in the XBOX 360
 // banner's place, or the banner again with it hidden: Personal Settings >
 // Screen Recorder > Show on Guide, kept in Hdd:\SlopDash\recorder.txt
@@ -1670,7 +1668,7 @@ void SetRecorderShown(bool show)
     }
 }
 
-// --- Trainer (the user, 2026-10-22) -------------------------------------------------
+// --- Trainer -------------------------------------------------
 // Start + Back in a game with a trainer running (Trainers.inc): the Guide opens
 // on Trainer (Trainer.xur, tools/guide1888.py trainer_screen: Notifications'
 // own parts), the trainer's name and a tick box a cheat, ticked as it is;
@@ -1721,7 +1719,7 @@ void TrainerScreen(HXUIOBJ scene)
         SetNav(Child(scene, above), L"NavDown", L"");
 }
 
-// --- Achievements (the user, 2026-11-05) -------------------------------------------
+// --- Achievements -------------------------------------------
 // The console's own achievements code fills 1888's scenes (tools/guide1888.py
 // ACHIEVEMENTS). 1888's details screen showed the game's title in its heading,
 // which 1888's code filled and 17559's doesn't (it stayed "<game title>"): the
@@ -1736,7 +1734,7 @@ void AchievementsSeen(HXUIOBJ scene)
         wcsncpy_s(g_achGame, ARRAYSIZE(g_achGame), s, _TRUNCATE);
 }
 
-// The unlock date of the focused achievement (the user wants dates): 17559's
+// The unlock date of the focused achievement: 17559's
 // code left its labAcquiredDate empty for these offline unlocks (the console,
 // 2026-11-05). From SlopDash's copy of the profile's files (current from the
 // last time it was signed out: an achievement won this sign-in isn't in it
@@ -1843,7 +1841,7 @@ void AchDetailsMade(HXUIOBJ scene)
         XuiControlSetText(head, g_achGame);
 }
 
-// --- Plugins (the user, 2026-10-22) -------------------------------------------------
+// --- Plugins -------------------------------------------------
 // Personal Settings > Plugins (Plugins.xur, tools/guide1888.py plugins_screen):
 // Performance (every plugin off), Debug (every one on), Debug Tools, then a
 // row per plugin (Plugins.inc). Its rows' words and which rows show are set
@@ -1960,8 +1958,7 @@ void BatteryTick()
 
 // --- Personal Settings: Voice, Vibration, Notifications, Online Status ----------
 // 1888's screens (hud OptionsVoice / OptionsController / OptionsNotifications /
-// OptionsOnline) did nothing here (the user, 2026-10-21: "add all the guide
-// work"). As 1888's hud does them:
+// OptionsOnline) did nothing here. As 1888's hud does them:
 //   Voice: Mute (XPROFILE_OPTION_VOICE_MUTED), Volume (..._VOICE_VOLUME: the
 //   slider's place as 0-100, 913EAB58), Voice Output (..._VOICE_THRU_SPEAKERS:
 //   headset 0, TV 1, both 2);
@@ -2167,8 +2164,8 @@ void PersonalSave(HXUIOBJ scene)
 // tools/guide1888.py builds it idle (1888's look with nothing playing: "Select
 // Music", the five controls greyed). With the console's player playing (Media
 // > Music, or a game's), as 1888's hud did (913E9C28): the song on the bar,
-// the controls live - play / pause, previous, next, shuffle (the user,
-// 2026-10-21: "add all the guide work"). XMP from xav.lib, as SlopDash calls it.
+// the controls live - play / pause, previous, next, shuffle. XMP from xav.lib,
+// as SlopDash calls it.
 HXUIOBJ g_playerMenu = NULL;
 DWORD g_playerTick = 0;
 
@@ -2294,7 +2291,7 @@ void MainMenuParts(HXUIOBJ menu)
 // Profile Found". The number is SlopDash's (game:\Guide\profiles.txt): the
 // console's own list call hung from a title (SlopDash 0.0.70).
 // (read from the file when the Guide opens, fresh: reread, every focus change
-// read the USB stick, and the Guide lagged; the user's report, 2026-10-13)
+// read the USB stick, and the Guide lagged)
 void ProfileCount(HXUIOBJ menu, bool fresh)
 {
     HXUIOBJ label = Child(menu, L"labelProfiles");
@@ -2520,7 +2517,7 @@ void BoxGone()
     {
         PlayNamed(root, L"ErrorToHalf", L"EndErrorToHalf");
         // Over a Full screen (Edit Gamer Profile's error boxes: the screen
-        // stayed Full in a Half blade, the user, 2026-10-17): Full again
+        // stayed Full in a Half blade): Full again
         // when that ends (the frame filter, as after a wake).
         if (g_vkFull)
         {
@@ -2607,10 +2604,10 @@ void RecorderScreen()
             XuiControlSetText(button, RecorderShown() ? L"Show on Guide: On" : L"Show on Guide: Off");
         return;
     }
-    // The panel's line: the highlighted button's name (the user, 2026-10-18),
+    // The panel's line: the highlighted button's name,
     // Record's while recording its time; none highlighted, the panel's name,
     // or its time while recording.
-    // Stop only while recording (greyed otherwise: the user, 2026-10-18), and
+    // Stop only while recording (greyed otherwise), and
     // left and right going round it while it's greyed.
     HXUIOBJ row = Child(g_recScreen, L"sceneRecorderButtons");
     if (HXUIOBJ stop = Child(row, L"btnRecStop"))
@@ -2663,8 +2660,7 @@ bool RecorderSeen(XUINotify* n)
     return false;                       // (the focus goes on as usual)
 }
 
-// --- How long the Guide takes (the user, 2026-10-17: "why the xbox guide is
-// quite slow") --------------------------------------------------------------------
+// --- How long the Guide takes --------------------------------------------------------------------
 // While the Guide is open, every 2 s: the messages through SlopGuide's
 // filter, the time spent in it and its slowest message; and the Guide's frames
 // (message 0 to its frame, once a frame), their count and longest gap.
@@ -2777,7 +2773,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         }
     }
     // Keys and presses in the Guide, with where they land (the exit box's
-    // Yes did nothing: the user's report, 2026-10-13; no A reached the box).
+    // Yes did nothing: no A reached the box).
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
@@ -2864,7 +2860,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         PlayerTick();
     }
     // Y on the sign-in screen: Create New Profile, as its legend says (1888's
-    // btnY, only drawn: the key went nowhere, the user, 2026-10-17).
+    // btnY, only drawn: the key went nowhere).
     if (m == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_Y && Id(obj) == L"Scene_Signin")
     {
         Log("1888 Guide: Y on sign-in: create profile");
@@ -2987,8 +2983,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
             PersonalChanged(src);           // (Voice, Vibration, Notifications, Online Status)
         if (src && n->dwNotify == XN_PRESS && Id(src) == L"ctlGamerCard" && Id(obj) == L"sceneMainMenu")
         {
-            // The Guide's gamer card: your profile (the user, 2026-11-05: the
-            // achievements from the Guide). 17559's own code pressed it to no
+            // The Guide's gamer card: your profile. 17559's own code pressed it to no
             // effect; XShowGamerCardUI opens 17559's profile screen
             // (GamerCardScene: View Games, Edit Profile...), in 1888's scenes
             // (GP_GamerCardScene, GP_820/802/828).
@@ -3033,8 +3028,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
                 // Edit Gamer Profile's Done (tools/guide1888.py add_done): where
                 // B goes, the Guide's main menu with the profile - B to the
                 // screen's own back button (its PressKey), as the pad's B.
-                // Then the Guide closes (the user, 2026-10-17: "once done is
-                // pressed, the guide should close").
+                // Then the Guide closes.
                 HXUIOBJ back = Child(Parent(obj), L"backButton");
                 if (back)
                 {
@@ -3091,7 +3085,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
             }
             else if (first && n->dwNotify == XN_PRESS && id == L"btnAchievements")
             {
-                // Personal Settings > Achievements (the user, 2026-11-05): the
+                // Personal Settings > Achievements: the
                 // console's own achievements for the Guide's player (its
                 // gamerprofile code reads the profile live, a game's new
                 // unlocks included), in 1888's scenes (SlopGuide.cpp's gp
@@ -3226,8 +3220,8 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
 // export 841, on the Guide's side), 0xF001 the console's Sign In, 0xF002 its
 // Create Profile.
 
-// The BadAvatar exploit's profile is never to be signed in (the user,
-// 2026-10-21): a sign-in of it, anywhere (the Guide, a game, the console's own
+// The BadAvatar exploit's profile is never to be signed in: a sign-in of it,
+// anywhere (the Guide, a game, the console's own
 // Sign In), is signed straight back out. Only sign-ins after SlopGuide loads:
 // it loads after the exploit has done its work. The profile itself is left alone.
 void SignOutBadAvatar()
@@ -3292,7 +3286,7 @@ DWORD WINAPI AutoThread(LPVOID)
                     recorder::ReleaseFrame();
                 // An open while already open and Full: the console woke
                 // from sleep and the frame replayed its opening, back to
-                // Half, with the content still Full (the user, 2026-10-17).
+                // Half, with the content still Full.
                 // Full again once that's played (the frame filter).
                 if (param && g_sysUiOpen && g_vkFull)
                 {

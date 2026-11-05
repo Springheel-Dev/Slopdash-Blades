@@ -280,7 +280,7 @@ void FetchIcon(const library::Game& g, const std::string& dir, Entry& e)
     }
 }
 
-// The catalog's screenshot, for the Launch view (the user, 2026-11-02): shot.jpg
+// The catalog's screenshot, for the Launch view: shot.jpg
 // beside cover.jpg. When the catalog had only the box art again: "noshot".
 void FetchShot(const std::string& dir, Entry& e)
 {
@@ -334,7 +334,7 @@ void FetchOne(size_t index, const library::Game& g, const std::string& key, cons
     }
     if (!e.details.found)
         SecondLook(g, dir, e);
-    // The front cover (the user's choice over a screenshot), or a case wrap
+    // The front cover, or a case wrap
     // whose front is cropped when it's first shown.
     if (!e.details.coverUrl.empty() && e.details.coverUrl != "none")
     {

@@ -35,7 +35,7 @@ bool ParseUrl(const std::string& url, Url& out)
 
 // The user agent: ConsoleMods' Cloudflare lets through clients naming Aurora
 // (its Homebrew Store) and challenges the rest; SlopDash reads the same
-// repos, and says so (the user's choice, 2026-10-12).
+// repos, and says so.
 std::string Request(const Url& url)
 {
     return "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host +

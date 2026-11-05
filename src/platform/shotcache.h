@@ -1,6 +1,5 @@
-// The library's slow details made ahead, on a thread of their own (the user,
-// 2026-11-02: "when the user loads the gamelibrary push the decoding process to
-// start immediately to prevent any hitching"): each game's screenshot decoded
+// The library's slow details made ahead, on a thread of their own: each game's
+// screenshot decoded
 // and shrunk to the size Launch shows it (a DXT1 texture, ~90 KB), its ESRB
 // rating read from its xex, and whether it has downloadable content - from the
 // highlighted game outwards. Made on the UI's thread, a screenshot (a 1920 x

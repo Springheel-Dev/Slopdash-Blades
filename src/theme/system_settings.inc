@@ -547,8 +547,8 @@ public:
 };
 
 // --- Colours (System > Themes > X on Blades Homebrew) -----------------------------
-// Each blade's colour, the blades' frames and the background (the user's,
-// 2026-10-15: platform/blade_colours.h). A part's page lists its colours;
+// Each blade's colour, the blades' frames and the background. A part's page
+// lists its colours;
 // Y on Colours restarts SlopDash to show them.
 class BladeColourScreen : public ListScreen
 {
@@ -620,7 +620,7 @@ public:
 };
 
 // --- Presets (Customize > Presets): a look in one choice, set on Colours ----------
-// Dark Mode (the user, 2026-10-17): each blade its own colour darker, the
+// Dark Mode: each blade its own colour darker, the
 // frames darker, the background black; 1888's shading and shines kept
 // (platform/blade_colours.cpp, "Dark").
 class BladePresetsScreen : public ListScreen
@@ -657,7 +657,7 @@ public:
 };
 
 // --- Gamer Card (Customize > Gamer Card): the card's look -------------------------
-// 1888's own variations (the user, 2026-10-17): the Xbox Live Gold banner, the
+// 1888's own variations: the Xbox Live Gold banner, the
 // Silver one, or the offline card. The dashboard's cards change at once; the
 // Guide's next time it opens.
 class GamerCardStyleScreen : public ListScreen
@@ -770,7 +770,7 @@ public:
         else
             SwitchTheme(t.id);
     }
-    // Customize (X, the user's choice, 2026-10-15): Blades Homebrew's colours.
+    // Customize (X): Blades Homebrew's colours.
     const wchar_t* XLabel() { return L"Customize"; }
     void X(HXUIOBJ scene, int i)
     {
@@ -799,7 +799,7 @@ public:
 // --- Library View (Games Library > Y > Library View) ------------------------------
 // Each library its own view (library_settings.h): the one this screen was
 // opened from. A uses the highlighted view; X opens its options, a page of
-// choices to pick from (the user's way, 2026-10-15): List's panel, Grid's and
+// choices to pick from: List's panel, Grid's and
 // Tiles' sizes, Index's icons.
 const wchar_t* LibraryName()
 {

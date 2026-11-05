@@ -6,8 +6,7 @@
 //   XboxUnity (xboxunity.net, plain http): the title's 64x64 icon.
 //
 // When the catalog doesn't know a title (every Original Xbox game, homebrew,
-// apps and emulators), the second look (the user, 2026-10-15: "the library
-// needs to be conclusive"):
+// apps and emulators), the second look:
 //   xemu's xdb (github.com/xemu-project/xdb, https): Original Xbox titles'
 //     official names (from Redump) and front covers, by title ID.
 //   XboxUnity's public lists (the ones its website uses): titles by title ID
