@@ -1,4 +1,4 @@
-"""The screenshots in BRING_YOUR_OWN.md (docs/images/importer-*.png): the
+"""The importer's screenshots (docs/images/importer-*.png, from the old install guide): the
 importer's window driven through its steps with ImporterAssets' test set, a
 copy of the XeUnshackle mock stick standing in for the USB stick. The paths
 shown are swapped for a user's (D:\\Xbox files, E:\\). Run it from a desktop
