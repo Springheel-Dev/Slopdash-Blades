@@ -1,5 +1,5 @@
 // --- Music (Media > Music) --------------------------------------------------------
-// 1888's music area (the user, 2026-10-21: "solve the media stuff"), on its
+// 1888's music area, on its
 // own screens and in its own words (music#Strings.xus):
 //   Hard Drive, Current Disc, Portable Device (1000_MusicMain) find the songs
 //   there (platform/music.h) and open the library (1003_IndividualDevice,

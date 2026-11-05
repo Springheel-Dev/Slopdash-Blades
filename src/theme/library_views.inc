@@ -1,7 +1,7 @@
 // Games Library views (Games Library > Y > Library View), each library its
 // own (library_settings.h). "list" (List & Description) is the Blades screen as
 // it is: the list, and the info panel beside it (the description, or the cover
-// art: the user's choice). The others are built on that same screen, in its
+// art). The others are built on that same screen, in its
 // look: its green panel, the skin's label styles, the info pane's frame
 // (Metapane) around the highlighted game, and the game covers SlopDash
 // caches. The list stays in place, invisible, holding the focus and the
@@ -44,8 +44,7 @@ LibraryViewState g_lv;
 const DWORD kViewAnimTimer = 0x56414E49;    // "VANI"
 const float kCenterX = 560.0f;              // the screen's middle (1120 wide)
 
-// The blade's shape is a mask (the user's rule for every theme, 2026-10-15:
-// Cover Flow's outer covers spilled over the blade's sides). The views draw
+// The blade's shape is a mask (nothing spills over the blade's sides). The views draw
 // inside the blade's face, clipped to it: measured on the console from 1888's
 // Games blade with the library open (x 228..1729, y 128..895 of the 1920 x 1080
 // picture). Its sides are nearly straight where the covers are (within 8 px).
@@ -86,7 +85,7 @@ bool IsGrid(const std::string& v)
 }
 
 // Tiles: rows rolling with the selection, 3 x 7 until the user picks
-// another size (the user's set, 2026-10-15).
+// another size.
 GridShape Shape(const std::string& v)
 {
     int rows = 2, cols = 5;
@@ -302,7 +301,7 @@ void ClearView()
 
 // The blade's face, its children clipped to it. The grids' mask is the covers'
 // band (y 140..590, room for the highlight): Tiles' rows rolling in and out
-// went over the header and the name at the foot (the user, 2026-10-15).
+// went over the header and the name at the foot.
 void MakeMask(HXUIOBJ scene, float y, float h)
 {
     HXUIOBJ m = NULL;
@@ -469,7 +468,7 @@ void ShowIndex(int sel, int n)
         g_lv.frame.now = g_lv.frame.target;
 }
 
-// --- Launch (the user, 2026-11-02): the 2005 "Select a Game" screen -----------------
+// --- Launch: the 2005 "Select a Game" screen -----------------
 // The library as the Xbox 360 retail kiosk showed games in 2005: a list down the
 // left (the game's tile, name, maker, and what the game is on the right), and the
 // highlighted game's screenshot, story, age rating and Available Content on the
@@ -486,8 +485,8 @@ void ShowIndex(int sel, int n)
 // Sizes as the reference picture's (1200 x 675: list 197..645, screenshot
 // 668..1000 x 132..318 in a white edge, story under it in dark bold, ESRB at
 // 668,491, Available Content's box 802..1000 x 494..551), at 1.036 design units
-// a pixel from the list's top left (152, 150). The details (the user, 2026-11-02:
-// "the minute details"): the highlighted row is a tab, out of the list's panel
+// a pixel from the list's top left (152, 150). The details: the highlighted row
+// is a tab, out of the list's panel
 // to the left, the panel's edges going round it (the panel in two, above and
 // below it); each row's "XBOX 360" is the wordmark, white, on a plaque (a light
 // edge above, a shadow below); the header's logo is the orb and the wordmark side
@@ -505,8 +504,7 @@ const float kLaunchRightX = 640.0f, kLaunchRightW = 344.0f;
 const float kLaunchShotH = 193.0f;
 const unsigned kLaunchStoryColour = 0xE60F0F0F;    // (1888's own dark text: skin Label_Body's)
 const float kLaunchTabOut = 8.0f;
-// The rows in a clip of their own (the user, 2026-11-02: "add an extra entry at
-// the bottom of the page and cut it off using the mask of the bottom border"):
+// The rows in a clip of their own:
 // six whole rows and part of a seventh, its foot cut off; and a slot above and
 // one more below for sliding (slot i is row i - 1).
 const int kLaunchSlots = kLaunchRows + 3;
@@ -538,7 +536,7 @@ struct LaunchState
     HXUIOBJ clip;                   // the rows' clip (kLaunchClipX, kLaunchTop .. kLaunchClipFoot)
     int top;
     int shotGame;
-    // Moving smoothly (the user, 2026-11-02: "It doesnt really scroll smoothly"):
+    // Moving smoothly:
     // the rows slide by `slide` (design units, easing to 0) after the list
     // scrolls, the tab and the body's edges glide to tabTo, and the right-hand
     // side - a picture to load, files to read - waits till the highlight rests.
@@ -771,9 +769,7 @@ std::wstring LaunchShape(wchar_t kind, DWORD argb, bool hflip, bool vflip)
 }
 
 // The list's body round the tab at row k (of `shown` rows), as the reference
-// has it (the user, 2026-11-02: "the highlight row has a curved edge going into
-// the vertical border, the vertical border also has a fade out in opacity, along
-// with a left drop shadow that fades out with the opacity"): beside the tab the
+// has it: beside the tab the
 // body's corners curve into its side edges - a dark line, and on the right a
 // light one outside it - and those fade away along the list, a shadow left of
 // the body fading with them. Below the tab they fade downwards, above it
@@ -854,7 +850,7 @@ void BuildLaunch(HXUIOBJ scene)
     g_launch.sideWanted = -1;
     g_launch.sideAt = 0;
     LaunchStep("build");
-    // (No panel round the list: lines between the rows only, the user, 2026-11-02.)
+    // (No panel round the list: lines between the rows only.)
     g_launch.paneAbove = g_launch.paneBelow = NULL;
     g_launch.edges.clear();
     g_launch.edgePaths.clear();
@@ -1480,7 +1476,7 @@ void ApplyView(HXUIOBJ scene)
     else if (IsGrid(g_lv.id))
     {
         // The grids: the covers take the room; only the game's name, small, at
-        // the foot of the blade (the user, 2026-10-15).
+        // the foot of the blade.
         // (Outside the mask, under it.)
         g_lv.title = MakeLabelIn(scene, L"XuiLabelCenterJustify", 110, kGridTitleY, 900, 28, kGridTitlePoints,
                                  g_lv.made);

@@ -1,5 +1,4 @@
-// --- Plugins (the user, 2026-10-22: "there should be a means to have greater
-// granular control of the plugins being run than meddling with the launch.ini")
+// --- Plugins
 // ---------------------------------------------------------------------------------
 // launch.ini lists SlopGuide alone (Xbdm too, while it's being moved over);
 // SlopGuide loads the rest itself at start-up, as DashLaunch does

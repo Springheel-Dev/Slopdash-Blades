@@ -33,7 +33,7 @@ const Part kParts[kColourGroups] = {
 };
 
 // The colours: a hue (degrees), or none (greys) with a lightness change, or
-// the part's own colour darker (kOwnHue: Dark Mode's, the user, 2026-10-17).
+// the part's own colour darker (kOwnHue: Dark Mode's).
 const float kOwnHue = -2;
 struct Colour
 {
@@ -246,7 +246,7 @@ void RestartForBladeColours()
     XLaunchNewImage("game:\\SlopDash.xex", 0);
 }
 
-// --- The gamer card's look (Customize > Gamer Card, the user, 2026-10-17) ----------
+// --- The gamer card's look (Customize > Gamer Card) ----------
 // 1888's gamer card has an Xbox Live Gold banner, a Silver one (GamerCard.xur's
 // membershipTierScene: graphic_gold, graphic_silver) and an offline card
 // (offlineBaseScene: Gamerscore, Games, Achievements). Kept in the settings and

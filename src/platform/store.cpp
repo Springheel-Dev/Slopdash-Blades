@@ -17,8 +17,7 @@ namespace store {
 namespace {
 
 // ConsoleMods' repo, as Aurora's Homebrew Store ships it (its Repos folder):
-// offered on the Manage Repos page, off until ticked there (the user, 2026-10-15:
-// not plumbed in).
+// offered on the Manage Repos page, off until ticked there (not plumbed in).
 const char kConsoleMods[] = "https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini";
 const char kConsoleModsKey[] = "store.consolemods"; // "1": ticked
 const char kRepoKey[] = "store.repo";               // settings list: the repos added
@@ -131,7 +130,7 @@ std::string DriveFor(const std::string& path, std::wstring& blocked, bool& auror
     if (!low.compare(0, 5, "game:"))
     {
         aurora = true;
-        blocked = L"Cannot Download. Aurora Only";     // (Aurora's own folder: the user's wording)
+        blocked = L"Cannot Download. Aurora Only";     // (Aurora's own folder)
         return "";
     }
     if (!low.compare(0, 5, "hddx:"))
@@ -193,7 +192,7 @@ Shelf ShelfFor(const std::string& key, const std::string& type)
 {
     std::string t = Lower(type);
     if (key == "dashboards")
-        return kApps;                       // (no Dashboards shelf: the user, 2026-10-15)
+        return kApps;                       // (no Dashboards shelf)
     if (t == "slopdashtheme")
         return kThemes;
     if (t == "app")
@@ -583,9 +582,7 @@ bool OnProgress(void* context, unsigned long long done, unsigned long long total
     return g_cancel.count(p->id) == 0;
 }
 
-// A toast as a job moves on (the user, 2026-11-02: "There needs to be a better
-// way of communicating that something has been download - eg a toast,
-// installing, unpacking, installed"): downloading, unpacking, installed, or
+// A toast as a job moves on: downloading, unpacking, installed, or
 // failed - each once a job, whatever screen is up. Short (terse-UI rule).
 void JobToast(const std::wstring& title, JobState state)
 {

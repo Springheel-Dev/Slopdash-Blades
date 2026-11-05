@@ -1,5 +1,5 @@
 // --- Video (Media > Videos) -------------------------------------------------------
-// 1888's Video area (the user, 2026-10-21: "solve the media stuff"): the
+// 1888's Video area: the
 // drives' Windows Media videos (platform/videos.h) in 1888's list
 // (videos#VideosMain.xur, VideosMainScene: title, size, and beside it the
 // video's title, publisher and description), played full screen in 1888's

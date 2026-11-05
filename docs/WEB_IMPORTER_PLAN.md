@@ -9,7 +9,7 @@ The aim is a web page that does the importer's build. The user drops in one fold
 
    There's no per-file step. The page walks every folder and zip, and only reads files whose size matches a manifest entry, so a whole drive stays quick. Each file found is sorted by SHA-1 into 1888 or 6717. "Choose a folder" does the same for anyone who doesn't drag and drop.
 3. The page shows what it found: Blades ready or not, and any recommended files missing. If something required is missing, it says which file and which dashboard version, and the user drops another folder (new files add to what was already found).
-4. The importer builds the Blades dashboard only (the user, 2026-11-05: the Original Xbox theme is left out, so bringing your own files stays simple).
+4. The importer builds the Blades dashboard only.
 5. **Make SlopDash.** The page asks where to save, builds with a progress bar following the importer's steps, and writes a `SlopDash` folder there. It reads each file back and compares it. The user copies that folder wherever they like.
 
 ## How the build runs in the browser
@@ -73,7 +73,7 @@ The cost is the first visit's download: Pyodide plus the core and tools come to 
 - Host it on a static host, as SlopDash Link is on GitHub Pages. A service worker caches the large downloads.
 
 ## Before going live
-A legal review comes before anything is public (the user's). Items for it: the retail XEX key in `core/xex.cpp` and `tools/xexres.py`, the Microsoft-derived `tools/gp17559_parts.json` and `*_classes.json`, and the committed assets still in the repo (see `.gitignore`). The page has no "send us a file" button.
+A legal review comes before anything is public. Items for it: the retail XEX key in `core/xex.cpp` and `tools/xexres.py`, the Microsoft-derived `tools/gp17559_parts.json` and `*_classes.json`, and the committed assets still in the repo (see `.gitignore`). The page has no "send us a file" button.
 
 ## Open questions
 - Where the page is hosted, and under what name.

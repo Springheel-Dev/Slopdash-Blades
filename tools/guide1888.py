@@ -220,7 +220,7 @@ LEGEND_AT = {"btnA": (154.0, 650.0), "btnB": (140.0, 621.0), "btnX": (164.0, 650
 # The Full layout's (the same keyframes at EndHalfToFull, frame 119): A and B
 # move right with the blade (589, 572); X and Y stay. For the Full screens
 # (HUDScene P0 2: the keyboard, Save Gamer Profile, Edit Gamer Profile...),
-# whose legends sat on the left under the Half positions (the user, 2026-10-17).
+# whose legends sat on the left under the Half positions.
 LEGEND_AT_FULL = dict(LEGEND_AT, btnA=(589.0, 650.0), btnB=(572.0, 621.0))
 
 
@@ -303,8 +303,7 @@ def screen(scenes, name, shared):
 
 
 # --- The screen recorder (SlopGuide's: plugin/Recorder.inc) --------------------------
-# The user, 2026-10-18: a recorder for the screen, with a Guide section to run
-# it. Personal Settings gets a row for it above Shut Down (as its own rows:
+# A recorder for the screen, with a Guide section to run it. Personal Settings gets a row for it above Shut Down (as its own rows:
 # 45 apart); the row opens Screen Recorder, made of 1888's own parts:
 # Personal Settings' heading, legends and row button, and Voice's wrapping
 # text and one-line body label. Its button and status line are SlopGuide's
@@ -324,7 +323,7 @@ def recorder_row(root):
 
 
 def recorder_panel(scenes, root):
-    """The Guide main menu's Screen Recorder panel (the user, 2026-10-18: on
+    """The Guide main menu's Screen Recorder panel (on
     the Guide itself, in the XBOX 360 banner's place at the bottom - the
     banner, btnGameBanner, stays under it for when the panel's hidden:
     Personal Settings > Screen Recorder > Show on Guide). The music panel's
@@ -354,7 +353,7 @@ def recorder_panel(scenes, root):
     row = copy.deepcopy(mkids["sceneControlsContainer"])
     template = next(c for c in row["children"] if c["props"].get("Id") == "btnPrev")
     buttons = []
-    # (Screenshot added after Stop: the user, 2026-10-22, in-game screenshots.)
+    # (Screenshot added after Stop: in-game screenshots.)
     ids = ("btnRecStart", "btnRecStop", "btnRecShot", "btnRecStream", "btnRecSettings")
     icons = ("recRecord.png", "recStop.png", "recShot.png", "recStream.png", "recSettings.png")
     n = len(ids)
@@ -388,8 +387,7 @@ def recorder_panel(scenes, root):
     place_recorder(scene)
 
 
-# The recorder panel's layout (the user's mockup, 2026-10-20, then evened out:
-# "clean and professional"), in scene units: the outer frame's size; the inner
+# The recorder panel's layout, in scene units: the outer frame's size; the inner
 # frame (x, y, width, height), the tile row (x, y in the inner frame), the gap
 # between tiles, the label (x, y in the inner frame); the outer frame's corner
 # from the music panel's. The outer frame is the music panel's width, on its
@@ -408,7 +406,7 @@ REC_UNDER_MUSIC = (0.0, 112.0)
 
 
 def place_recorder(scene):
-    """Under the music panel (both menus), as in the user's mockup."""
+    """Under the music panel (both menus), as in the mockup."""
     kids = {c["props"].get("Id"): c for c in scene["children"]}
     at = kids["scnMusic"]["props"]["Position"]
     kids["scnRecorderPanel"]["props"]["Position"] = ("V", at[1] + REC_UNDER_MUSIC[0], at[2] + REC_UNDER_MUSIC[1], 0.0)
@@ -416,7 +414,7 @@ def place_recorder(scene):
 
 def no_recover(root):
     """The signed-out main menu without Recover Gamertag (an Xbox Live
-    service, gone: the user, 2026-10-18), its other parts spread evenly down
+    service, gone), its other parts spread evenly down
     the blade between Sign In's top and the bottom panel's bottom."""
     scene = root["children"][0]
     kids = {c["props"].get("Id"): c for c in scene["children"]}
@@ -424,7 +422,7 @@ def no_recover(root):
     # Pulled up into Recover Gamertag's place with 1888's own steps between them
     # (its Personal Settings sat 5 into the row above it, 346 under 277 + 74;
     # the music panel 56 under it, the banner 109 under that). Spread out
-    # evenly, they floated (the user, 2026-10-18).
+    # evenly, they floated.
     def move(i, y):
         at = kids[i]["props"]["Position"]
         kids[i]["props"]["Position"] = ("V", at[1], y, at[3])
@@ -510,8 +508,7 @@ def recorder_screen(scenes, shared):
 
 
 # --- Plugins (SlopGuide's: Plugins.inc, Guide1888.inc PluginsScreen) -------------
-# The user, 2026-10-22: "there should be a means to have greater granular
-# control of the plugins being run than meddling with the launch.ini".
+# Finer control of the plugins being run than editing launch.ini.
 # Personal Settings gets a row for it under Screen Recorder (above Shut Down,
 # 45 below); its screen is Screen Recorder's own make, with rows 45 apart:
 # Performance (all off), Debug (all on), Debug Tools, then a row per plugin
@@ -534,7 +531,7 @@ def plugins_row(root):
 
 
 def achievements_row(root):
-    """Personal Settings > Achievements (the user, 2026-11-05): above Shut Down,
+    """Personal Settings > Achievements: above Shut Down,
     as Plugins' row. SlopGuide opens the console's achievements for the Guide's
     player there (XShowAchievementsUI; the scenes: achievements() below)."""
     scene = root["children"][0]
@@ -588,8 +585,7 @@ def plugins_screen(scenes, shared):
 
 
 # --- Trainer (SlopGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
-# The user, 2026-10-22: "rework the trainer as a Press Start/Select and then opt
-# to tick boxes". Start + Back in a game opens the Guide on this screen: 1888's
+# Start + Back in a game opens the Guide on this screen: 1888's
 # Notifications screen's own parts (its heading, its tick box, its line of
 # text), a tick box a cheat, 37 apart from under the line to above the legends.
 CHEAT_ROWS = 12
@@ -776,7 +772,7 @@ def createprofile(scenes, name, shared):
     r, root = read(os.path.join(scenes, "cp#" + name))
     keep_all_classes(root)
     # Save Gamer Profile's "Customize Profile" opens Edit Gamer Profile: named
-    # as that screen's header (the user, 2026-10-17).
+    # as that screen's header.
     edit = find_id(root, "editProfileButton") if name == "Congratulations.xur" else None
     if edit:
         edit["props"]["Text"] = "Edit Gamer Profile"
@@ -854,7 +850,7 @@ def add_missing(mine, theirs):
         # A figure needs its outline: one without points crashed the
         # dashboard (xam 17559 8178313C, reading the null points while
         # scaling them: GamerCardBackground on Edit Gamer Profile and Change
-        # Gamer Picture, the user, 2026-10-17). 1888's own outline, borrowed.
+        # Gamer Picture). 1888's own outline, borrowed.
         if c["class"] == "XuiFigure" and FIGURE_POINTS:
             props["Points"] = FIGURE_POINTS[0]
         stand_in = node(c["class"] if c["class"] in SCHEMA.bases or c["class"] in EXTRA else "XuiControl", cid, 40, 40, **props)
@@ -864,7 +860,7 @@ def add_missing(mine, theirs):
 
 def offline_online_rows(root):
     """Every profile gets 1888's online rows (SlopGuide GpOnlineRows: Motto and
-    Gamer Zone for offline profiles too, the user, 2026-10-17). Their Gamertag
+    Gamer Zone for offline profiles too). Their Gamertag
     row renames the profile there (Profile Name's slot): labelled so. Privacy
     Settings is Xbox Live's, and 17559 never looks it up: hidden."""
     g = find_id(root, "onlineButtonGroup")
@@ -881,7 +877,7 @@ def offline_online_rows(root):
 
 def show_motto(root):
     """The profile's motto, which 17559's code writes into labMotto (a hidden
-    stand-in here, so a saved motto showed nowhere: the user, 2026-10-17):
+    stand-in here, so a saved motto showed nowhere):
     shown under 1888's gamer card, as a plain label like Save Gamer Profile's
     text (no visual: the skin's default). The card draws its Status panel
     below its own 134 high box, down to y 464 (the console's screen,
@@ -896,7 +892,7 @@ def show_motto(root):
 
 
 def add_done(root):
-    """Edit Gamer Profile's Done (the user, 2026-10-17: Save Gamer Profile has
+    """Edit Gamer Profile's Done (Save Gamer Profile has
     one, this screen had only B): a row under each button group's last, as
     that row (its visual, size, spacing), going where B goes (SlopGuide)."""
     for group in ("offlineButtonGroup", "onlineButtonGroup"):
@@ -938,7 +934,7 @@ def gamerprofile(scenes, name, shared):
 
 
 # --- Achievements (gamerprofile.xex) ----------------------------------------------
-# The user, 2026-11-05: the Guide's achievements fully working. The console's own
+# The Guide's achievements. The console's own
 # gamerprofile code runs them (it reads the signed-in profile itself, a game's
 # fresh unlocks included); SlopGuide hands it 1888's scenes, as for Edit Gamer
 # Profile. 17559's scene -> 1888's:
@@ -1120,8 +1116,8 @@ def achievements(scenes, theirs, shared):
 # The console's keyboard (17559 vk.xex: KeyboardMain.xur, a HUDScene of class
 # CKeyboardScene with a KeyboardPlaceholder, into which its code loads
 # KeyboardBase.xur, class KeyboardControl) drew 17559's in the 1888 Guide: its
-# text tiny, its right column outside the blade (Create Gamer Profile's gamertag,
-# the user, 2026-10-15). SlopGuide hands it these: 1888's keyboard (vk#Keyboard.xur),
+# text tiny, its right column outside the blade (Create Gamer Profile's gamertag).
+# SlopGuide hands it these: 1888's keyboard (vk#Keyboard.xur),
 # its layout and art, with every part 17559's code looks up (Assets/17559/vk,
 # from the console's flash): its keys are KeysGroup\Key.<row>_<column>, 5 x 10,
 # and the specials keep their names. 1888's 4 x 10 grid takes rows 0-3 (its
@@ -1267,7 +1263,7 @@ def notify(scenes, shared):
 
 
 def zone_row(parent, label_like, gs_parts, value_like, value_at, value_width, hide):
-    """A card's Gamerscore row as its Zone row (the user, 2026-10-17: a new
+    """A card's Gamerscore row as its Zone row (a new
     profile's gamerscore and achievements say nothing; the zone does): the
     Gamerscore parts and the Achievements row hidden; a "Zone" label made as
     the card's other row labels (label_like, at the Gamerscore row's height),
@@ -1329,13 +1325,13 @@ def skin(scenes, shared):
             # The toast's text, centred top to bottom in its border. 1888's
             # toasts were always two lines ("Gamertag / is online") filling
             # this 60-high box (no TextStyle: top-aligned); 17559's are one
-            # line, which sat against the top edge (the user's report).
+            # line, which sat against the top edge.
             for c in v["children"]:
                 if c["props"].get("Id") == "TextPresenter":
                     c["props"]["TextStyle"] = 0x1000           # XUI_FONT_STYLE_VERTICAL_CENTER
                     # Centred on the pill (61 high), not 3 above it: 1888's box
                     # is at y -3, so centred text sat high, against the top
-                    # border (the user, 2026-10-15).
+                    # border.
                     c["props"]["Position"] = ("V", c["props"]["Position"][1], 0.5, 0.0)
         if v["class"] == "XuiVisual" and name[len(guidens.PREFIX):] in BOX_VISUALS:
             box = copy.deepcopy(v)
@@ -1347,10 +1343,10 @@ def skin(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
-# The recorder panel's tiles fill the panel's width (the user's mockup,
-# 2026-10-20), which the music panel's fixed-size tile can't: the Select Music
+# The recorder panel's tiles fill the panel's width, which the music panel's
+# fixed-size tile can't: the Select Music
 # bar (btn_single, which stretches) with an icon in it. Its label: 1888's plain
-# label at Select Music's size (20 points: the user, 2026-10-20).
+# label at Select Music's size (20 points).
 # Five tiles since Screenshot (2026-10-22): (406 - 2 x 7 - 4 x 4) / 5 wide.
 REC_TILE_W, REC_TILE_H, REC_ICON = 75.2, 38.0, 38.0
 REC_LABEL_PT = 20.0
@@ -1416,7 +1412,7 @@ def build(scenes, modules, art=None):
     # The gamer zones' icons: 17559's code asks for them by these names
     # (gamerprofile 90103118..90103200: sharedres://ico_32x_Zone_*.png) and got
     # 17559's art; 1888's own (its xam shrdres.bin), which SlopGuide answers
-    # with (the zone list's pictures: the user, 2026-10-17).
+    # with (the zone list's pictures).
     shared.update(ZONE_ICONS)
     skin_data = skin(scenes, shared)              # first: the screens point at its names
     files.append(("skin.xur", skin_data))

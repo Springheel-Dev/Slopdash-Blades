@@ -1,5 +1,4 @@
-// --- Trainers in the game (the user, 2026-10-22: "rework the trainer as a Press
-// Start/Select and then opt to tick boxes"; never through Aurora) -----------------
+// --- Trainers in the game (never through Aurora) ---------------------------------
 // SlopDash loads a game's trainer as it starts it (src/platform/trainers.cpp:
 // "dll.aurora.trainer", export 2 with the cheats chosen). Every trainer the
 // console has is an XYZEngine one (28 of 28, checked 2026-10-22), and they all

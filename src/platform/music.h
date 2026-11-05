@@ -1,5 +1,4 @@
-// Music for Media > Music (the user's request, 2026-10-15: its sources did
-// nothing; 2026-10-21: all of 1888's music area). Songs found on a drive
+// Music for Media > Music. Songs found on a drive
 // (.mp3, .wma), their tags read (core/musiclib.h), grouped as 1888's library
 // shows them (Albums, Artists, Saved Playlists, Songs, Genres), played by the
 // console's own music player (XMP: the Guide's player shows them, and they

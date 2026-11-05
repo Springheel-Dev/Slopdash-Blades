@@ -15,7 +15,7 @@ const char* const kNextKey = "theme.next";      // a switch in progress (one run
 std::vector<ThemeInfo> MakeThemes()
 {
     std::vector<ThemeInfo> t;
-    // One Blades theme (the user's choice): the launch dashboard's blades with
+    // One Blades theme: the launch dashboard's blades with
     // the Marketplace's added. "blades" (the 6717 build) is no longer listed;
     // a default still naming it falls back to this one.
     ThemeInfo launch = { "blades1888", L"Blades Homebrew",

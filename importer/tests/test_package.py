@@ -46,7 +46,7 @@ class Sources(unittest.TestCase):
 
     def test_blades_only(self):
         """The importer asks for the Blades dashboard's files alone: 2.0.1888's
-        and 2.0.6717's dash.xex (the user, 2026-11-05)."""
+        and 2.0.6717's dash.xex."""
         m = export_public.json.load(open(os.path.join(IMPORTER, "slopdash_importer", "manifest.json"),
                                          encoding="utf-8"))
         self.assertEqual(sorted(m["sets"]), ["1888", "6717"])

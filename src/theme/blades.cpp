@@ -419,8 +419,8 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         if (d->bItemData && d->iItem >= 0 && d->iItem < (int)games.size())
         {
             const library::Game& g = games[d->iItem];
-            // The name alone, as 1888's list (the user's choice: the console
-            // column, "Xbox 360" / "Xbox", went).
+            // The name alone, as 1888's list (the console column, "Xbox 360" /
+            // "Xbox", went).
             d->szText = d->iData == 0 ? g.name.c_str() : L"";
             msg->bHandled = TRUE;
         }
@@ -680,8 +680,7 @@ void ShowGameInfo(HXUIOBJ panel, size_t index)
 }
 
 // Nothing in this list (no emulators installed yet...): the list's count and
-// panel go, and a line says so (the user's words, 2026-10-15: "No emulators
-// found.", nothing about the Marketplace).
+// panel go, and a line says so ("No emulators found.", nothing about the Marketplace).
 void ShowEmptyLibrary(HXUIOBJ scene)
 {
     static const wchar_t* const kWhy[] = { L"No games found.", L"No Arcade games found.", L"No games found.",
@@ -812,8 +811,7 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
                                                    L"Emulators" };     // (LibraryScope order)
         if (title && kHeaders[CurrentLibraryScope()])
             XuiControlSetText(title, kHeaders[CurrentLibraryScope()]);
-        // The buttons (the user, 2026-11-03: "Should be able to press a button
-        // from game library to launch without going into another menu"): A
+        // The buttons: A
         // starts the game, X its menu (saves, DLC, trainers...), Back searches
         // the drives again (Refresh, on X before).
         HXUIOBJ x = Child(obj, L"btnX");

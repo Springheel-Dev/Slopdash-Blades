@@ -30,7 +30,7 @@ bool SetColorProperty(HXUIOBJ obj, const wchar_t* name, unsigned argb)
 }
 
 // The red warning over the details (an Aurora-only item, or one SlopDash
-// can't install): the user's choice, listed with a warning in red, not hidden.
+// can't install): listed with a warning in red, not hidden.
 // The details move down under it while it shows.
 void ShowWarning(HXUIOBJ scene, const std::wstring& text)
 {

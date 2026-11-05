@@ -2,7 +2,7 @@
 
 The goal is to recreate the Xbox 360 system as it shipped in November 2005 (2.0.1888): the Blades dashboard, the Guide, and xam's own screens (sign-in, gamer card, notifications...). The user decided this on 2026-10-09.
 
-Rules (the user's):
+Rules:
 - **Sources:** only 1888's own files and the user's xam.xex teardown (`xam.xex UI Teardown.html`, `xam_xui_data/`), which is the design reference for every xam part. **Nothing comes from the 6717 theme**, neither its data nor its behaviour. The 6717 theme stays separate and unchanged.
 - SlopDash ships none of these files. On the console they sit in `Hdd:\SlopDash\Themes\blades1888\` (one folder per theme; the user approved it on 2026-10-09).
 - Offline first, as for the whole of SlopDash.

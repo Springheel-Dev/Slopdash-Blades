@@ -11,7 +11,7 @@ a picture with its label along the bottom) and link button (btn_oneline_icon),
 reached under the prefix SlopDash loads 6717's skin with (M6); the links'
 icons are 1888's own for those actions (dashmark: ico_64x_PrepaidCard,
 ico_64x_DownloadHistory, ico_64x_Memberships). The tile pictures and the
-banner were Xbox Live's and aren't in any file: left empty (the user's choice).
+banner were Xbox Live's and aren't in any file: left empty.
 The scene is 6717's signed-out Marketplace content (700 x 445, its back
 panel) with its parts replaced; written in version 5 (tools/xur5w.py).
 """
@@ -34,21 +34,21 @@ for name in ("blades_classes.json", "blades1888_classes.json"):
         EXTRA.setdefault(c, (v["base"], xurlearn.props(v["types"])))
 
 PREFIX = "M6"
-# The hub as a homebrew store (the user's choice, 2026-10-12): the tiles are
+# The hub as a homebrew store: the tiles are
 # ConsoleMods' repo categories (Aurora's Homebrew Store reads the same
 # repos), with SlopDash's own themes in Themes' place; the links add a repo,
 # show the downloads, and open a file manager. Icons: 1888's own (friends:
 # ico_64x_addEditText; dashmark: ico_64x_DownloadHistory; memory:
 # ico_64x_AllDevices).
 # Each tile: its shelf (store::Shelf, the tile's id: btnTile<shelf>) and name.
-# No Dashboards tile (the user, 2026-10-15): their items are on Homebrew Apps.
+# No Dashboards tile: their items are on Homebrew Apps.
 TILES = ((0, "Homebrew Games"), (1, "Homebrew Apps"), (2, "Emulators"), (4, "SlopDash Themes"), (5, "Other"))
 LINKS = (("btnAddRepo", "Manage Repos", "ico_64x_addEditText.png"),
          ("btnActiveDownloads", "Active Downloads", "ico_64x_DownloadHistory.png"),
          ("btnFileManager", "File Manager", "ico_64x_AllDevices.png"))
 # The canvas is 700 x 445 (6717's Marketplace content), in two 345-wide columns.
 COL, GAP = 345.0, 10.0
-TILE_H, TILE_STEP = 69.0, 75.0             # as with six tiles (the user: the spacing stays)
+TILE_H, TILE_STEP = 69.0, 75.0             # as with six tiles
 LINK_H = 72.0                               # 6717's btn_oneline_icon
 BANNER_H = 445.0 - 3 * LINK_H - GAP         # the banner over the three links
 
@@ -73,9 +73,9 @@ def main(src=None, out=None):
     link_ids = [l[0] for l in LINKS]
     first_beside = 3                            # the tile level with the first link
     # Right from the tiles goes on to the next blade, as on every other blade
-    # (the thumbstick stopped at the links instead: the user, 2026-10-17),
+    # (the thumbstick stopped at the links instead),
     # except from the tile level with the first link (SlopDash Themes): right
-    # crosses to it (the user, the same day). The links also come after the
+    # crosses to it. The links also come after the
     # last tile going down.
     for i, (shelf, text) in enumerate(TILES):
         nav = {"NavRight": link_ids[0]} if i == first_beside else {}
@@ -86,7 +86,7 @@ def main(src=None, out=None):
                          Visual=PREFIX + "btn_BannerBtnToplevel", Text=text, **nav))
     # Each tile's highlight: 6717's banner button shows focus by brightening
     # the tile's picture, and the tiles have none yet, so the focused one
-    # couldn't be seen (the user's report, 2026-10-13). Over each tile, the
+    # couldn't be seen. Over each tile, the
     # links' own button (6717's btn_oneline_icon), hidden: shown and played
     # in its Focus range on the focused tile (blades1888.cpp HubProc).
     for i, (shelf, _) in enumerate(TILES):

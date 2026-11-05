@@ -525,7 +525,7 @@ void VkKeepKeys()
 
 // --- No avatar picker at sign-in (17559 xam) ------------------------------------
 // Signing in a profile with no avatar opened 17559's "Express yourself with an
-// avatar" (Guide.AvatarMiniCreator.xex; the user, 2026-10-17): 1888 had no
+// avatar" (Guide.AvatarMiniCreator.xex): 1888 had no
 // avatars. xam 816C45F8 asks the Guide for it (request 21018h, the case at
 // 816C7A58 that loads the module) and returns 5 when the Guide can't take UI
 // (816C4628): it now always does that, before asking.
@@ -562,7 +562,7 @@ void NoAvatarPicker()
 // (901066EC), which opens Create Profile again at page 6, Save Gamer Profile.
 // The load reads as "not there" (li r3, 0): the console's own way to the
 // screen 1888 had. (0.57-0.60 changed the step and the ending instead: no
-// avatar, but no Save Gamer Profile either - the user, 2026-10-17.)
+// avatar, but no Save Gamer Profile either.)
 // (The module's own address: gamerprofile.xex has the same preferred base.)
 const DWORD kCpLoadAt = 0x66B0;                                  // 901066B0 - 90100000
 const DWORD kCpLoadWas[3] = { 0x386B0A58, 0x480061B9, 0x28030000 };   // addi r3, "Guide.AvatarMiniCreator.xex"; bl load; cmplwi r3, 0
@@ -618,7 +618,7 @@ const GpWord kGpOnline[] = {
     // A typed motto (9010D518, the keyboard's answer) went to Xbox Live's
     // string check first when its setting's entry asks for one (90127378 +
     // 44 x setting + 8): with no Live its start failed (9010C758) and the
-    // edit ended there, unsaved (the user, 2026-10-17). It's written as a
+    // edit ended there, unsaved. It's written as a
     // setting without a check is (9010D5C8: XamUserWriteProfileSettings,
     // 9010D634).
     { 0xD548, 0x419A0080, 0x48000080 },
@@ -626,12 +626,12 @@ const GpWord kGpOnline[] = {
     // "" at 9010C448: compared with the empty string at 90100CA4) went to
     // Xbox Live for the profile's details first (9010C464: 9011DD30, an
     // answer it waits for) and, with no Live, nothing happened - no keyboard
-    // (the user, 2026-10-17). Both go to the keyboard (9010C44C), as a motto
+    //. Both go to the keyboard (9010C44C), as a motto
     // already set does.
     { 0xC424, 0x419A0044, 0x48000028 },
     { 0xC448, 0x4182001C, 0x60000000 },
     // A profile with no motto showed 17559's "(No motto)" (gamerprofile's
-    // string at 9012D864; 1888 left it blank: the user, 2026-10-17): its
+    // string at 9012D864; 1888 left it blank): its
     // first character ended, an empty string.
     { 0x2D864, 0x284E6F20, 0x004E6F20 },
 };
@@ -674,7 +674,7 @@ void GpOnlineRows()
     // Family, Underground) pointed at 17559's redrawn ones
     // (sharedres://ico_32x_Zone_*.png); now at 1888's, in our package
     // (g1888::kZones, same order). The list puts them in itself when its
-    // screen starts (9011C008), asking no one (the user saw 17559's, 0.76).
+    // screen starts (9011C008), asking no one.
     const DWORD kIconAt[] = { 0x3254, 0x3260, 0x326C, 0x3278 };
     const DWORD kIconWas[] = { 0x3200, 0x31B8, 0x3170, 0x3118 };
     int icons = 0;
@@ -791,7 +791,7 @@ void BladeFull(bool full)
 // A screen the console's code opens by name next to one of ours (its base our
 // package: "file://SlopGuide:/blades1888.xzp#CP_CreateGamerProfile.xur",
 // "AddXboxLive.xur") is ours by our name too: 0.57 asked the package for
-// AddXboxLive.xur, 80300013, and the Guide stayed blank (the user, 2026-10-15).
+// AddXboxLive.xur, 80300013, and the Guide stayed blank.
 struct OurName { LPCWSTR theirs, ours; bool screen; };
 const OurName kOurNames[] = {
     { L"CreateGamerProfile.xur", L"CP_CreateGamerProfile.xur", true },
@@ -911,7 +911,7 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 mine = L"GP_SelectGamerzone.xur";
             else if (!_wcsicmp(name, L"GamerZoneInfo.xur"))
                 mine = L"GP_GamerZoneInfo.xur";
-            // Achievements (the user, 2026-11-05): 1888's games list, a game's
+            // Achievements: 1888's games list, a game's
             // achievements, one achievement, and a loading screen, for 17559's
             // (tools/guide1888.py ACHIEVEMENTS; their parts checked against
             // 17559's by tools/gp_check.py).
@@ -940,13 +940,12 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         }
         // 1888's Full screens (their HUDScene P0 2, 855 wide): the keyboard, Save
         // Gamer Profile, Edit Gamer Profile and its gamer picture screens. In
-        // the Half blade their gamer card was cut off (the user, 2026-10-17).
+        // the Half blade their gamer card was cut off.
         bool full = keyboard || (mine && (!wcscmp(mine, L"CP_Congratulations.xur") ||
                                           !wcsncmp(mine, L"GP_", 3)));
         // Create Profile's AddXboxLive comes and goes between two Full screens
         // (the keyboard and Save Gamer Profile; Customize and Edit Gamer
-        // Profile): the blade stays as it is, not Half for a moment (the
-        // user, 2026-10-17).
+        // Profile): the blade stays as it is, not Half for a moment.
         bool passing = mine && !wcscmp(mine, L"CP_AddXboxLive.xur");
         if (screen && !full && !passing && g_vkFull)
             BladeFull(false);

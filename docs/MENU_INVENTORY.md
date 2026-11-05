@@ -47,7 +47,7 @@ are marked *(fixed)*.
 | Emulators | *(new)* The Emulators folders (HDD, USB): where the store's Emulators install. None on the console yet. |
 | Xbox Live Arcade: My Arcade Games, Download Games, Last Played Game | Work; Last Played says "none" without an Arcade game played. |
 | Achievements (signed in) | Works: all games grid, per-game grids. |
-| Played Games | Works. To be removed (the user's request, on the roadmap). |
+| Played Games | Works. To be removed. |
 | Library Settings (Y): Scan Paths, Library View | Work. |
 
 ## Media

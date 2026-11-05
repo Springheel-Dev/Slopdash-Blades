@@ -28,19 +28,5 @@ recordings/
 # output. Never committed.
 ImporterAssets/
 
-# Assets/ holds the dashboard assets only (the user, 2026-11-05): no tools,
-# console images or backups, or disassembly notes.
-Assets/HxDSetup/
-Assets/HxDSetup.zip
-Assets/XexTool_v6.3/
-Assets/XexTool_v6.3.zip
-Assets/boot-rom-image.zip
-Assets/hard-disk-image.zip
-Assets/console-backup/
-Assets/Guidelines .txt
-Assets/xam guidelines/
-Assets/xam guidelines.zip
-Assets/*.exe
-
-# A demo of the importer's input (the README's screenshots): Microsoft files, never committed.
-Assets/SlopDash Files/
+# Assets/: local reference files (Microsoft's, and tools). Never committed.
+Assets/

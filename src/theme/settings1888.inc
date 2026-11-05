@@ -428,7 +428,7 @@ HRESULT CslSceneProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, con
         {
             if (HXUIOBJ info = Child(obj, L"edInfo"))
                 XuiControlSetText(info, SystemInfo().c_str());
-            Show(obj, L"btnA", false);          // no reset from here (the user's choice)
+            Show(obj, L"btnA", false);          // no reset from here
             if (HXUIOBJ y = Child(obj, L"btnY"))
             {
                 XuiControlSetText(y, L"Power");

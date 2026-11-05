@@ -19,8 +19,7 @@ bool EndsWith(const std::string& s, const char* tail)
 // A package's path as the system knows it (XContentLaunchImageFromFile). The library's paths use SlopDash's own
 // drive names (main.cpp Mount: hdd:, usb:...), which only SlopDash sees: the
 // system's launcher was given "hdd:\Content\..." and answered 2, file not
-// found, so no game started (the user's report, 2026-11-03: "cant launch game
-// titles"; Assassin's Creed's log line the same day).
+// found, so no game started.
 std::string DevicePath(const std::string& path)
 {
     static const struct { const char* drive; const char* device; } kDrives[] = {

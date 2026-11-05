@@ -1,4 +1,4 @@
-// System > Memory's content (the user, 2026-10-21: "solve memory"), as 1888's
+// System > Memory's content, as 1888's
 // Memory area had it (memory#Categories / Items / ItemDetails): a drive's
 // Content folder - <drive>:\Content\<owner XUID>\<title ID>\<content type>\
 // <package> - read package by package (its STFS header: name, game, type,

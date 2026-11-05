@@ -629,9 +629,9 @@ public:
         return (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)f.QuadPart;
     }
 
-    // While the Guide is open (the user, 2026-10-17: "why the xbox guide is
-    // quite slow"; the console draws it in this program's frames, so their
-    // length is the Guide's too), every 2 s: the frames, their average and
+    // While the Guide is open (the console draws it in this program's frames,
+    // so their length is the Guide's too), every 2 s: the frames, their average
+    // and
     // longest, and how much of them was this program's drawing and its step.
     void GuideFrameTiming(const LARGE_INTEGER& now)
     {
@@ -1177,8 +1177,7 @@ static HRESULT GamerPictureTexture(IXuiDevice* device, const wchar_t* name, XUII
 // as stretched images (a XuiFigure made in code crashed in XuiFigureSetFill:
 // its fill isn't there until a scene file gives it one, 2026-11-02).
 // "slopdash://hfade/AARRGGBB": the same, fading in from the left end and out to
-// the right (a quarter each), 64 x 4: Launch's row tags (the user, 2026-11-02:
-// "a fade in fade out at the end of the label").
+// the right (a quarter each), 64 x 4: Launch's row tags.
 static HRESULT SolidTexture(IXuiDevice* device, const wchar_t* argb, XUIImageInfo* info, IDirect3DTexture9** tex,
                             bool fade = false)
 {
@@ -1285,8 +1284,7 @@ static HRESULT CropTexture(IXuiDevice* device, const wchar_t* spec, XUIImageInfo
 // quarter of a ring 0.42 of its radius thick, turning from the top edge down
 // into the right one (16 x 16); 't' a triangle pointing down (16 x 10): the
 // list's more-below arrow (flipped, more above). Launch's list body: the tab's corners curving
-// into its side edges, which fade away down the list, a shadow left of it (the
-// user, 2026-11-02).
+// into its side edges, which fade away down the list, a shadow left of it.
 static HRESULT ShapeTexture(IXuiDevice* device, const wchar_t* spec, XUIImageInfo* info, IDirect3DTexture9** tex)
 {
     wchar_t kind = 0;
@@ -1431,7 +1429,7 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
         }
         // Nothing at all: 1888's own games icon (the folder and controller,
         // dashcomm's ico_64x_games.png; an arcade game, the arcade blade's
-        // joystick one, GameImg.png): the user's placeholder, 2026-10-22.
+        // joystick one, GameImg.png).
         bool arcade = game < games.size() && games[game].kind == library::kArcade;
         std::wstring base;
         if (PackageLocator(arcade ? L"arcade" : L"dashcomm", base) &&
@@ -1490,7 +1488,7 @@ static bool FileThere(const char* path)
 
 // The theme's files aren't there (a stick the SlopDash Importer hasn't filled,
 // or a file missing): the console's own message box says so over a plain
-// screen, then the Xbox dashboard (the user, 2026-10-22: never just exit).
+// screen, then the Xbox dashboard.
 static int MissingTheme(const char* file)
 {
     Log("theme files missing: %s", file);

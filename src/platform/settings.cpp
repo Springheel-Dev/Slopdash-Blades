@@ -30,8 +30,8 @@ struct Line
 
 // The file is written whole each time, so a write stopped part way (the
 // console turned off or SlopDash restarted as it saved) left it empty: every
-// setting lost, the blades' colours with them (the user, 2026-10-17: "not
-// persistent on reboot"). A save goes to SlopDash.ini.new first; the old file
+// setting lost, the blades' colours with them. A save goes to SlopDash.ini.new
+// first; the old file
 // is kept as SlopDash.ini.bak until the new one is in its place, and read
 // when there's no SlopDash.ini.
 const char* const kSettingsNew = "game:\\SlopDash.ini.new";

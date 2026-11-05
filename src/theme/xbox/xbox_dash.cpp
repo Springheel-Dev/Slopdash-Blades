@@ -14,7 +14,7 @@
 //   - Wavers and Spinners: a turn about their axis (negated: the dashboard
 //     turns them in Direct3D's left-handed space, 4F8B0, where this draws in
 //     the scripts' right-handed one; the other way the shell swayed
-//     backwards: the user, 2026-10-17).
+//     backwards).
 //   - Levels (5CD80): only the current one and, while a switch lasts, the
 //     one before it, cross-fading; each its shell (the backdrop sphere, then
 //     the cell wall), then its children in the scene's order (no sorting).
@@ -1477,7 +1477,7 @@ Buffer* TextMesh(IDirect3DDevice9* dev, const Files& files, const dash::World& w
     }
     // A line of its own (a negative width: 54440 doesn't wrap it) wider than
     // its width: the xbe draws it all, past its panel; SlopDash cuts it to
-    // fit, "..." at the end (nothing over a panel's edge, the user's rule).
+    // fit, "..." at the end (nothing over a panel's edge).
     float limit = -t.Num(L"width");
     if (limit > 0 && width > limit)
     {
@@ -1659,7 +1659,7 @@ const char kShaders[] =
     "    else if (mode.x < 4.5) o = tex2D(tex, i.uv) * diffuse;\n"
     // 5: a backing's own texture (xboxdash.xbe 56110): alpha clamp((1 - r) * a, 0, b)
     "    else if (mode.x < 5.5) { o = c1; o.a *= clamp((1 - length(i.uv * 2 - 1)) * c2.x, 0, c2.y); }\n"
-    // 6: a title's icon in its pod (SlopDash's, the user's ask): the whole
+    // 6: a title's icon in its pod (SlopDash's): the whole
     // icon shrunk to c2.w of the pod, in the middle of the orb's clear glass,
     // masked to a circle (whole to c2.z from the middle, clear by c2.x) so the
     // orb's green rim, drawn over it, is its edge

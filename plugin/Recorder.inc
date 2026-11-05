@@ -1,6 +1,6 @@
-// The screen recorder (the user, 2026-10-18: record the screen, games
-// included, to the Media section; a Guide section to control it; video only
-// for now). Included by SlopGuide.cpp: SlopGuide is loaded system-wide, so
+// The screen recorder: the screen, games included, to the Media section, run
+// from a Guide section; video only for now. Included by SlopGuide.cpp:
+// SlopGuide is loaded system-wide, so
 // what's on the TV can be read in a game as on the dashboard.
 //
 // The screen: XBDM's own "screenshot" (xbdm.xex 17559, 9100D5D0) shows how -
@@ -162,8 +162,7 @@ const DWORD kSplitFrames = kFps * 60 * 15;
 // memory (XPhysicalAlloc) and nothing while it runs: 0.95-1.01 grew vectors
 // on the system heap SlopGuide shares (each frame's JPEG and chunk, the
 // index), which slowed the recorder to about a frame a second and then hung
-// it inside an allocation, Stop and all (the user's 5-minute recording,
-// 2026-10-20).
+// it inside an allocation, Stop and all.
 const DWORD kJpegMax = 512 * 1024;                  // a frame's chunk: its 8-byte head, the JPEG, a pad byte
 const DWORD kIndexBytes = 8 + 16 * kSplitFrames;    // idx1: its head, 16 bytes a frame
 
@@ -376,7 +375,7 @@ bool Failed()
     return g_recording && GetTickCount() - g_recLastFrame > 5000;
 }
 
-// --- Screenshots (the user, 2026-10-22) ------------------------------------------------
+// --- Screenshots ------------------------------------------------
 // The screen as the Guide opens - the front buffer copied as it is (tiled),
 // before the Guide draws over it - kept while the Guide is open. The panel's
 // Screenshot tile saves it, full size, as a JPEG:

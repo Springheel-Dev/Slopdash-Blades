@@ -245,16 +245,16 @@ bool AddFrom(xex::Image* img, const char* name, const wchar_t* as)
 
 bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomClass>& custom, const char* dash6717)
 {
-    // The user's choice: 6717's five blades (dashmain.xur, with the Marketplace
+    // 6717's five blades (dashmain.xur, with the Marketplace
     // blade, blademp) with 1888's blade contents; its skin for the four visuals
     // only it has (the Marketplace blade's), loaded under its own prefix
     // (main.cpp). The blades first: the first package with a name is the one found.
-    // For comparing (the user's request): with game:\dashmain1888.test present,
+    // For comparing: with game:\dashmain1888.test present,
     // 1888's own dashmain.xur (its four blades) instead of 6717's.
     bool own = GetFileAttributesA("game:\\dashmain1888.test") != (DWORD)-1;
     if (own)
         Log("test: 1888's own dashmain (game:\\dashmain1888.test)");
-    // The user's later choice: 1888's own tab strip with the Marketplace blade
+    // Later: 1888's own tab strip with the Marketplace blade
     // added (tools/dashmain5.py builds <folder>\dashmain5.xzp from 1888's
     // dashmain.xur): its dashmain first, 6717's Marketplace content (blademp)
     // and skin still.
@@ -592,7 +592,7 @@ bool ResolveInPackages(const wchar_t* locator, std::wstring& out)
         // The 6717 theme's choice only: the 1888 theme stays as it shipped.
         if (g_modules.empty() && Lower(rest) == L"2500_livearcadehome.xur")
             rest = L"2502_TitleSelectorScene.xur";
-        // Blades (launch): Played Games is the Games Library (the user's choice).
+        // Blades (launch): Played Games is the Games Library.
         if (!g_modules.empty() && Lower(rest) == L"408_gameslist.xur")
             rest = L"2502_TitleSelectorScene.xur";
         unsigned addr = 0;

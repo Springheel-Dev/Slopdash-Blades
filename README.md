@@ -60,3 +60,11 @@ An AI-assisted recreation of the original Blades dashboard.
     <td><img src="docs/images/showcase/15-media.png" alt="Media"><br>Media</td>
   </tr>
 </table>
+
+## Licence
+
+- SlopDash: [GPL-3.0](LICENSE)
+- [BearSSL](third_party/bearssl/LICENSE.txt): MIT
+- [LZMA SDK](third_party/lzma/LICENSE.txt): public domain
+- Building needs Microsoft's Xbox 360 SDK (XDK): not included, not covered by the GPL
+- No Microsoft files are included: bring your own with the [importer](importer/README.md)

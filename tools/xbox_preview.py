@@ -73,7 +73,7 @@ def transform_matrix(f):
     (CF9D3): S * R * T, which is T * R * S for column vectors. Its center
     (+54h) and scaleOrientation (+60h) are read from the scripts but never
     used: with them, the Settings label's scale 7 0 7 under its active
-    scaleOrientation collapsed it (the user's console, 2026-10-17)."""
+    scaleOrientation collapsed it."""
     t = f.get("translation", [0, 0, 0])
     r = f.get("rotation", [0, 0, 1, 0])
     s = f.get("scale", [1, 1, 1])

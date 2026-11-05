@@ -2,7 +2,7 @@
 of 1888's own transport icons (hud.xex: mediaPlay.png and the rest), which
 has no record, stop or stream picture of its own: 32 x 32, the glyph grey
 (#484848, alpha 0xBB) above y 15.5 and black (alpha 0xAA) below, its edges
-softened (the user, 2026-10-18: the recorder panel as three icon buttons).
+softened.
 Drawn on the 32 grid, saved at <size> (the Guide panel's: 38, the user's
 mockup, 2026-10-20).
 

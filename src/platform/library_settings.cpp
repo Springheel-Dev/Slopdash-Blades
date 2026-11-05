@@ -15,7 +15,7 @@ bool g_changed = false;
 
 std::vector<LibraryView> MakeViews()
 {
-    // The user's set (2026-10-15): one List with its panel's choice, one Grid
+    // The views: one List with its panel's choice, one Grid
     // of any size up to 5 x 10, Tiles, Index; no Carousel (it lagged), no As It
     // Shipped (1888's own Played Games list: it didn't work yet).
     std::vector<LibraryView> v;
@@ -108,10 +108,10 @@ const std::vector<LibraryView>& LibraryViews()
 std::string CurrentLibraryView()
 {
     std::string id = Scoped(kViewKey);
-    // None chosen: Launch (the user, 2026-11-02: "Set the launch view as default").
+    // None chosen: Launch.
     if (id.empty() || id == "default")
         return "launch";
-    // The views before the user's set of 2026-10-15, as their new ones.
+    // The views before the current set, as their new ones.
     if (id == "listcover" || id == "shipped")
         return "list";
     if (id == "carousel")

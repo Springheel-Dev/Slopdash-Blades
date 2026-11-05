@@ -715,8 +715,8 @@ void SigninChanged(bool announce)
             if (XUserGetName(i, n, sizeof(n)) == ERROR_SUCCESS)
                 for (const char* c = n; *c; c++)
                     names[i] += (wchar_t)(unsigned char)*c;
-            // The BadAvatar exploit's profile is never to be signed in (the
-            // user, 2026-10-21): signed straight back out, without a toast.
+            // The BadAvatar exploit's profile is never to be signed in:
+            // signed straight back out, without a toast.
             if (!_wcsicmp(names[i].c_str(), L"ABadAvatar"))
             {
                 Log("profiles: ABadAvatar signed in at slot %d: signing it out", i);

@@ -1,7 +1,7 @@
 """Downloads the Xbox Live Marketplace's own art for the Xbox 360 games of the
 Blades dashboard's years (first released November 2005 - December 2008): each
 game's Marketplace background (1280 x 720 promotional key art; promotional
-art only, no screenshots: the user's choice), from Microsoft's image server
+art only, no screenshots), from Microsoft's image server
 (download.xbox.com, still serving),
 for the Marketplace blade's slideshow (chosen with tools/pick_images.py).
 
