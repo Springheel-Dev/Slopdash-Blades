@@ -39,6 +39,7 @@ In order to comply with the grey area of copyright laws, SlopDash can't distribu
 
 ## How to get them
 
+- ~~Find them online~~
 - **2.0.1888:** dump the flash (NAND) of a console on 2.0.1888 and unpack its file system. All 17 files are in that folder: point the importer at it.
 - **2.0.6717:** take the 2.0.6717 system update file `$SystemUpdate\su20076000_00000000` as it is. No unpacking needed: the importer reads `dash.xex` out of it.
 
