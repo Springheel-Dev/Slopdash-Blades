@@ -35,6 +35,9 @@ bool GuideCardNumbers(XUID xuid, int& gamerscore, int& gamesPlayed, int& achieve
 // XUserGetName and its picture from game:\cache\profiles\, saved on an
 // earlier scan while it was readable.
 void ScanProfiles();
+// True if a signed-out profile's file changed (or went) since the last scan:
+// cheap (a directory search per profile), for a check every few seconds.
+bool ProfilesChangedOnDisk();
 const std::vector<ProfileEntry>& Profiles();
 // The BadAvatar exploit's profile (gamertag ABadAvatar), which Profiles()
 // leaves out: its XUID, or 0 if there's none.
