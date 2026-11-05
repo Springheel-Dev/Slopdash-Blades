@@ -107,6 +107,36 @@ class Export(unittest.TestCase):
         self.assertIn("ok", r.stdout)
 
 
+class SystemUpdate(unittest.TestCase):
+    """2.0.6717's dash.xex read from the system update package itself
+    ($SystemUpdate\su20076000_00000000, its $flash_dash.xex), as the user
+    has it. The package is in the private repository's Assets only: skipped
+    where it isn't."""
+    PKG = os.path.join(REPO, "Assets", "2.0.6717.0", "2.0.6717.0", "$SystemUpdate", "su20076000_00000000")
+
+    def setUp(self):
+        if not os.path.isfile(self.PKG):
+            self.skipTest("no 2.0.6717 system update package here")
+        from slopdash_importer import scan
+        self.scan = scan
+
+    def test_found_inside_the_package(self):
+        found = self.scan.scan([self.PKG])
+        self.assertEqual(list(found), ["6717/dash.xex"])
+        f = found["6717/dash.xex"]
+        self.assertEqual(f.inner, "$flash_dash.xex")
+        self.assertIn(export_public.hashlib.sha1(f.read()).hexdigest(), f.entry["sha1"])
+
+    def test_found_inside_a_zipped_package(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            z = os.path.join(d, "update.zip")
+            with zipfile.ZipFile(z, "w") as zz:
+                zz.write(self.PKG, "$SystemUpdate/su20076000_00000000")
+            found = self.scan.scan([z])
+            self.assertEqual(len(found["6717/dash.xex"].read()), found["6717/dash.xex"].entry["size"])
+
+
 class Workspace(unittest.TestCase):
     def test_refuses_a_folder_it_didnt_make(self):
         with tempfile.TemporaryDirectory() as d:

@@ -177,6 +177,8 @@ class App(tk.Tk):
                 where = os.path.basename(os.path.dirname(f.path)) + "\\" + os.path.basename(f.path) if f else e["for"]
                 if f and f.member:
                     where = os.path.basename(f.path) + " > " + f.member
+                if f and f.inner:                   # (in a content package: a system update)
+                    where += " > " + f.inner
                 self.tree.insert(parent, "end", tags=(tag,), values=(mark, e["name"], e["need"], where))
         blades = scan.themes(self.found)["blades"]
         if blades[0]:

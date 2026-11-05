@@ -14,7 +14,7 @@ IMPORTER = ["importer/" + p for p in (
     "make_manifest.py", "run_importer.py", "sources.py", "screenshots.py",
     "slopdash_importer/__init__.py", "slopdash_importer/__main__.py", "slopdash_importer/cli.py",
     "slopdash_importer/gui.py", "slopdash_importer/manifest.json", "slopdash_importer/pipeline.py",
-    "slopdash_importer/scan.py", "slopdash_importer/usb.py",
+    "slopdash_importer/scan.py", "slopdash_importer/stfspkg.py", "slopdash_importer/usb.py",
     "native/scenes.cpp", "native/scenes.h", "native/upgrade_scenes.cpp", "native/web_api.cpp",
     "web/core_check.mjs", "web/core_reference.py",
     "tests/test_package.py")]

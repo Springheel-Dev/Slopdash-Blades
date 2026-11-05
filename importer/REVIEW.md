@@ -21,7 +21,7 @@ It builds the Blades dashboard only, from two Xbox 360 dashboard versions' files
 
 ## What it reads
 
-- **The files and folders (or zips) you add.** It only reads them: `scan.py` opens them read-only and never writes, renames or deletes.
+- **The files and folders (or zips) you add.** It only reads them: `scan.py` opens them read-only and never writes, renames or deletes. Inside them it also looks into Xbox content packages, such as a system update's `su20076000_00000000`, with its own read-only reader (`stfspkg.py`). It only does that for files with no extension, no bigger than 64 MB, that start with a package signature.
 - **Your USB stick's `launch.ini`, to read it only.** `usb.read_launch_ini` reads it so the last screen can say what to change. The importer **never edits `launch.ini`**: it shows you the lines (`usb.launch_ini_advice`) and you make the change yourself.
 - **The list of drives.** `usb.removable_drives` asks Windows for removable drives only (`GetDriveTypeW` = `DRIVE_REMOVABLE`), with their label, file system and free space. Fixed disks are never offered.
 
