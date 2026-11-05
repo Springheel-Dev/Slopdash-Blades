@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 FROZEN = getattr(sys, "frozen", False)
 BUNDLE = getattr(sys, "_MEIPASS", None)
@@ -63,18 +64,28 @@ class BuildError(Exception):
 
 
 WORK_MARK = ".slopdash-importer-work"
+# The importer's own work folder (the window's, and the command line's default).
+DEFAULT_WORK = os.path.join(tempfile.gettempdir(), "SlopDashImporter")
+
+
+def ours(work):
+    """The importer's own folder: marked, or its fixed default (which builds
+    from before the mark left unmarked: refusing it locked those users out,
+    2026-11-05)."""
+    same = os.path.normcase(os.path.abspath(work)) == os.path.normcase(os.path.abspath(DEFAULT_WORK))
+    return same or os.path.isfile(os.path.join(work, WORK_MARK))
 
 
 def clear_workspace(work):
     """Empties the work folder for a new build, making it if it isn't there.
-    Only a folder the importer made (it holds WORK_MARK) or an empty one is
-    emptied: the command line's --work can name any folder, and deleting one
-    the importer didn't make would delete someone's files. Raises BuildError
-    for anything else."""
+    Only the importer's own folder (ours) or an empty one is emptied: the
+    command line's --work can name any folder, and deleting one the importer
+    didn't make would delete someone's files. Raises BuildError for anything
+    else."""
     if os.path.exists(work) and not os.path.isdir(work):
         raise BuildError("%s is a file, not a folder" % work)
     if os.path.isdir(work) and os.listdir(work):
-        if not os.path.isfile(os.path.join(work, WORK_MARK)):
+        if not ours(work):
             raise BuildError("%s isn't a SlopDash Importer work folder (it holds files and no %s): "
                              "choose an empty or new folder" % (work, WORK_MARK))
         shutil.rmtree(work)
@@ -85,7 +96,7 @@ def clear_workspace(work):
 def remove_workspace(work):
     """The work folder deleted at the end (the window's Finish), only if the
     importer made it."""
-    if os.path.isfile(os.path.join(work, WORK_MARK)):
+    if os.path.isdir(work) and ours(work):
         shutil.rmtree(work, ignore_errors=True)
 
 
