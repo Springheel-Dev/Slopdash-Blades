@@ -47,16 +47,40 @@ Names, folders and zips don't matter: files are recognised by their contents.
 
 ## What to do
 
-1. **Decrypt `dash.xex`** with XexTool (`-e u` unencrypted, `-c u` uncompressed, `-o` new file):
+1. **Make a folder** with a subfolder for each version: the 2.0.1888 files, and the 2.0.6717 update file in `$SystemUpdate`.
+
+   ![Your folder](../docs/images/importer-0-folder.png)
+   ![The 2.0.1888 files](../docs/images/importer-0-files-1888.png)
+
+2. **Decrypt `dash.xex`** with XexTool (`-e u` unencrypted, `-c u` uncompressed, `-o` new file), then check it:
    ```
    xextool -e u -c u -o dash_decrypted.xex dash.xex
+   xextool dash_decrypted.xex
    ```
    - For 6717, unpack `$flash_dash.xex` from the update file first.
-   - Check: `xextool dash_decrypted.xex` shows `Not-Encrypted` and the version.
    - Keep the original: the importer only recognises originals.
-2. **Run `SlopDash Importer.exe`** and add your files.
-3. **Pick your USB stick** and build.
-4. **Edit `launch.ini`** with the lines it shows.
-5. **Start your console.**
+
+   ![XexTool](../docs/images/importer-0-xextool.png)
+
+3. **Run `SlopDash Importer.exe`** and add the two subfolders. Every file gets a tick.
+
+   ![Your files, found](../docs/images/importer-2-files-ready.png)
+
+4. **Pick your USB stick**, then **Build and copy**.
+
+   ![Your USB stick](../docs/images/importer-3-usb.png)
+   ![Building](../docs/images/importer-4-build.png)
+
+5. **Edit `launch.ini`** on the stick with the lines it shows.
+
+   ![launch.ini](../docs/images/importer-5-launch-ini.png)
+
+6. **Check the stick:** `\Apps\SlopDash` holds `SlopDash.xex`, `SlopGuide.xex`, `Guide` and `Themes`.
+
+   ![On the stick](../docs/images/importer-6-usb.png)
+
+7. **Start your console.**
+
+*Screenshots: personal folders are hidden, and the "USB stick" here is a test copy shown as `E:`.*
 
 How it works and how to check it: [REVIEW.md](REVIEW.md)

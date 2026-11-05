@@ -41,3 +41,6 @@ Assets/Guidelines .txt
 Assets/xam guidelines/
 Assets/xam guidelines.zip
 Assets/*.exe
+
+# A demo of the importer's input (the README's screenshots): Microsoft files, never committed.
+Assets/SlopDash Files/
