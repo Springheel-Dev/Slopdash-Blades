@@ -47,11 +47,19 @@ Names, folders and zips don't matter: files are recognised by their contents.
 
 ## What to do
 
-1. **Check your files (optional).** If the importer says a file is missing, it's probably the wrong version: it only accepts the exact 2.0.1888 and 2.0.6717 files. Check any `.xex` with xorloser's XexTool:
+1. **Decrypt the dashboard file with XexTool.** xorloser's XexTool writes an unencrypted, uncompressed copy of a `.xex`:
    ```
-   xextool dash.xex
+   xextool -e u -c u -o dash_decrypted.xex dash.xex
    ```
-   Look for `Version: v2.0.1888.0` (or `v2.0.6717.0` for the 6717 `dash.xex`). XexTool reads `.xex` files only, not the update file. The importer doesn't need XexTool: it decrypts and unpacks the files itself.
+   - `-e u`: unencrypted
+   - `-c u`: uncompressed
+   - `-o`: write a new file. Without it, XexTool changes `dash.xex` itself.
+
+   The 6717 `dash.xex` is encrypted and compressed; the 1888 one is compressed only. XexTool can't open the update file, so for 6717 unpack `$flash_dash.xex` from it first.
+
+   Check the result with `xextool dash_decrypted.xex`: it should show `Not-Encrypted`, `Uncompressed` and `Version: v2.0.1888.0` (or `v2.0.6717.0`).
+
+   Keep the original `dash.xex`: the importer recognises the original files, not decrypted copies.
 2. **Run `SlopDash Importer.exe`** and add your folders, zips or the update file. The checklist ticks off each file it finds.
 3. **Pick your USB stick** and build. Everything goes to `\Apps\SlopDash`.
 4. **Edit `launch.ini`** on the stick with the lines the importer shows.
