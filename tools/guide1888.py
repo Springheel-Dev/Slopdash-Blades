@@ -290,6 +290,7 @@ def screen(scenes, name, shared):
     if name == "Options.xur":
         recorder_row(root)
         plugins_row(root)
+        achievements_row(root)
     if name in ("MainMenuSignedIn.xur", "MainMenuSignedOut.xur"):
         recorder_panel(scenes, root)
     if name == "MainMenuSignedOut.xur":
@@ -529,6 +530,23 @@ def plugins_row(root):
     off["props"]["Position"] = ("V", p[1], p[2] + 45.0, p[3])
     off["props"]["NavUp"] = "btnPlugins"
     rec["props"]["NavDown"] = "btnPlugins"
+    scene["children"].append(row)
+
+
+def achievements_row(root):
+    """Personal Settings > Achievements (the user, 2026-11-05): above Shut Down,
+    as Plugins' row. SlopGuide opens the console's achievements for the Guide's
+    player there (XShowAchievementsUI; the scenes: achievements() below)."""
+    scene = root["children"][0]
+    kids = {c["props"].get("Id"): c for c in scene["children"]}
+    off, above = kids["btnTurnOff"], kids["btnPlugins"]
+    row = copy.deepcopy(above)
+    p = off["props"]["Position"]
+    row["props"].update(Id="btnAchievements", Text="Achievements", NavUp="btnPlugins", NavDown="btnTurnOff",
+                        Position=p)
+    off["props"]["Position"] = ("V", p[1], p[2] + 45.0, p[3])
+    off["props"]["NavUp"] = "btnAchievements"
+    above["props"]["NavDown"] = "btnAchievements"
     scene["children"].append(row)
 
 
@@ -919,6 +937,109 @@ def gamerprofile(scenes, name, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+# --- Achievements (gamerprofile.xex) ----------------------------------------------
+# The user, 2026-11-05: the Guide's achievements fully working. The console's own
+# gamerprofile code runs them (it reads the signed-in profile itself, a game's
+# fresh unlocks included); SlopGuide hands it 1888's scenes, as for Edit Gamer
+# Profile. 17559's scene -> 1888's:
+#   820_GameShowcaseMe   games played      -> 1888's 820 (the same classes)
+#   802_Achievements     one game's       -> 1888's 821-2 (17559's is a grid; its
+#                                            parts renamed onto 1888's list)
+#   828_AchievDetails    one achievement  -> 1888's 828 (its picture part made the
+#                                            image presenter 17559's code fills)
+#   804_LoadAchievements loading          -> 1888's 820 frame, heading only
+# Every part 17559's code looks up is there (add_missing: 17559's outline,
+# tools/gp17559_parts.json).
+ACHIEVEMENTS = {"820_GameShowcaseMe.xur": "820_GameShowcaseMe.xur",
+                "802_Achievements.xur": "821-2_GameAchievStatsMe.xur",
+                "828_AchievDetails.xur": "828_AchievDetails.xur",
+                "804_LoadAchievements.xur": "820_GameShowcaseMe.xur"}
+
+
+def rename(root, old, new, **props):
+    n = find_id(root, old)
+    if n is not None:
+        n["props"]["Id"] = new
+        n["props"].update(props)
+    return n
+
+
+def achievements_802(root):
+    """1888's achievement list (821-2) as 17559's 802: the scene and list take
+    17559's names and classes; its labels for the focused achievement (name,
+    gamerscore, date, description) go in a strip under the list, as 17559
+    shows them above its grid."""
+    scene = root["children"][0]
+    scene["props"].update(Id="SceneMain", ClassOverride="CAchievementsGridScene")
+    lst = rename(root, "achievementList", "AchievementList", ClassOverride="CAchievementsGridList")
+    lst["props"]["Height"] = 418.0                      # (to the line at 520)
+    rename(root, "headerText", "labGameTitle")
+    rename(root, "achievementCountText", "labCountText", Position=("V", 620.0, 44.0, 0.0), Width=379.0)
+    rename(root, "noAchievementsText", "labEmpty")
+    rename(root, "backButton", "legend_B")
+    y = find_id(root, "yButton")
+    if y is not None:
+        scene["children"].remove(y)
+    head = find_id(root, "labGameTitle")
+    count = find_id(root, "labCountText")
+    strip = (("labAchievementName", 144.0, 527.0, 560.0, 40.0, True),
+             ("labPoints", 720.0, 527.0, 279.0, 40.0, False),
+             ("labAchievementDescription", 144.0, 567.0, 560.0, 80.0, False),
+             ("labAcquiredDate", 720.0, 567.0, 279.0, 40.0, False))
+    for lid, x, yy, w, h, heading in strip:
+        lab = copy.deepcopy(head if heading else count)
+        lab["props"].update(Id=lid, Text="", Position=("V", x, yy, 0.0), Width=w, Height=h)
+        scene["children"].append(lab)
+
+
+def achievements_828(root):
+    """1888's picture part (a brush control) as the image presenter 17559's
+    code puts the achievement's picture in, where 1888's was."""
+    pic = find_id(root, "achievementImage")
+    if pic is not None:
+        pic["class"] = "XuiImagePresenter"
+        pic["props"].pop("ClassOverride", None)
+        pic["props"].pop("Visual", None)
+
+
+def achievements_804(root):
+    """Loading: 1888's games frame with its heading, nothing to fill."""
+    scene = root["children"][0]
+    scene["props"].update(Id="SceneMain", ClassOverride="LoadAchievementsScene")
+    keep = []
+    for c in scene["children"]:
+        i = c["props"].get("Id")
+        if i == "headerText":
+            c["props"]["Text"] = "Achievements"
+            keep.append(c)
+        elif i == "backButton":
+            c["props"]["Id"] = "legend_B"
+            keep.append(c)
+        elif c["class"] == "XuiFigure":
+            keep.append(c)
+    scene["children"] = keep
+
+
+def achievements(scenes, theirs, shared):
+    if not FIGURE_POINTS:
+        FIGURE_POINTS.append(first_points(read(os.path.join(scenes, "gp#809_ChangeGamerTile.xur"))[1]))
+    r, root = read(os.path.join(scenes, "gp#" + ACHIEVEMENTS[theirs]))
+    keep_all_classes(root)
+    if theirs == "802_Achievements.xur":
+        achievements_802(root)
+    elif theirs == "828_AchievDetails.xur":
+        achievements_828(root)
+    elif theirs == "804_LoadAchievements.xur":
+        achievements_804(root)
+    outline = outline17559(theirs)
+    for mine_scene, their_scene in zip(root["children"], outline["children"]):
+        add_missing(mine_scene, their_scene)
+    display_legends(root)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 # --- The keyboard (vk.xex) -------------------------------------------------------
 # The console's keyboard (17559 vk.xex: KeyboardMain.xur, a HUDScene of class
 # CKeyboardScene with a KeyboardPlaceholder, into which its code loads
@@ -1235,6 +1356,8 @@ def build(scenes, modules, art=None):
         files.append(("DS_" + name, deviceselector(scenes, name, shared)))
     for name in GAMERPROFILE:
         files.append(("GP_" + name, gamerprofile(scenes, name, shared)))
+    for name in ACHIEVEMENTS:
+        files.append(("GP_" + name, achievements(scenes, name, shared)))
     files.append(("VK_KeyboardMain.xur", vk_main(scenes, shared)))
     files.append(("VK_KeyboardBase.xur", vk_base(scenes, shared)))
     # the keyboard's own pictures (LB, RT, Caps, Done...: 1888 vk.xex's)

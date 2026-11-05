@@ -199,7 +199,7 @@ void Start()
     RtlInitAnsiString(&device, "\\Device\\Harddisk0\\Partition1\\SlopDash");
     ObCreateSymbolicLink(&link, &device);
     HANDLE t = NULL;
-    if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, Loader, NULL, 2)) && t)
+    if (NT_OK(StartThread(&t, Loader, NULL)) && t)
         CloseHandle(t);
 }
 

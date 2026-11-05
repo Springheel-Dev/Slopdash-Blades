@@ -348,7 +348,7 @@ void Start()
     g_recStarted = g_recLastFrame = GetTickCount();
     g_recording = 1;
     HANDLE t = NULL;
-    if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, RecordThread, NULL, 2)) && t)
+    if (NT_OK(StartThread(&t, RecordThread, NULL)) && t)
         CloseHandle(t);
     else
     {
@@ -493,7 +493,7 @@ void TakeScreenshot()
         return;
     }
     HANDLE t = NULL;
-    if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, ShotThread, NULL, 2)) && t)
+    if (NT_OK(StartThread(&t, ShotThread, NULL)) && t)
         CloseHandle(t);
     else
         g_shotBusy = 0;

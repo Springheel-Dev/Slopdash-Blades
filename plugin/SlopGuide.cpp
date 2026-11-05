@@ -51,6 +51,8 @@ typedef struct {
 
 extern "C" {
     NTSTATUS ExCreateThread(PHANDLE, DWORD, LPDWORD, PVOID, LPTHREAD_START_ROUTINE, LPVOID, DWORD);
+    // xapilib: the start-up XAPI's own threads get (CreateThread passes it).
+    VOID XapiThreadStartup();
     NTSTATUS XexGetModuleHandle(PCHAR, PHANDLE);
     VOID     RtlInitAnsiString(KSTRING*, const char*);
     LONG     ObCreateSymbolicLink(KSTRING*, KSTRING*);
@@ -60,6 +62,17 @@ extern "C" {
     NTSTATUS NtQueryFullAttributesFile(KOBJECT_ATTRIBUTES*, KFILE_ATTRS*);
     NTSTATUS NtClose(HANDLE);
     NTSTATUS NtDeleteFile(KOBJECT_ATTRIBUTES*);
+}
+
+// Every thread SlopGuide starts: a system thread (it outlives the title
+// running at the time), started through XAPI's own start-up as CreateThread's
+// threads are. Without that start-up the threads called Sleep and file
+// functions with no XAPI thread state, and after a game had run and quit
+// they stopped waking: the Guide's automation, the reloader and
+// another plugin's mailbox all stuck in their sleep at once (2026-11-05).
+NTSTATUS StartThread(PHANDLE handle, LPTHREAD_START_ROUTINE start, LPVOID parameter)
+{
+    return ExCreateThread(handle, 0, NULL, (PVOID)XapiThreadStartup, start, parameter, 2);
 }
 
 #define K_FILE_OVERWRITE_IF            5
@@ -888,6 +901,18 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 mine = L"GP_SelectGamerzone.xur";
             else if (!_wcsicmp(name, L"GamerZoneInfo.xur"))
                 mine = L"GP_GamerZoneInfo.xur";
+            // Achievements (the user, 2026-11-05): 1888's games list, a game's
+            // achievements, one achievement, and a loading screen, for 17559's
+            // (tools/guide1888.py ACHIEVEMENTS; their parts checked against
+            // 17559's by tools/gp_check.py).
+            else if (!_wcsicmp(name, L"820_GameShowcaseMe.xur"))
+                mine = L"GP_820_GameShowcaseMe.xur";
+            else if (!_wcsicmp(name, L"802_Achievements.xur"))
+                mine = L"GP_802_Achievements.xur";
+            else if (!_wcsicmp(name, L"804_LoadAchievements.xur"))
+                mine = L"GP_804_LoadAchievements.xur";
+            else if (!_wcsicmp(name, L"828_AchievDetails.xur"))
+                mine = L"GP_828_AchievDetails.xur";
         }
         else if (FromModule(base, path, L"vk"))
         {
@@ -1053,13 +1078,13 @@ void Install()
     if (watched)
     {
         HANDLE t = NULL;
-        if (NT_OK(ExCreateThread(&t, 0, NULL, NULL, Starter1888, NULL, 2)) && t)
+        if (NT_OK(StartThread(&t, Starter1888, NULL)) && t)
             CloseHandle(t);
     }
     if (late)
     {
         HANDLE h = NULL;
-        if (NT_OK(ExCreateThread(&h, 0, NULL, NULL, Reloader, NULL, 2)) && h)
+        if (NT_OK(StartThread(&h, Reloader, NULL)) && h)
             CloseHandle(h);
     }
 }

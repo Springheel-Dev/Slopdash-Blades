@@ -1,4 +1,89 @@
 {
+ "802_Achievements.xur": {
+  "children": [
+   {
+    "ClassOverride": "CAchievementsGridScene",
+    "Id": "SceneMain",
+    "children": [
+     {
+      "Id": "HeaderShader",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "labBackground",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "legend_B",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "labAchievementName",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labAcquiredDate",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labPoints",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labAchievementDescription",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "ctlLoading",
+      "class": "XuiControl"
+     },
+     {
+      "Id": "labEmpty",
+      "class": "XuiLabel"
+     },
+     {
+      "ClassOverride": "CAchievementsGridList",
+      "Id": "AchievementList",
+      "class": "XuiList"
+     },
+     {
+      "Id": "labGameTitle",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labCountText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labHeader",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "legend_X",
+      "class": "XuiButton"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "804_LoadAchievements.xur": {
+  "children": [
+   {
+    "ClassOverride": "LoadAchievementsScene",
+    "Id": "SceneMain",
+    "children": [
+     {
+      "Id": "legend_B",
+      "class": "XuiBackButton"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
  "807_EditGamerTile.xur": {
   "children": [
    {
@@ -252,6 +337,95 @@
      {
       "Id": "txt_Header",
       "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "820_GameShowcaseMe.xur": {
+  "children": [
+   {
+    "ClassOverride": "GameShowcaseMeScene",
+    "Id": "mainScene",
+    "children": [
+     {
+      "ClassOverride": "MeGameList",
+      "Id": "gameList",
+      "class": "XuiList"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "noGamesText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "xButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "yButton",
+      "class": "XuiNavButton"
+     },
+     {
+      "Id": "waitCursorControl",
+      "class": "XuiControl"
+     },
+     {
+      "Id": "headerText",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
+ "828_AchievDetails.xur": {
+  "children": [
+   {
+    "ClassOverride": "AchievementDetailsScene",
+    "Id": "mainScene",
+    "children": [
+     {
+      "Id": "HeaderBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "achievementDescriptionText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "labDescriptionTitle",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "achievementImage",
+      "class": "XuiImagePresenter"
+     },
+     {
+      "Id": "credText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "achievementTitleText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "headerText",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "shareButton",
+      "class": "XuiButton"
      }
     ],
     "class": "HUDScene"
