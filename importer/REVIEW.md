@@ -9,7 +9,9 @@ All of it is listed in one file, `importer/sources.py`. The exe is built from th
 - **The importer**: `importer/slopdash_importer/` (the window, the command line, the file scan, the build steps and the USB copy).
 - **SlopDash's tools**: the modules in `tools/` that read and convert the dashboard files, named in `sources.TOOL_MODULES`.
 - **The scene upgrader**: `importer/native/` with SlopDash's C++ core (`src/core/xex`, `xur`, `xzp`), built with g++ into `upgrade_scenes.exe` (`build.sh`).
-- **SlopDash's own pictures and scripts**: `plugin/art/*.png` and `src/theme/xbox/*.slopdash.xap`.
+- **SlopDash's own pictures**: `plugin/art/*.png`, the Guide's screen recorder icons.
+
+It builds the Blades dashboard only, from two Xbox 360 dashboard versions' files: 2.0.1888 and 2.0.6717's `dash.xex`.
 - **Two prebuilt files it installs**: `SlopDash.xex` and `SlopGuide.xex`, SlopDash's dashboard and Guide plugin. Their source is in the SlopDash repository, but they are built with Microsoft's Xbox 360 SDK, which isn't redistributable, so they can't be rebuilt from this source alone. Treat them like any homebrew download.
 
 **Nothing of Microsoft's is included.** You bring the dashboard files. The importer recognises them by SHA-1 and size (`slopdash_importer/manifest.json`, made by `make_manifest.py`, which stores hashes and descriptions only). The source does hold some facts about Microsoft's formats, stated here so nobody has to find them:
