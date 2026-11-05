@@ -1,8 +1,10 @@
-"""The importer's screenshots (docs/images/importer-*.png, from the old install guide): the
-importer's window driven through its steps with ImporterAssets' test set, a
-copy of the XeUnshackle mock stick standing in for the USB stick. The paths
-shown are swapped for a user's (D:\\Xbox files, E:\\). Run it from a desktop
-session: python importer/screenshots.py"""
+"""The importer's screenshots in importer/README.md (docs/images/importer-*.png):
+the importer's window driven through its steps with the files as the README
+lays them out (Assets\\SlopDash Files: 2.0.1888 from the flash, 2.0.6717 the
+system update as it is), a copy of the XeUnshackle mock stick standing in for
+the USB stick. The paths shown are swapped for a user's (D:\\SlopDash Files,
+E:\\). Run it from a desktop session: python importer/screenshots.py
+(the stick is left in %TEMP%\\SlopDashScreenshots\\stick, for a look at it)."""
 import ctypes
 import ctypes.wintypes as wt
 import os
@@ -18,8 +20,8 @@ SCRATCH = os.path.join(tempfile.gettempdir(), "SlopDashScreenshots")
 sys.path.insert(0, os.path.join(REPO, "importer"))
 from slopdash_importer import gui, usb  # noqa: E402
 
-INPUT = os.path.join(REPO, "ImporterAssets", "input")
-SHOWN_INPUT = "D:\\Xbox files"
+INPUT = os.path.join(REPO, "Assets", "SlopDash Files")
+SHOWN_INPUT = "D:\\SlopDash Files"
 STICK = os.path.join(SCRATCH, "stick")
 shutil.rmtree(STICK, ignore_errors=True)
 shutil.copytree(os.path.join(REPO, "ImporterAssets", "sticks", "xeunshackle"), STICK)
@@ -101,11 +103,11 @@ def step0():
     grab(app, "importer-1-welcome.png")
     app.next()
     # 6717 not added yet: the checklist shows what's missing
-    app.sources = [os.path.join(INPUT, "1888")]
+    app.sources = [os.path.join(INPUT, "2.0.1888")]
     app.rescan()
     neutral(app.sources_label)
     grab(app, "importer-2-files-missing.png")
-    app.sources = [os.path.join(INPUT, s) for s in ("1888", "6717", "OriginalXbox")]
+    app.sources = [os.path.join(INPUT, s) for s in ("2.0.1888", "2.0.6717")]
     app.rescan()
     neutral(app.sources_label)
     grab(app, "importer-2-files-ready.png")
