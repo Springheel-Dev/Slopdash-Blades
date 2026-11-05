@@ -28,8 +28,8 @@ parts of SlopDash it's built from (`tools/`, `src/`, `plugin/art/`) and the
 licence. No Microsoft files: you bring those, and the importer recognises them
 by their SHA-1 (`importer/slopdash_importer/manifest.json`).
 
-- What it does, and how to build it: `importer/README.md`
-- What it reads, writes and never does, with where in the code: `importer/REVIEW.md`
+- What it does, and the files you need: `importer/README.md`
+- What it reads, writes and never does (with where in the code), and how to build and test it: `importer/REVIEW.md`
 - Every file here with its SHA-1: `SOURCES.sha1`
 
 Made from the SlopDash repository by `importer/export_public.py`.
