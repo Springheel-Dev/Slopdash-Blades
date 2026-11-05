@@ -7,7 +7,6 @@ Scans the files and folders given, builds, and copies the result into --out
 import argparse
 import os
 import sys
-import tempfile
 import time
 
 from . import VERSION, pipeline, scan, usb
@@ -17,7 +16,7 @@ def main():
     p = argparse.ArgumentParser(prog="SlopDash Importer")
     p.add_argument("sources", nargs="+")
     p.add_argument("--out", required=True)
-    p.add_argument("--work", default=os.path.join(tempfile.gettempdir(), "SlopDashImporter"))
+    p.add_argument("--work", default=pipeline.DEFAULT_WORK)
     a = p.parse_args()
     print("SlopDash Importer %s" % VERSION)
     found = scan.scan(a.sources)
