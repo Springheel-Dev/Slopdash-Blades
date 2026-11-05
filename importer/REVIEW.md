@@ -47,7 +47,29 @@ python importer/export_public.py <empty folder>   # the source alone, with SOURC
 
 `build.sh` needs Git Bash, MinGW g++ and Python 3.13. It installs the pinned versions in `requirements.txt` into `importer/.venv`. The build uses the same versions as the published exe, but PyInstaller doesn't make byte-identical files, so compare behaviour and the bundled files, not the exe's hash. To see what a built exe holds, unpack it with `pyi-archive_viewer` (part of PyInstaller).
 
-To run it from source without building anything, use `python -m slopdash_importer.cli <your files> --out <folder>` from `importer/`. That needs `cryptography`, plus `importer/build/upgrade_scenes.exe` for the scene step.
+`build.sh` makes four things:
+- **`build/upgrade_scenes.exe`:** SlopDash's own C++ (`src/core/xur`), built with g++. No Xbox SDK.
+- **`web/core.wasm` and `web/core.js`:** the same C++ (`native/web_api.cpp`) as WebAssembly, for the planned web version. It's built with emcc, or in Docker's `emscripten/emsdk` image if emcc isn't installed.
+- **The manifest:** from a known-good set of the files (`make_manifest.py`).
+- **`dist/SlopDash Importer.exe`:** the program itself.
+
+To run it without the window, give the exe or the source the same arguments:
+
+```
+"SlopDash Importer.exe" <your files> --out <stick or folder> [--work <empty or new folder>]
+python -m slopdash_importer.cli <your files> --out <folder>      (from importer/, from source)
+```
+
+From source that needs `cryptography`, plus `importer/build/upgrade_scenes.exe` for the scene step.
+
+To check the web core against the importer on the test set (`ImporterAssets/input`):
+
+```
+python importer/web/core_reference.py
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src emscripten/emsdk:3.1.74 node importer/web/core_check.mjs
+```
+
+The first writes `build/core_reference.json`: each module's resources and upgraded scenes as SHA-1s. The second runs `web/core.wasm` on the same files and compares the results.
 
 ## Tests
 

@@ -1,59 +1,25 @@
 # SlopDash Importer
 
-One portable Windows program (`SlopDash Importer.exe`, no installer) that puts SlopDash's Blades dashboard on your console's USB stick, built from **your own** Xbox 360 dashboard files. SlopDash can't include Microsoft's files, so you bring them and the importer does the rest on your PC. It doesn't need the console, and nothing is downloaded or sent anywhere.
+## What this does
 
-## What you bring
+SlopDash is a faithful remastering of the Xbox 360's original Blades dashboard from 2005. Its look comes from Microsoft's own dashboard files, which SlopDash isn't allowed to include. So you bring those files, and this program turns them into the assets SlopDash needs: the Blades themselves, their screens and sounds, the Marketplace blade and the matching Guide.
 
-Two Xbox 360 dashboard versions' files, and nothing else:
+It's one Windows program, `SlopDash Importer.exe`, with nothing to install. Point it at your files and pick your console's USB stick. It builds everything on your PC, puts it in `\Apps\SlopDash` on the stick, and then shows you the lines to change in your stick's `launch.ini`. It never changes that file itself. It doesn't need the console, and nothing is downloaded or sent anywhere.
 
-| | Files | |
-|---|---|---|
-| Xbox 360 dashboard 2.0.1888 (2005) | `dash`, `xam`, `hud`, `huduiskin`, `signin`, `createprofile`, `gamerprofile`, `vk`, `deviceselector` (.xex) | required |
-| | `xenonclatin.xtt`, `minimediaplayer`, `friends`, `voicemail`, `quickchat`, `feedback`, `marketplace`, `updater` (.xex) | recommended: some screens won't open without them |
-| Xbox 360 dashboard 2.0.6717 (2006) | `dash.xex` | required (the Marketplace blade) |
+## What you need
 
-That's 18 files: 10 required and 8 recommended. They're recognised by their contents (SHA-1, `slopdash_importer/manifest.json`), not their names, and can sit in any folders or zips. Use files from hardware you own.
+**Files from two versions of the Xbox 360's own system software.** The importer recognises them by their contents, so their names and folders don't matter and zips are fine.
 
-## The steps
+**From the original 2005 dashboard, version 2.0.1888:**
+- **Required:** `dash.xex`, `xam.xex`, `hud.xex`, `huduiskin.xex`, `signin.xex`, `createprofile.xex`, `gamerprofile.xex`, `vk.xex` and `deviceselector.xex`.
+- **Recommended:** `xenonclatin.xtt` (the 2005 font) and `minimediaplayer.xex`, `friends.xex`, `voicemail.xex`, `quickchat.xex`, `feedback.xex`, `marketplace.xex` and `updater.xex`. Without these, a few screens won't open.
 
-1. **Your files:** add folders or zips; the checklist shows what was found.
-2. **Your USB stick:** a FAT32 removable drive.
-3. **Build:** the importer
-   - upgrades the 2005 scenes,
-   - builds the five-blade tab strip, the Marketplace blade and the 1888 Guide,
-   - packs the Blades theme,
-   - copies everything to `\Apps\SlopDash` and checks each file.
-4. **launch.ini:** it shows what to change in DashLaunch's `launch.ini`. It never edits that file itself.
+These are the files an Xbox 360 shipped with at launch, in November 2005, stored in the console's internal flash memory. You get them from a backup (dump) of the flash memory of a console still on that first software.
 
-## Checking it
+**From version 2.0.6717:** `dash.xex` only. SlopDash takes the Marketplace blade from it. It comes from that version's system update package.
 
-The importer is open source (GPL v3, `LICENSE`), so you don't have to take any of the above on trust. [`REVIEW.md`](REVIEW.md) lists what it reads and writes, and what it never does, with where in the code. It also says what it's built from: one list, `sources.py`. The tests check those claims:
+**A FAT32 USB stick**: the one your console starts from.
 
-```
-python -m unittest discover -s importer/tests -v
-```
+Use files from your own console and system updates. SlopDash ships nothing of Microsoft's.
 
-`python importer/export_public.py <empty folder>` copies the importer's complete source, and nothing else, into a folder of its own: the importer, the SlopDash tools and C++ it's built from, and the licence, with `SOURCES.sha1` listing every file. It refuses Microsoft files.
-
-## Building it (developers)
-
-```
-./importer/build.sh [release folder]
-```
-
-This needs Git Bash with MinGW g++ and Python 3, and for the web core, emcc or Docker. It builds:
-- `build/upgrade_scenes.exe`: SlopDash's own `core/xur`, built with g++. No XDK.
-- `web/core.wasm` and `web/core.js`: the same C++ (`native/web_api.cpp`) as WebAssembly for the web page, with emcc, or else in Docker's `emscripten/emsdk` image. `web/core-api.js` wraps it.
-- the manifest,
-- `dist/SlopDash Importer.exe`, which holds SlopDash's tools (`tools/`) and the release it installs (`SlopDash.xex`, `SlopGuide.xex`; `ImporterAssets/release` by default).
-
-For testing, `python -m slopdash_importer.cli <files> --out <folder>` does the same without the window.
-
-To check the web core against the importer on the test set (`ImporterAssets/input`):
-
-```
-python importer/web/core_reference.py
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src emscripten/emsdk:3.1.74 node importer/web/core_check.mjs
-```
-
-The first writes `build/core_reference.json` (each module's resources and upgraded scenes as SHA-1s, from `xexres.py` and `upgrade_scenes.exe`); the second runs `web/core.wasm` on the same files and compares. With Node installed, run `node importer/web/core_check.mjs` directly.
+For how the importer works, what it reads and writes, and how to build and check it yourself, see [`REVIEW.md`](REVIEW.md).
