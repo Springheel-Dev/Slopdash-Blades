@@ -1736,12 +1736,101 @@ void AchievementsSeen(HXUIOBJ scene)
         wcsncpy_s(g_achGame, ARRAYSIZE(g_achGame), s, _TRUNCATE);
 }
 
-// The automation's key timer on a screen SlopGuide made: a still screen (the
-// achievement details) has no frames to take keys on, and the main menu's
-// timer doesn't run under the console's own screens (2026-11-05).
+// The unlock date of the focused achievement (the user wants dates): 17559's
+// code left its labAcquiredDate empty for these offline unlocks (the console,
+// 2026-11-05). From SlopDash's copy of the profile's files (current from the
+// last time it was signed out: an achievement won this sign-in isn't in it
+// and shows none): the game by its title in FFFE07D1.gpd's title records,
+// the achievement by its name in that game's GPD; the date as SlopDash's
+// Achievements screen shows it (M/D/YYYY, the console's local time).
+bool ReadWhole(const char* path, std::vector<unsigned char>& out)
+{
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD size = GetFileSize(h, NULL), got = 0;
+    bool ok = size != INVALID_FILE_SIZE && size < 4 * 1024 * 1024;
+    if (ok)
+    {
+        out.resize(size ? size : 1);
+        ok = size && ReadFile(h, &out[0], size, &got, NULL) && got == size;
+    }
+    CloseHandle(h);
+    return ok;
+}
+
+void AchDateFill(HXUIOBJ scene)
+{
+    static WCHAR lastName[96] = L"", lastGame[64] = L"";
+    static std::vector<unsigned char> gpd;
+    HXUIOBJ nameLab = Child(scene, L"labAchievementName"), gameLab = Child(scene, L"labGameTitle"),
+            dateLab = Child(scene, L"labAcquiredDate");
+    LPCWSTR name = nameLab ? XuiControlGetText(nameLab) : NULL;
+    LPCWSTR game = gameLab ? XuiControlGetText(gameLab) : NULL;
+    if (!dateLab || !name || !*name || !game || !*game)
+        return;
+    if (!wcscmp(name, lastName) && !wcscmp(game, lastGame))
+        return;
+    wcsncpy_s(lastName, ARRAYSIZE(lastName), name, _TRUNCATE);
+    int user = GuideUser();
+    XUID xuid = 0;
+    if (user < 0 || XUserGetXUID((DWORD)user, &xuid) != ERROR_SUCCESS)
+        return;
+    char path[96];
+    if (wcscmp(game, lastGame))
+    {
+        // The game: its title record in the dashboard's file, then its own file.
+        wcsncpy_s(lastGame, ARRAYSIZE(lastGame), game, _TRUNCATE);
+        gpd.clear();
+        std::vector<unsigned char> dash;
+        std::vector<xdbf::Entry> entries;
+        _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X\\FFFE07D1.gpd",
+                    (unsigned __int64)xuid);
+        unsigned title = 0;
+        if (ReadWhole(path, dash) && xdbf::Entries(&dash[0], dash.size(), entries))
+            for (size_t i = 0; i < entries.size() && !title; i++)
+            {
+                xdbf::Title t;
+                if (xdbf::ReadTitle(entries[i], t) && t.name == game)
+                    title = t.titleId;
+            }
+        if (title)
+        {
+            _snprintf_s(path, sizeof(path), _TRUNCATE, "SlopDashCache:\\profiles\\%016I64X\\%08X.gpd",
+                        (unsigned __int64)xuid, title);
+            ReadWhole(path, gpd);
+        }
+        Log("achievements: %S is title %08X (%u-byte file)", game, title, (unsigned)gpd.size());
+    }
+    WCHAR when[32] = L"";
+    std::vector<xdbf::Entry> entries;
+    if (!gpd.empty() && xdbf::Entries(&gpd[0], gpd.size(), entries))
+        for (size_t i = 0; i < entries.size(); i++)
+        {
+            xdbf::Achievement a;
+            if (!xdbf::ReadAchievement(entries[i], a) || a.name != name)
+                continue;
+            if (a.Earned() && a.unlocked)
+            {
+                FILETIME utc, local;
+                SYSTEMTIME t;
+                utc.dwLowDateTime = (DWORD)a.unlocked;
+                utc.dwHighDateTime = (DWORD)(a.unlocked >> 32);
+                if (FileTimeToLocalFileTime(&utc, &local) && FileTimeToSystemTime(&local, &t))
+                    _snwprintf_s(when, ARRAYSIZE(when), _TRUNCATE, L"%u/%u/%u", t.wMonth, t.wDay, t.wYear);
+            }
+            break;
+        }
+    XuiControlSetText(dateLab, when);
+}
+
+// The key timer on a screen SlopGuide made: a still screen (the achievement
+// details) has no frames to take keys on, and the main menu's timer doesn't
+// run under the console's own screens (2026-11-05). On a game's achievements
+// it also keeps the unlock date current (AchDateFill).
 void KeyTimerOn(HXUIOBJ scene)
 {
-    if (!scene || !p_SetTimer || !plugins::g_debugTools)
+    if (!scene || !p_SetTimer)
         return;
     typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
     ((SetTimerFn)p_SetTimer)(scene, 0x52474B59, 50);   // (kKeyTimer, "RGKY": defined below)
@@ -2721,6 +2810,8 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     }
     if (m == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kKeyTimer)
     {
+        if (Child(obj, L"labAcquiredDate"))
+            AchDateFill(obj);                   // (a game's achievements: the focused one's date)
         DeliverGuideKey();
         msg->bHandled = TRUE;               // SlopGuide's own: the Guide never sees it
         return S_OK;
@@ -3005,9 +3096,21 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
                 // gamerprofile code reads the profile live, a game's new
                 // unlocks included), in 1888's scenes (SlopGuide.cpp's gp
                 // branch: GP_820/802/804/828, tools/guide1888.py).
+                // With no game running (the dashboard: SlopDash's title has no
+                // achievements, and the list came up empty, 2026-11-05) your
+                // profile instead, whose View Games lists every game.
                 int user = GuideUser();
-                DWORD r = user >= 0 ? XShowAchievementsUI((DWORD)user) : ERROR_NOT_LOGGED_ON;
-                Log("achievements: player %d: %u", user, (unsigned)r);
+                typedef DWORD (*TitleIdFn)();
+                DWORD title = p_CurrentTitleId ? ((TitleIdFn)p_CurrentTitleId)() : 0;
+                bool game = title && title != 0xFFFE07D1 && title != 0xFFFF07D1;
+                XUID xuid = 0;
+                DWORD r = ERROR_NOT_LOGGED_ON;
+                if (user >= 0 && game)
+                    r = XShowAchievementsUI((DWORD)user);
+                else if (user >= 0 && XUserGetXUID((DWORD)user, &xuid) == ERROR_SUCCESS)
+                    r = XShowGamerCardUI((DWORD)user, xuid);
+                Log("achievements: player %d, title %08X (%s): %u", user, (unsigned)title,
+                    game ? "the game's" : "the profile", (unsigned)r);
                 msg->bHandled = TRUE;
             }
             else if (first && n->dwNotify == XN_PRESS &&

@@ -320,6 +320,9 @@ volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (Blade
 #include "Plugins.inc"
 #include "Recorder.inc"
 #include "Trainers.inc"
+// SlopDash's reader for a profile's settings files (the achievements' unlock
+// dates: Guide1888.inc AchDateFill).
+#include "core/xdbf.cpp"
 #include "Guide1888.inc"
 
 DWORD Rebuild1888(PVOID)
