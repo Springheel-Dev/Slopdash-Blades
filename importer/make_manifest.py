@@ -35,15 +35,13 @@ FILES = [
     ("1888", "1888", "marketplace.xex", "recommended", "Marketplace screens"),
     ("1888", "1888", "updater.xex", "recommended", "System update screens"),
     ("6717", "6717", "dash.xex", "required", "The Marketplace blade (2.0.6717's dashboard)"),
-    ("OriginalXbox", "OriginalXbox", "xboxdash.xbe", "optional", "The Original Xbox dashboard"),
-    ("OriginalXbox", "OriginalXbox", "Xbox.xtf", "optional", "Its heading font"),
-    ("OriginalXbox", "OriginalXbox", "XBox Book.xtf", "optional", "Its body font"),
 ]
+# (The Original Xbox dashboard's files went on 2026-11-05: the importer builds
+# the Blades dashboard alone, so bringing your own files stays simple.)
 
 SETS = {
     "1888": "Xbox 360 dashboard 2.0.1888 (2005)",
     "6717": "Xbox 360 dashboard 2.0.6717 (2006)",
-    "OriginalXbox": "Original Xbox dashboard (5960)",
 }
 
 
@@ -61,14 +59,6 @@ def main():
         path = os.path.join(SRC, folder, name)
         files.append({"set": s, "name": name, "need": need, "for": what,
                       "size": os.path.getsize(path), "sha1": [sha1(path)]})
-    # The Original Xbox dashboard's archives: every .xip it has.
-    xips = os.path.join(SRC, "OriginalXbox", "xboxdashdata.185ead00")
-    for name in sorted(os.listdir(xips)):
-        if name.lower().endswith(".xip"):
-            path = os.path.join(xips, name)
-            files.append({"set": "OriginalXbox", "name": name, "need": "optional",
-                          "for": "Original Xbox dashboard archive", "folder": "xboxdashdata.185ead00",
-                          "size": os.path.getsize(path), "sha1": [sha1(path)]})
     out = os.path.join(HERE, "slopdash_importer", "manifest.json")
     json.dump({"sets": SETS, "files": files}, open(out, "w"), indent=1)
     print("%s: %d files" % (out, len(files)))

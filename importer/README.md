@@ -1,17 +1,18 @@
 # SlopDash Importer
 
-One portable Windows program (`SlopDash Importer.exe`, no installer) that puts SlopDash on your console's USB stick, built from **your own** Xbox dashboard files. SlopDash can't include Microsoft's files, so you bring them and the importer does the rest on your PC. It doesn't need the console, and nothing is downloaded or sent anywhere.
+One portable Windows program (`SlopDash Importer.exe`, no installer) that puts SlopDash's Blades dashboard on your console's USB stick, built from **your own** Xbox 360 dashboard files. SlopDash can't include Microsoft's files, so you bring them and the importer does the rest on your PC. It doesn't need the console, and nothing is downloaded or sent anywhere.
 
 ## What you bring
 
+Two Xbox 360 dashboard versions' files, and nothing else:
+
 | | Files | |
 |---|---|---|
-| Xbox 360 dashboard 2.0.1888 | `dash`, `xam`, `hud`, `huduiskin`, `signin`, `createprofile`, `gamerprofile`, `vk`, `deviceselector` (.xex) | required |
+| Xbox 360 dashboard 2.0.1888 (2005) | `dash`, `xam`, `hud`, `huduiskin`, `signin`, `createprofile`, `gamerprofile`, `vk`, `deviceselector` (.xex) | required |
 | | `xenonclatin.xtt`, `minimediaplayer`, `friends`, `voicemail`, `quickchat`, `feedback`, `marketplace`, `updater` (.xex) | recommended: some screens won't open without them |
-| Xbox 360 dashboard 2.0.6717 | `dash.xex` | required (the Marketplace blade) |
-| Original Xbox dashboard | `xboxdash.xbe`, `Xbox.xtf`, `XBox Book.xtf`, `xboxdashdata.185ead00\*.xip` | optional: the Original Xbox theme |
+| Xbox 360 dashboard 2.0.6717 (2006) | `dash.xex` | required (the Marketplace blade) |
 
-Files are recognised by their contents (SHA-1, `slopdash_importer/manifest.json`), not their names. They can sit in any folders or zips. Use files from hardware you own.
+That's 18 files: 10 required and 8 recommended. They're recognised by their contents (SHA-1, `slopdash_importer/manifest.json`), not their names, and can sit in any folders or zips. Use files from hardware you own.
 
 ## The steps
 
@@ -20,7 +21,7 @@ Files are recognised by their contents (SHA-1, `slopdash_importer/manifest.json`
 3. **Build:** the importer
    - upgrades the 2005 scenes,
    - builds the five-blade tab strip, the Marketplace blade and the 1888 Guide,
-   - packs the Original Xbox theme,
+   - packs the Blades theme,
    - copies everything to `\Apps\SlopDash` and checks each file.
 4. **launch.ini:** it shows what to change in DashLaunch's `launch.ini`. It never edits that file itself.
 

@@ -44,6 +44,15 @@ class Sources(unittest.TestCase):
             self.assertFalse(rel.lower().endswith(sources.FORBIDDEN_SUFFIXES), rel)
             self.assertNotIn(export_public.sha1(os.path.join(REPO, *rel.split("/"))), theirs, rel)
 
+    def test_blades_only(self):
+        """The importer asks for the Blades dashboard's files alone: 2.0.1888's
+        and 2.0.6717's dash.xex (the user, 2026-11-05)."""
+        m = export_public.json.load(open(os.path.join(IMPORTER, "slopdash_importer", "manifest.json"),
+                                         encoding="utf-8"))
+        self.assertEqual(sorted(m["sets"]), ["1888", "6717"])
+        self.assertEqual(sorted({f["need"] for f in m["files"]}), ["recommended", "required"])
+        self.assertEqual([f["name"] for f in m["files"] if f["set"] == "6717"], ["dash.xex"])
+
     def test_tools_import_only_listed_tools(self):
         """Every tool a listed tool imports is listed too (the exe and the
         export hold them all)."""

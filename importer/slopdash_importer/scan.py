@@ -109,14 +109,10 @@ def checklist(found):
 
 def themes(found):
     """What can be built: {"blades": (ready, missing required names, missing
-    recommended names), "xbox": (ready, missing names)}."""
-    missing_req, missing_rec, xbox_missing = [], [], []
+    recommended names)}. Blades is the one theme the importer builds."""
+    missing_req, missing_rec = [], []
     for e in MANIFEST["files"]:
-        have = key(e) in found
-        if e["set"] in ("1888", "6717") and not have:
+        if key(e) not in found:
             label = "%s %s" % (e["set"], e["name"])
             (missing_req if e["need"] == "required" else missing_rec).append(label)
-        if e["set"] == "OriginalXbox" and not have:
-            xbox_missing.append(e["name"])
-    return {"blades": (not missing_req, missing_req, missing_rec),
-            "xbox": (not xbox_missing, xbox_missing)}
+    return {"blades": (not missing_req, missing_req, missing_rec)}
