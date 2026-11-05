@@ -160,6 +160,21 @@ class Workspace(unittest.TestCase):
             pipeline.remove_workspace(work)
             self.assertFalse(os.path.exists(work))
 
+    def test_own_default_folder_from_an_older_build(self):
+        """The importer's fixed folder, left unmarked by a build from before
+        the mark, is still its own (refusing it locked those users out)."""
+        old = pipeline.DEFAULT_WORK
+        with tempfile.TemporaryDirectory() as d:
+            pipeline.DEFAULT_WORK = os.path.join(d, "SlopDashImporter")
+            try:
+                os.makedirs(pipeline.DEFAULT_WORK)
+                with open(os.path.join(pipeline.DEFAULT_WORK, "stage.json"), "w") as f:
+                    f.write("{}")
+                pipeline.clear_workspace(pipeline.DEFAULT_WORK)
+                self.assertEqual(os.listdir(pipeline.DEFAULT_WORK), [pipeline.WORK_MARK])
+            finally:
+                pipeline.DEFAULT_WORK = old
+
     def test_refuses_a_file(self):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "f")

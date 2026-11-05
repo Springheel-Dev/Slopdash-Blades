@@ -9,7 +9,6 @@
 import os
 import queue
 import shutil
-import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -38,7 +37,7 @@ class App(tk.Tk):
         self.sources = []
         self.found = {}
         self.target = None
-        self.work = os.path.join(tempfile.gettempdir(), "SlopDashImporter")
+        self.work = pipeline.DEFAULT_WORK
         self.events = queue.Queue()
         style = ttk.Style(self)
         if "vista" in style.theme_names():
