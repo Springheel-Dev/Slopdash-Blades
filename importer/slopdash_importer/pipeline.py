@@ -8,8 +8,10 @@ release in, the USB stick's \\Apps\\SlopDash folder out, in a workspace:
   5. the Blades theme pack, Themes\\blades1888.pak (tools/themepak.py): the 1888
      modules' and 6717's packages, the tab strip and the font, in one file
   6. the 1888 Guide, Guide\\blades1888.xzp (tools/guide1888.py)
-  7. the Original Xbox theme, Themes\\xbox (tools/xboxpak.py), if its files are there
-  8. every file's SHA-1 listed (stage.json), for the copy to check against
+  7. every file's SHA-1 listed (stage.json), for the copy to check against
+
+The Blades dashboard alone: the Original Xbox theme isn't built here (2026-11-05:
+bringing your own files stays simple).
 
 The tools are SlopDash's own (tools/), run in this process; their output is the
 same as building by hand (the importer's test: ImporterAssets).
@@ -136,7 +138,6 @@ class Build:
                  ("Building the five-blade tab strip", self.tab_strip),
                  ("Packing the Blades theme", self.pack_blades),
                  ("Building the 1888 Guide", self.guide),
-                 ("Packing the Original Xbox theme", self.xbox),
                  ("Listing what was built", self.listing)]
         clear_workspace(self.work)
         os.makedirs(self.root)
@@ -219,21 +220,6 @@ class Build:
         pkg = self.quiet(guide1888.build, os.path.join(self.work, "scenes"), os.path.join(self.work, "modules"),
                          art=art_dir())
         self.write(os.path.join(self.root, "Guide", "blades1888.xzp"), pkg)
-
-    def xbox(self):
-        from . import scan
-        wanted = [e for e in scan.MANIFEST["files"] if e["set"] == "OriginalXbox"]
-        if not all(self.has("OriginalXbox", e["name"]) for e in wanted):
-            self.log("    not all of its files given: the Original Xbox theme is left out")
-            return
-        import xboxpak
-        if FROZEN:
-            xboxpak.ADDONS = bundled("xbox_addons")     # (SlopDash's own scripts: src/theme/xbox/*.slopdash.xap)
-        src = os.path.join(self.work, "xbox")
-        for e in wanted:
-            self.write(os.path.join(src, e.get("folder", ""), e["name"]), self.data("OriginalXbox", e["name"]))
-        self.quiet(xboxpak.main, os.path.join(src, "xboxdashdata.185ead00"),
-                   os.path.join(self.root, "Themes", "xbox"))
 
     def listing(self):
         files = {}

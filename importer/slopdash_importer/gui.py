@@ -106,7 +106,6 @@ class App(tk.Tk):
         self.text(self.body, "You'll need:")
         for line in ("The Xbox 360 2.0.1888 dashboard files (dash.xex, xam.xex, hud.xex and the others)",
                      "The 2.0.6717 dashboard (its dash.xex)",
-                     "Optional: the Original Xbox dashboard, for the Original Xbox theme",
                      "A FAT32 USB stick (the one your console starts from)"):
             self.text(self.body, "    •  " + line)
         self.text(self.body, "Use files from hardware you own. Nothing is downloaded or sent anywhere: "
@@ -170,7 +169,7 @@ class App(tk.Tk):
         self.tree.delete(*self.tree.get_children())
         for s, rows in scan.checklist(self.found).items():
             got = sum(1 for _, f in rows if f)
-            parent = self.tree.insert("", "end", open=s != "OriginalXbox", tags=("set",),
+            parent = self.tree.insert("", "end", open=True, tags=("set",),
                                       values=("", "%s   %d of %d" % (scan.MANIFEST["sets"][s], got, len(rows)), "", ""))
             for e, f in rows:
                 mark = "✔" if f else ("✘" if e["need"] == "required" else "○")
@@ -179,14 +178,13 @@ class App(tk.Tk):
                 if f and f.member:
                     where = os.path.basename(f.path) + " > " + f.member
                 self.tree.insert(parent, "end", tags=(tag,), values=(mark, e["name"], e["need"], where))
-        blades, xbox = scan.themes(self.found)["blades"], scan.themes(self.found)["xbox"]
+        blades = scan.themes(self.found)["blades"]
         if blades[0]:
             words = "Blades: ready."
             if blades[2]:
                 words += " Without %s, some screens won't open." % ", ".join(blades[2])
         else:
             words = "Blades needs: " + ", ".join(blades[1]) + "."
-        words += "   Original Xbox theme: " + ("ready." if xbox[0] else "not included (optional).")
         self.summary.config(text=words)
         self.next_btn.config(state="normal" if blades[0] else "disabled")
 

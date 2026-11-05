@@ -36,9 +36,6 @@ for name in TOOL_DATA:
     args += ["--add-data", os.path.join(TOOLS, name) + SEP + "."]
 for path in sources.ART:
     args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "art"]
-# SlopDash's own Original Xbox scripts, which tools/xboxpak.py adds to the packs.
-for path in sources.xbox_addons(REPO):
-    args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "xbox_addons"]
 for name in ("SlopDash.xex", "SlopGuide.xex"):
     args += ["--add-data", os.path.join(RELEASE, name) + SEP + "release"]
 for m in HIDDEN:

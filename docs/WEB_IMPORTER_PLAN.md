@@ -5,14 +5,11 @@ The aim is a web page that does the importer's build. The user drops in one fold
 ## What the user does
 
 1. Open the page.
-2. **Drop one folder** anywhere on the page. It can be:
-   - wherever they keep their dashboard files,
-   - their Original Xbox's `C:` copied over FTP,
-   - or zips of either.
+2. **Drop one folder** anywhere on the page: wherever they keep their Xbox 360 dashboard files (2.0.1888's, and 2.0.6717's `dash.xex`), or a zip of it.
 
-   There's no per-file step. The page walks every folder and zip, and only reads files whose size matches a manifest entry, so a whole drive stays quick. Each file found is sorted by SHA-1 into 1888, 6717 or Original Xbox. "Choose a folder" does the same for anyone who doesn't drag and drop.
-3. The page shows what it found: Blades ready or not, Original Xbox theme in or out, and any recommended files missing. If something required is missing, it says which file and which dashboard version, and the user drops another folder (new files add to what was already found).
-4. **Pick what to include.** Blades is always built, because SlopDash needs it. The Original Xbox theme is ticked when all of its files were found, and the user can untick it.
+   There's no per-file step. The page walks every folder and zip, and only reads files whose size matches a manifest entry, so a whole drive stays quick. Each file found is sorted by SHA-1 into 1888 or 6717. "Choose a folder" does the same for anyone who doesn't drag and drop.
+3. The page shows what it found: Blades ready or not, and any recommended files missing. If something required is missing, it says which file and which dashboard version, and the user drops another folder (new files add to what was already found).
+4. The importer builds the Blades dashboard only (the user, 2026-11-05: the Original Xbox theme is left out, so bringing your own files stays simple).
 5. **Make SlopDash.** The page asks where to save, builds with a progress bar following the importer's steps, and writes a `SlopDash` folder there. It reads each file back and compares it. The user copies that folder wherever they like.
 
 ## How the build runs in the browser
@@ -23,7 +20,7 @@ The importer's build (`importer/slopdash_importer/pipeline.py`) uses only SlopDa
 |---|---|
 | `upgrade_scenes.exe`: `core/xex` (AES and LZX), `core/xzp`, `core/xur` `Upgrade1888`; already built with g++ | **The same C++ compiled to WebAssembly** with Emscripten |
 | `tools/xexres.py`: unpacking an .xex's resources, the only user of `cryptography` | **The WebAssembly core's `xex::Load`**: it's faster, and Python no longer needs `cryptography` |
-| `tools/marketplace5.py`, `dashmain5.py`, `guide1888.py`, `xboxpak.py` and the modules they import (about 4,500 lines, all standard-library Python) | **Run unchanged in Pyodide** (Python in WebAssembly), in a Web Worker |
+| `tools/marketplace5.py`, `dashmain5.py`, `guide1888.py`, `themepak.py` and the modules they import (about 4,500 lines, all standard-library Python) | **Run unchanged in Pyodide** (Python in WebAssembly), in a Web Worker |
 | The data files those tools read: `xui_schema*.txt`, `*_classes.json`, `gp17559_parts.json`, `plugin/art`, `src/theme/xbox/*.slopdash.xap` | Bundled with the page, and put into Pyodide's in-memory file system at the same paths |
 | The release: `SlopDash.xex`, `SlopGuide.xex` | Downloaded from the site |
 | `usb.copy_tree` (to a stick) | Saving to a folder the user picks (File System Access API): write, read back, compare SHA-1. No stick checks and no `launch.ini` advice |
@@ -58,7 +55,7 @@ The cost is the first visit's download: Pyodide plus the core and tools come to 
   - Walk folders, zips (JSZip) and zips inside zips. Optionally add `.7z` later: `core/sevenzip` and `third_party/lzma` can go into the same WebAssembly build.
   - Skip `System Volume Information` and `$RECYCLE.BIN`.
   - Show progress ("looked at 3,214 files, read 41").
-- **Theme choice:** Blades always; the Original Xbox theme when its files are found and ticked. The worker skips `xboxpak` when it's unticked.
+- **Theme:** Blades only.
 - **The build:**
   - Run it in the worker and show its steps as progress.
   - Ask for a folder (`showDirectoryPicker`) and write a `SlopDash` folder into it, the same tree as the importer's `Apps\SlopDash`. Nothing else in the chosen folder is touched.
