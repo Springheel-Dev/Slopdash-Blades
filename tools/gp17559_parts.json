@@ -433,6 +433,133 @@
   ],
   "class": "XuiCanvas"
  },
+ "GamerCardScene.xur": {
+  "children": [
+   {
+    "ClassOverride": "GamerCardUIScene",
+    "Id": "gamerCardScene",
+    "children": [
+     {
+      "Id": "graphic_metapane",
+      "class": "XuiLabel"
+     },
+     {
+      "Id": "GamerCardBackground",
+      "class": "XuiFigure"
+     },
+     {
+      "Id": "backButton",
+      "class": "XuiBackButton"
+     },
+     {
+      "Id": "gamerCard",
+      "class": "XuiGamerCard"
+     },
+     {
+      "Id": "meOfflineButtonGroup",
+      "children": [
+       {
+        "Id": "viewGamesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "editProfileButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerPreferencesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "signInPreferencesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "addLiveButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "fitnessButton",
+        "class": "XuiButton"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "meOnlineButtonGroup",
+      "children": [
+       {
+        "Id": "viewGamesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "editProfileButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "viewReputationButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "gamerPreferencesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "signInPreferencesButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "accountSecurityButton",
+        "class": "XuiButton"
+       },
+       {
+        "Id": "fitnessButton",
+        "class": "XuiButton"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "onlineTextGroup",
+      "children": [
+       {
+        "ClassOverride": "CXuiEditAutoScroll",
+        "Id": "labBio",
+        "class": "XuiEdit"
+       },
+       {
+        "Id": "scnBox",
+        "class": "XuiScene"
+       },
+       {
+        "Id": "labLocation",
+        "class": "XuiLabel"
+       },
+       {
+        "Id": "labName",
+        "class": "XuiLabel"
+       },
+       {
+        "Id": "scnBox_motto",
+        "class": "XuiScene"
+       },
+       {
+        "Id": "labMotto",
+        "class": "XuiLabel"
+       }
+      ],
+      "class": "XuiScene"
+     },
+     {
+      "Id": "headerText",
+      "class": "XuiLabel"
+     }
+    ],
+    "class": "HUDScene"
+   }
+  ],
+  "class": "XuiCanvas"
+ },
  "GamerZoneInfo.xur": {
   "children": [
    {
