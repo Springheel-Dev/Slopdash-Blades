@@ -959,6 +959,10 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             if (SUCCEEDED(hr) && scene && *scene &&
                 (!wcscmp(mine, L"GamerCard.xur") || !wcscmp(mine, L"CP_Congratulations.xur")))
                 g1888::CardZoneInto((HXUIOBJ)*scene);
+            if (SUCCEEDED(hr) && screen)
+                g1888::KeyTimerOn((HXUIOBJ)*scene);        // (keys on any of our screens)
+            if (SUCCEEDED(hr) && !wcscmp(mine, L"GP_828_AchievDetails.xur"))
+                g1888::AchDetailsMade((HXUIOBJ)*scene);     // (the game's title in its heading)
             if (full && SUCCEEDED(hr) && g_vkFull)
             {
                 // Full already, as far as SlopGuide knows - but the console's
