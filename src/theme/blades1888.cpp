@@ -3680,7 +3680,7 @@ HRESULT NetInfoProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
 // Test Media Connection, Edit Settings, Windows Connect Now, Restore to Factory
 // Defaults). Windows Connect Now (2005's wireless setup from a PC's USB stick,
 // never supported here) is Join a Service: a placeholder until XLink Kai comes
-// (ROADMAP). The order: Join a Service
+// later. The order: Join a Service
 // above Edit Settings, and no Restore to Factory Defaults. Renamed in place
 // (setting its ItemsText at runtime crashed, 0.0.52), the last row deleted.
 const int kVpnItem = 2, kEditItem = 3, kNetworkRows = 4;

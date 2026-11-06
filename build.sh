@@ -5,7 +5,7 @@
 #
 # XEDK: the XDK folder; defaults to xdk beside the repository.
 # Output: build/SlopDash.xex. On the console it is Usb0:\Apps\SlopDash\SlopDash.xex
-# (launch.ini's Default): tools/xbdeploy.py copies it there.
+# (launch.ini's Default).
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -1,4 +1,4 @@
-// Written by tools/bladecolours.py: where the Blades (launch) skins keep
+// Generated: where the Blades (launch) skins keep
 // the colours the Themes screen's colour options change. {skin (0: 1888's
 // dashuisk, 1: 6717's), group, offset in skin.xur, the original ARGB}.
 enum BladeColourGroup { kColourMarketplace, kColourLive, kColourGames, kColourMedia, kColourSystem, kColourFrames, kColourBackground, kColourGroups };

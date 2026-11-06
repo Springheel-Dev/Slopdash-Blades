@@ -6,8 +6,7 @@
 //
 //   upgrade_scenes.exe <out dir> <module.xex>...
 //
-// The same work as tests/test_xur.cpp, for the importer to ship. The upgrade
-// itself is scenes.cpp, which the web build's core shares.
+// The upgrade itself is scenes.cpp.
 #include "scenes.h"
 
 #include <stdio.h>

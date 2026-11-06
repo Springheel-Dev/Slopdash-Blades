@@ -1,5 +1,4 @@
-// The importer's scene upgrade, shared by upgrade_scenes.exe and the web
-// build's core (web_api.cpp): every XUI scene in a 2.0.1888 module renumbered
+// The importer's scene upgrade (upgrade_scenes.exe): every XUI scene in a 2.0.1888 module renumbered
 // for the XDK's XUI runtime (core/xur Upgrade1888). Our own code only.
 #pragma once
 

@@ -20,7 +20,7 @@ RELEASE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "ImporterAsse
 SEP = os.pathsep
 
 sys.path.insert(0, HERE)
-import sources  # noqa: E402   (the one list of what goes in: export_public.py uses it too)
+import sources  # noqa: E402   (the one list of what goes in)
 
 HIDDEN = sources.TOOL_MODULES
 TOOL_DATA = sources.TOOL_DATA

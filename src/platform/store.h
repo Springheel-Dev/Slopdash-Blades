@@ -3,7 +3,7 @@
 // category listing its items), fetched over HTTPS on a worker thread, and a
 // download queue that installs items (a .7z is unpacked) on another. The
 // screens (theme/store_screens.inc) only read snapshots of the state here and
-// poll Generation() for changes. See docs/DECISIONS.md, "the homebrew store".
+// poll Generation() for changes.
 #pragma once
 
 #include <string>

@@ -1,32 +1,11 @@
 build/
 plugin/build/
-# The web build's core, built by importer/build.sh
-web/core.js
-web/core.wasm
 *.xdb
 __pycache__/
 *.pyc
 
-# While the repo is private, the Microsoft assets and the console files in
-# Assets/ are committed so a checkout works as it is. Before it goes public
-# they come out (history included): the extracted resources (*.xex, *.xzp,
-# *.xur, *.xma, *.xtt, res/) and Assets/.
-
-# UIX Lite (github.com/OfficialTeamUIX/UIX-Lite), cloned for the Original Xbox
-# theme's UIX look: its own repo, no licence stated, Microsoft-derived XIPs and
-# XBE. Read by tools/xboxpak.py --look only; never committed here.
-Assets/UIX-Lite/
-
-# Images fetched from the Wayback Machine for choosing (tools/wayback_images.py);
-# the chosen ones go into the theme.
-Assets/xboxcom/
-
-# Test recordings pulled off the console (the Screen Recorder's AVIs): not source.
-recordings/
-
-# SlopDash Importer test set: the user's own Microsoft files and the importer's
-# output. Never committed.
-ImporterAssets/
-
-# Assets/: local reference files (Microsoft's, and tools). Never committed.
+# Local only, never committed: reference files (Microsoft's dashboard files and
+# tools), recordings pulled off the console, and the importer's test set.
 Assets/
+recordings/
+ImporterAssets/
