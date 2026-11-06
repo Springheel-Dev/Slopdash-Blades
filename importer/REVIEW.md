@@ -40,10 +40,20 @@ Nothing else is written: not the registry, not your files, not other drives.
 
 ## Building it yourself
 
+From a clone, on Windows with [Git Bash](https://git-scm.com/downloads), MinGW g++ (for example [WinLibs](https://winlibs.com)) and [Python 3.13](https://www.python.org/downloads/) on the PATH:
+
 ```
-python importer/export_public.py <empty folder>   # the source alone, with SOURCES.sha1
-./importer/build.sh <folder holding SlopDash.xex and SlopGuide.xex>
+git clone https://github.com/Springheel-Dev/Slopdash.git
+cd Slopdash
+./importer/build.sh
 ```
+
+The exe lands in `importer/dist`. It carries SlopDash's dashboard and Guide plugin (`SlopDash.xex`, `SlopGuide.xex`), which need Microsoft's Xbox 360 SDK to compile. `build.sh` takes them from:
+1. a folder you give it: `./importer/build.sh <folder holding SlopDash.xex and SlopGuide.xex>`
+2. a build from source, if it finds the SDK (`XEDK`, or `xdk` beside the repository)
+3. otherwise, the release pinned in `importer/release.txt`, downloaded and checked against the SHA-256s there
+
+To export the importer's source alone: `python importer/export_public.py <empty folder>` (with `SOURCES.sha1`).
 
 `build.sh` needs Git Bash, MinGW g++ and Python 3.13. It installs the pinned versions in `requirements.txt` into `importer/.venv`. The build uses the same versions as the published exe, but PyInstaller doesn't make byte-identical files, so compare behaviour and the bundled files, not the exe's hash. To see what a built exe holds, unpack it with `pyi-archive_viewer` (part of PyInstaller).
 

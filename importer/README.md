@@ -6,6 +6,8 @@ In order to comply with the grey area of copyright laws, SlopDash can't distribu
 
 `SlopDash Importer.exe` takes the files you provide and builds the dashboard.
 
+**[Download it](https://github.com/Springheel-Dev/Slopdash/releases/latest)**, or [build it yourself](REVIEW.md#building-it-yourself).
+
 - One Windows exe, nothing to install
 - Builds on your PC, copies to `\Apps\SlopDash` on your USB stick
 - Shows the `launch.ini` lines to add; never edits it

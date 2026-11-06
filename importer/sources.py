@@ -10,7 +10,7 @@ import os
 
 # The importer itself.
 IMPORTER = ["importer/" + p for p in (
-    "README.md", "REVIEW.md", "requirements.txt", "build.sh", "build_exe.py", "export_public.py",
+    "README.md", "REVIEW.md", "requirements.txt", "build.sh", "release.txt", "build_exe.py", "export_public.py",
     "make_manifest.py", "run_importer.py", "sources.py", "screenshots.py",
     "slopdash_importer/__init__.py", "slopdash_importer/__main__.py", "slopdash_importer/cli.py",
     "slopdash_importer/gui.py", "slopdash_importer/manifest.json", "slopdash_importer/pipeline.py",
