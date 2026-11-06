@@ -95,9 +95,9 @@ const Export kExports[] = {
     { 900, &p_Unlink },           { 808, &p_AddChild },        { 822, &p_SetBounds },
     { 818, &p_GetUserFocus },     { 824, &p_SetUserFocus },    { 881, &p_KillTimer },
     { 463, &p_CurrentTitleId },
-    // Test automation: XamShowGuideUI (772: the Guide, as its button opens
-    // it), and the Guide's Xbox Dashboard launch (2105: 17559 hud 913E6228
-    // hands it the 1020-byte launch data, xam 816A1330).
+    // XamShowGuideUI (772: the Guide, as its button opens it), and the Guide's
+    // Xbox Dashboard launch (2105: 17559 hud 913E6228 hands it the 1020-byte
+    // launch data, xam 816A1330).
     { 772, &p_ShowGuide },        { 2105, &p_DashLaunch },
 };
 
@@ -1034,10 +1034,9 @@ int g_tileRows = -1;                // the console's own pictures; ours after th
 HXUIOBJ g_tileList = NULL;
 
 // The folder: the hard drive's (SlopDashPics: is Hdd:\SlopDash). Not the USB
-// stick's too (0.88-0.98): listed from the automation thread, the stick's file
-// system held FindFirstFile, and that thread with it, from the Guide's second
-// opening on - the recorder's commands, the Guide's open and closed (XBDM's
-// thread stack, 2026-10-18), as 0.4-0.8's log writes to the stick did.
+// stick's too (0.88-0.98): listed from the notification thread, the stick's
+// file system held FindFirstFile, and that thread with it, from the Guide's
+// second opening on - the Guide's open and closed (2026-10-18), as 0.4-0.8's log writes to the stick did.
 const char* const kPicDirs[] = { "SlopDashPics:\\GamerPictures" };
 
 // A file's path as XUI loads it: "SlopDashPics:\GamerPictures\a.png" ->
@@ -1127,7 +1126,7 @@ bool TileListMsg(HXUIOBJ list, XUIMessage* msg)
         {
             if (g_tileList != list)
             {
-                g_tileList = list;          // (the pictures: listed as the Guide opened, AutoThread)
+                g_tileList = list;          // (the pictures: listed as the Guide opened, NotifyThread)
                 Log("1888 Guide: gamer pictures: %d of the console's, %d of your own", d->cItems, g_picCount);
             }
             g_tileRows = d->cItems;
@@ -2333,45 +2332,13 @@ HXUIOBJ MenuCard(HXUIOBJ menu)
 
 PFN_MESSAGE_FILTER g_previous = NULL;
 
-// Test automation (tools/xbauto.py guide:KEY): the key code written to
-// g_guideKey over XBDM is pressed here, on the Guide's side, and only while the
-// Guide is open (XN_SYS_UI, AutoThread's listener): xam runs no task then, and
-// a task-delivered key (0.33) arrived after the Guide had closed and left the
-// controller dead. The Guide's own draws and timers came too seldom to carry
-// it (0.35-0.38): the frame gets a timer of SlopGuide's own (every 50 ms), a
-// safe point to press it, and only within 6 s of its being written.
-volatile DWORD g_guideKey = 0;
-volatile DWORD g_guideKeyTime = 0;
 volatile LONG g_sysUiOpen = 0;
-volatile LONG g_reFull = 0;         // the frame to go Full again (AutoThread: a wake)
+volatile LONG g_reFull = 0;         // the frame to go Full again (NotifyThread: a wake)
 volatile DWORD g_reFullAt = 0;
 const DWORD kKeyTimer = 0x52474B59;     // "RGKY"
-HXUIOBJ g_keyTimerOn = NULL;            // the Guide element the timer is set on (each time it opens)
-typedef HRESULT (APIENTRY *ProcessInputFn)(XINPUT_KEYSTROKE*);
-
-void DeliverGuideKey()
-{
-    // Taken on the Guide's own side: every frame of the Guide's frame (on
-    // any of its screens, the console's own included: the key timer, on the
-    // main menu, never fired over the achievements screens) and the timer.
-    // AutoThread pauses while the Guide is open (2026-11-05).
-    // (No age check: AutoThread pauses while the Guide is open, and the
-    // stamp it had left made every later key look stale, 2026-11-05. A key
-    // the Guide didn't take, tools/xbauto.py clears itself.)
-    DWORD vk = g_guideKey;
-    if (!vk || vk >= 0xF000)
-        return;
-    g_guideKey = 0;
-    XINPUT_KEYSTROKE k;
-    ZeroMemory(&k, sizeof(k));
-    k.VirtualKey = (WORD)vk;
-    k.UserIndex = 0;
-    k.Flags = XINPUT_KEYSTROKE_KEYDOWN;
-    HRESULT a = ((ProcessInputFn)p_ProcessInput)(&k);
-    k.Flags = XINPUT_KEYSTROKE_KEYUP;
-    HRESULT b = ((ProcessInputFn)p_ProcessInput)(&k);
-    Log("auto key %04X: %08X %08X", (unsigned)vk, (unsigned)a, (unsigned)b);
-}
+#ifdef SLOPDASH_LOCAL
+#include "../local/guide_keys.inc"
+#endif
 
 // Whether obj is in the Guide's frame.
 bool InFrame(HXUIOBJ obj)
@@ -2719,30 +2686,9 @@ HRESULT APIENTRY Filter(HXUIOBJ obj, XUIMessage* msg)
 HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
 {
     DWORD m = msg->dwMessage;
-    if (g_guideKey && obj && obj == g_frameRoot && m == 0)
-        DeliverGuideKey();                  // (every frame, whatever screen is up)
-    // The timer goes on the first element the system UI sends anything to once
-    // the Guide is open (no message came to the frame object itself, 0.39); it
-    // goes with that element, and is set again the next time the Guide opens.
-    if (!g_sysUiOpen)
-        g_keyTimerOn = NULL;
-    else if (!g_keyTimerOn && obj && p_SetTimer && plugins::g_debugTools)   // (automation: a Debug Tool)
-    {
-        // The top of that element's tree (on GuideSound, a sound, it never
-        // fired: 0.40).
-        HXUIOBJ top = obj;
-        for (int i = 0; i < 32; i++)
-        {
-            HXUIOBJ up = Parent(top);
-            if (!up)
-                break;
-            top = up;
-        }
-        typedef HRESULT (*SetTimerFn)(HXUIOBJ, DWORD, DWORD);
-        HRESULT hr = ((SetTimerFn)p_SetTimer)(top, kKeyTimer, 50);
-        g_keyTimerOn = top;
-        Log("automation timer on %S (top of %S): %08X", Id(top).c_str(), Id(obj).c_str(), (unsigned)hr);
-    }
+#ifdef SLOPDASH_LOCAL
+#include "../local/guide_filter.inc"
+#endif
     // A message box made (XM_INIT_RESOURCES, xam broadcasting it to the new
     // box: 817CEBA4): its scene, XuiScene1, under 1888's visual (B8_...).
     // 17559's own frame code already puts it on 1888's error blade
@@ -2808,7 +2754,9 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     {
         if (Child(obj, L"labAcquiredDate"))
             AchDateFill(obj);                   // (a game's achievements: the focused one's date)
-        DeliverGuideKey();
+#ifdef SLOPDASH_LOCAL
+#include "../local/guide_timer.inc"
+#endif
         msg->bHandled = TRUE;               // SlopGuide's own: the Guide never sees it
         return S_OK;
     }
@@ -2826,7 +2774,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         msg->bHandled = TRUE;
         return S_OK;
     }
-    // After a wake (AutoThread): Full again when the frame's own opening
+    // After a wake (NotifyThread): Full again when the frame's own opening
     // ends, or 1.5 s on if its end came first.
     if (g_reFull && obj && obj == g_frameRoot && g_sysUiOpen && g_vkFull &&
         (m == XM_TIMELINE_END || GetTickCount() - g_reFullAt > 1500))
@@ -3214,12 +3162,6 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     return g_previous ? g_previous(obj, msg) : S_OK;
 }
 
-// Test automation (tools/xbauto.py): a value written here over XBDM (setmem;
-// the address from build/SlopGuide.map) is acted on, then cleared: a key code
-// (VK_PAD_...) pressed and released in the Guide (xam's XuiProcessInput,
-// export 841, on the Guide's side), 0xF001 the console's Sign In, 0xF002 its
-// Create Profile.
-
 // The BadAvatar exploit's profile is never to be signed in: a sign-in of it,
 // anywhere (the Guide, a game, the console's own
 // Sign In), is signed straight back out. Only sign-ins after SlopGuide loads:
@@ -3245,13 +3187,12 @@ void SignOutBadAvatar()
     }
 }
 
-// Counts the automation thread's turns (about 30 a second): the PC reads it
-// (tools/xbauto.py) to tell a thread that's stopped from a key not yet taken.
-volatile DWORD g_autoBeat = 0;
+#ifdef SLOPDASH_LOCAL
+#include "../local/guide_auto.inc"
+#endif
 
-DWORD WINAPI AutoThread(LPVOID)
+DWORD WINAPI NotifyThread(LPVOID)
 {
-    Log("automation at %08X", (unsigned)(DWORD)&g_guideKey);
     typedef HANDLE (*CreateListenerFn)(ULONGLONG);
     typedef BOOL (*GetNextFn)(HANDLE, DWORD, PDWORD, PULONG_PTR);
     HANDLE listener = ((CreateListenerFn)p_NotifyCreateListener)(XNOTIFY_SYSTEM);
@@ -3259,7 +3200,6 @@ DWORD WINAPI AutoThread(LPVOID)
     for (;;)
     {
         Sleep(30);
-        g_autoBeat++;
         // The log to the stick, off the Guide's thread (SlopGuide.cpp FlushLog).
         if (InterlockedExchange(&g_flushWanted, 0))
             WriteLogNow();
@@ -3314,78 +3254,9 @@ DWORD WINAPI AutoThread(LPVOID)
                 Log("trainer: Start + Back: the Guide (%u)", (unsigned)r);
             }
         }
-        DWORD v = g_guideKey;
-        if (!v)
-            continue;
-        if (v == 0xF001)
-        {
-            g_guideKey = 0;
-            OpenSignIn();
-        }
-        else if (v == 0xF0C0)
-        {
-            // The screen recorder's capture test: one frame, as a JPEG.
-            g_guideKey = 0;
-            recorder::Still();
-            FlushLog();
-        }
-        else if (v == 0xF0C1 || v == 0xF0C2)
-        {
-            // The screen recorder started and stopped (its tests; the Guide's
-            // own Screen Recorder section does the same).
-            g_guideKey = 0;
-            if (v == 0xF0C1)
-                recorder::Start();
-            else
-                recorder::Stop();
-        }
-        else if (v == 0xF002)
-        {
-            g_guideKey = 0;
-            OpenCreateProfile();
-        }
-        else if (v == 0xF003)
-        {
-            // The Guide opened, as its button does (in a game too, where
-            // SlopDash's own automation isn't running).
-            g_guideKey = 0;
-            typedef DWORD (*ShowGuideFn)(DWORD);
-            DWORD r = ((ShowGuideFn)p_ShowGuide)(0);
-            Log("auto: the Guide: %u", (unsigned)r);
-        }
-        else if (v == 0xF004)
-        {
-            // What the Guide's Xbox Dashboard > Yes does (hud 913E9378 then
-            // xam 2105), without the Guide: the exit alone, timed and watched.
-            g_guideKey = 0;
-            typedef void (*DashLaunchFn)(PVOID);
-            static DWORD data[255];
-            ZeroMemory(data, sizeof(data));
-            DWORD t0 = GetTickCount();
-            Log("auto: dashboard launch (2105) at %u ms", (unsigned)t0);
-            FlushLog();
-            ((DashLaunchFn)p_DashLaunch)(data);
-            Log("auto: 2105 returned after %u ms", (unsigned)(GetTickCount() - t0));
-            HANDLE t = NULL;
-            if (InterlockedCompareExchange(&g_dashWatch, 1, 0) == 0 &&
-                NT_OK(StartThread(&t, WatchDashboard, NULL)) && t)
-                CloseHandle(t);
-            FlushLog();
-        }
-        else
-        {
-            // A key: the filter presses it while the Guide shows (DeliverGuideKey);
-            // not taken within 3 s (the Guide closed), dropped.
-            g_guideKeyTime = GetTickCount();
-            for (int i = 0; i < 210 && g_guideKey == v; i++)
-                Sleep(30);
-            if (g_guideKey == v)
-            {
-                Log("auto key %04X: not delivered (the Guide isn't open)", (unsigned)v);
-                g_guideKey = 0;
-            }
-            g_guideKeyTime = 0;
-        }
+#ifdef SLOPDASH_LOCAL
+        AutoCommands();
+#endif
     }
 }
 
@@ -3393,9 +3264,9 @@ void Install()
 {
     if (!Resolve())
         return;
-    HANDLE autoThread = NULL;
-    if (NT_OK(StartThread(&autoThread, AutoThread, NULL)) && autoThread)
-        CloseHandle(autoThread);
+    HANDLE notifyThread = NULL;
+    if (NT_OK(StartThread(&notifyThread, NotifyThread, NULL)) && notifyThread)
+        CloseHandle(notifyThread);
     g_previous = ((SetMessageFilterFn)p_SetMessageFilter)(Filter);
     Log("1888 Guide behaviour on (filter chained to %p)", g_previous);
     PlaceFrame();

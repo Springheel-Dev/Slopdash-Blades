@@ -30,8 +30,6 @@ void Blades1888ScreenOpened();
 // hidden while they're open, as a press on a blade's button hides it).
 void Blades1888ScreensOpened(HXUIOBJ first, HXUIOBJ second, HXUIOBJ focus);
 
-// Test automation: the console's box SlopDash has open, if any, closed unanswered.
-void Blades1888CancelBox();
 
 // The Guide closed: the gamer cards' picture, gamerscore and zone filled again
 // from what the Guide read from the profile (it may have changed them there).

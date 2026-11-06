@@ -15,8 +15,8 @@
 // switches each one: on loads it there and then; off takes a restart (a
 // running plugin's hooks can't be taken out safely), so it says so.
 //
-// Debug Tools: SlopGuide's own diagnostics (the Guide's timing log, the
-// automation keys tools/xbauto.py presses), off unless switched on.
+// Debug Tools: SlopGuide's own diagnostics (the Guide's timing log), off
+// unless switched on.
 namespace plugins {
 
 extern "C" NTSTATUS XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);

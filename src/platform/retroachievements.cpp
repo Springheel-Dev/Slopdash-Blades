@@ -176,27 +176,9 @@ std::wstring TakeOutcome()
     return o;
 }
 
-DWORD WINAPI ProbeThread(LPVOID)
-{
-    std::vector<unsigned char> body;
-    int status = 0;
-    std::string error;
-    bool ok = HttpsPost(kConnect, "r=gameid&m=00000000000000000000000000000000", kUserAgent, body, status, error);
-    std::string text(body.begin(), body.end());
-    json::Value v;
-    std::string jsonError;
-    bool parsed = !body.empty() && json::Parse(text.c_str(), text.size(), v, jsonError);
-    Log("retroachievements: probe: HTTP %d %s, %u bytes, JSON %s: %.200s", status, ok ? "ok" : error.c_str(),
-        (unsigned)body.size(), parsed ? "ok" : jsonError.c_str(), text.c_str());
-    return 0;
-}
-
-void Probe()
-{
-    HANDLE t = CreateThread(NULL, 0, ProbeThread, NULL, 0, NULL);
-    if (t)
-        CloseHandle(t);
-}
+#ifdef SLOPDASH_LOCAL
+#include "../../local/ra_probe.inc"
+#endif
 
 void SignOut()
 {

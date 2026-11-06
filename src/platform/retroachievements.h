@@ -31,8 +31,4 @@ std::wstring TakeOutcome();
 
 void SignOut();
 
-// Test automation: the Connect API asked something needing no account (the
-// game for an all-zero hash), on a thread of its own; the log has the answer.
-void Probe();
-
 }  // namespace ra

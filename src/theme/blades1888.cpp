@@ -2435,8 +2435,7 @@ void PressTray()
     ToggleTray();
 }
 
-// The console's box SlopDash has open, if any (test automation closes it:
-// the Guide's key automation can't reach a title's box).
+// The console's box SlopDash has open, if any.
 XOVERLAPPED* g_boxOv = NULL;
 
 void BoxOpened(XOVERLAPPED* ov, DWORD r)
@@ -5042,20 +5041,19 @@ void Blades1888Back()
     launch::BackFallback();
 }
 
-// A screen opened from one already open over the blades (a game's menu from
-// the Game Library): its full-screen frames now. Waiting for the focus to
-// reach it (the depth check, every 100 ms) started them half a second after
-// the screen showed.
-void Blades1888CancelBox()
-{
-    launch::CancelBox();
-}
+#ifdef SLOPDASH_LOCAL
+#include "../../local/blades_cancelbox.inc"
+#endif
 
 void RefreshGamerCards1888()
 {
     launch::RefreshCards();
 }
 
+// A screen opened from one already open over the blades (a game's menu from
+// the Game Library): its full-screen frames now. Waiting for the focus to
+// reach it (the depth check, every 100 ms) started them half a second after
+// the screen showed.
 void Blades1888ScreensOpened(HXUIOBJ first, HXUIOBJ second, HXUIOBJ focus)
 {
     if (launch::g_dashMain)

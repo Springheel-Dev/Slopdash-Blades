@@ -11,9 +11,12 @@ w() { cygpath -w "$1"; }
 INC="$(w "$XEDK/include/xbox")"
 CRT="$(w "$XEDK/TechPreview/Jul12Compiler/include/xbox")"
 mkdir -p build
+# ../local/ (never committed): the maintainer's own additions, built in when there.
+LOCALDEF=()
+[ -d ../local ] && [ -z "${SLOPDASH_PUBLIC:-}" ] && LOCALDEF=(-D SLOPDASH_LOCAL)
 
 INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W4 -WX -Ox -MT -GR- -EHsc -TP \
-    -D _XBOX -D NDEBUG -I ../src \
+    -D _XBOX -D NDEBUG "${LOCALDEF[@]}" -I ../src \
     -FI"$INC\xbox_intellisense_platform.h" -Fobuild/SlopGuide.obj SlopGuide.cpp
 
 # A DLL with the CRT's DLL entry point (which calls DllMain).

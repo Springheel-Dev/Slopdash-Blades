@@ -22,11 +22,14 @@ mkdir -p build/obj
 
 # -W4 -WX: all warnings as errors. -GR- -EHsc: no RTTI, C++ exceptions only.
 # -MT: static CRT. -FI: the XDK platform header (the IDE normally injects it).
+# local/ (never committed): the maintainer's own additions, built in when there.
+LOCALDEF=()
+[ -d local ] && [ -z "${SLOPDASH_PUBLIC:-}" ] && LOCALDEF=(-D SLOPDASH_LOCAL)
 objs=()
 for src in "${SOURCES[@]}"; do
     obj="build/obj/$(basename "${src%.*}").obj"
     INCLUDE="$INC;$CRT" "$BIN/cl.exe" -nologo -c -W4 -WX -Ox -MT -GR- -EHsc -TP \
-        -D _XBOX -D NDEBUG -I src -I third_party/bearssl/inc -I third_party/lzma -D __BIG_ENDIAN__ \
+        -D _XBOX -D NDEBUG "${LOCALDEF[@]}" -I src -I third_party/bearssl/inc -I third_party/lzma -D __BIG_ENDIAN__ \
         -FI"$INC\\xbox_intellisense_platform.h" -Fo"$obj" "$src"
     objs+=("$obj")
 done

@@ -21,7 +21,7 @@
 // run half of it. Only the next skin load is affected: xam does it once, at
 // start-up, so a new skin shows after a restart.
 //
-// What happened is kept in memory (g_log), read over XBDM.
+// What happened is kept in memory (g_log).
 
 #include <xtl.h>
 #include <xmp.h>
@@ -68,8 +68,8 @@ extern "C" {
 // running at the time), started through XAPI's own start-up as CreateThread's
 // threads are. Without that start-up the threads called Sleep and file
 // functions with no XAPI thread state, and after a game had run and quit
-// they stopped waking: the Guide's automation, the reloader and
-// another plugin's mailbox all stuck in their sleep at once (2026-11-05).
+// they stopped waking: the Guide's notification thread and another
+// plugin's mailbox all stuck in their sleep at once (2026-11-05).
 NTSTATUS StartThread(PHANDLE handle, LPTHREAD_START_ROUTINE start, LPVOID parameter)
 {
     return ExCreateThread(handle, 0, NULL, (PVOID)XapiThreadStartup, start, parameter, 2);
@@ -157,13 +157,13 @@ const WCHAR kSkinUrl[] = L"file://SlopGuide:/skin.xzp#skin.xur";
 
 // The skin SlopDash chose: its folder becomes the SlopGuide: drive. On the
 // hard drive with SlopDash (Hdd:\SlopDash\Guide), as SlopDash moved there on
-// 2026-11-03: left on the stick, the automation thread's log writes hung it
+// 2026-11-03: left on the stick, the notification thread's log writes hung it
 // (the stick hangs SlopGuide's threads) and the Guide read SlopDash's old
 // cache (2026-11-04).
 const char kGuideDevice[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide";
 const char kGuideDrive[] = "\\System??\\SlopGuide:";
 const char kSkinFile[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\skin.xzp";
-// Made by SlopDash (or over XBDM while testing): the skin is loaded again.
+// Made by SlopDash: the skin is loaded again.
 const char kTrigger[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\reload";
 // Blades (launch): one package, the frame, the screens, the skin and the art.
 const char k1888File[] = "\\Device\\Harddisk0\\Partition1\\SlopDash\\Guide\\blades1888.xzp";
@@ -195,15 +195,15 @@ void Log(const char* fmt, ...)
 
 // The log so far, written to SlopGuide:\SlopGuide.log (whole, each time): at
 // the steps a crash could follow (sign-in), so what led up to it survives.
-// Asked for (FlushLog) on the Guide's own thread, written by the automation
-// thread (Guide1888.inc AutoThread, every 30 ms): written there, each one held
+// Asked for (FlushLog) on the Guide's own thread, written by the notification
+// thread (Guide1888.inc NotifyThread, every 30 ms): written there, each one held
 // the Guide up for tens of milliseconds - a USB write of the whole log, on
 // frame notifications too (the Guide's timing, 2026-10-17: up to 99 ms).
-// Now not written at all: from the automation thread (0.86-0.96) the write got
+// Now not written at all: from the notification thread (0.86-0.96) the write got
 // stuck in the stick's file system, as 0.4-0.8's log thread did, and the
-// automation thread with it - its commands (the recorder's test), the Guide's
-// open and closed, Done's close (2026-10-18). The log is read from memory
-// over XBDM (g_log); WriteLogNow stays for a test that wants the file.
+// notification thread with it - the Guide's open and closed, Done's close
+// (2026-10-18). The log stays in memory (g_log); WriteLogNow stays for when
+// the file is wanted.
 volatile LONG g_flushWanted = 0;
 
 void FlushLog()
@@ -282,11 +282,9 @@ HRESULT SlopBuilder(HANDLE module, LPCWSTR name, LPCWSTR file, LPWSTR out, DWORD
 // that once, at start-up), the skin is loaded again here, on the Guide's side: a
 // xam task set up as the start-up's own (what 5 = function + parameters, params
 // {10h, 0}), which loads ours over the system's.
-// Bumped over XBDM (setmem) to load the skin again: file checks from this
-// plugin's threads proved unreliable after start-up (0.4, 0.5).
-volatile LONG g_reloadRequest = 0;
-// Set over XBDM while testing: the Blades Guide's screens (see SlopSceneCreate).
-volatile LONG g_bladesScreens = 0;
+#ifdef SLOPDASH_LOCAL
+#include "../local/slopguide_switches.inc"
+#endif
 
 DWORD ReloadTask(PVOID)
 {
@@ -409,32 +407,13 @@ DWORD WINAPI Starter1888(LPVOID)
     return 0;
 }
 
-DWORD WINAPI Reloader(LPVOID)
-{
-    // While the format work is being tested, nothing loads by itself: a skin
-    // that crashes xam at start-up would do it at every start-up (0.6). The
-    // skin is loaded when the request counter changes (over XBDM; SlopDash
-    // later). File checks from here proved unreliable after start-up (0.4, 0.5).
-    LONG handled = g_reloadRequest;
-    Log("reload request counter at %08X, Blades screens switch at %08X", (unsigned)(DWORD)&g_reloadRequest,
-        (unsigned)(DWORD)&g_bladesScreens);
-    for (;;)
-    {
-        Sleep(1000);
-        if (g_reloadRequest == handled)
-            continue;
-        handled = g_reloadRequest;
-        Log("reload requested (%d)", (int)handled);
-        RunReloadTask();
-    }
-}
+#ifdef SLOPDASH_LOCAL
+#include "../local/slopguide_reloader.inc"
+#endif
 
 // --- the Guide's screens -------------------------------------------------------
 // hud.xex opens the Guide by creating "GuideMain.xur" from "section://@0,hud#"
-// (its tabs follow, created by that scene's code). With g_bladesScreens set (over
-// XBDM while testing; off at every start-up), the Blades Guide's main screen is
-// created instead, from guide.xzp (tools/guidepkg.py): signed in or out. If it
-// can't be, the system's is created as usual.
+// (its tabs follow, created by that scene's code).
 volatile LONG g_scenes = 0;
 const WCHAR kGuideBase[] = L"file://SlopGuide:/guide.xzp#";
 
@@ -984,14 +963,9 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
                 return hr;
         }
     }
-    if (g_bladesScreens && base && path && !wcscmp(base, L"section://@0,hud#") && !wcscmp(path, L"GuideMain.xur"))
-    {
-        LPCWSTR mine = AnyoneSignedIn() ? L"MainMenuSignedIn.xur" : L"MainMenuSignedOut.xur";
-        HRESULT hr = create(kGuideBase, mine, init, 0, 0, scene);
-        Log("Blades Guide: %S -> %08X", mine, (unsigned)hr);
-        if (SUCCEEDED(hr))
-            return hr;
-    }
+#ifdef SLOPDASH_LOCAL
+#include "../local/slopguide_scenes.inc"
+#endif
     HRESULT hr = create(base, path, init, 0, 0, scene);
     // Every scene the console makes, each name once (a count cap filled up
     // over a long session and the exit message box went unseen, 0.43).
@@ -1068,7 +1042,7 @@ void Install()
     Log("SlopDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
     CreateDirectoryA("SlopDashPics:\\GamerPictures", NULL);
     // (0.88-0.98 linked the USB stick's root too, for its GamerPictures: listed
-    // from the automation thread, the stick hung it. Guide1888.inc kPicDirs.)
+    // from the notification thread, the stick hung it. Guide1888.inc kPicDirs.)
 
     LONG offset = (LONG)((DWORD)SlopBuilder - kCallSite);
     if (offset < -0x2000000 || offset >= 0x2000000)
@@ -1096,12 +1070,9 @@ void Install()
         if (NT_OK(StartThread(&t, Starter1888, NULL)) && t)
             CloseHandle(t);
     }
-    if (late)
-    {
-        HANDLE h = NULL;
-        if (NT_OK(StartThread(&h, Reloader, NULL)) && h)
-            CloseHandle(h);
-    }
+#ifdef SLOPDASH_LOCAL
+#include "../local/slopguide_start.inc"
+#endif
 }
 
 
@@ -1116,6 +1087,6 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
     plugins::Start();               // the other plugins (Plugins.inc), on a thread of their own
     // No log file: a thread writing it to the stick got stuck in the file
     // system (0.4-0.8) holding its lock, and froze the Guide once it read the
-    // signed-in profile. The log stays in memory (g_log), read over XBDM.
+    // signed-in profile. The log stays in memory (g_log).
     return TRUE;
 }

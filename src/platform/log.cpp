@@ -17,11 +17,9 @@
 // in memory for a writer thread of their own (a later hardware thread, below
 // normal priority). LogFlush writes them at once, for when SlopDash ends.
 
-// The last lines, also kept in memory for tools/xbauto.py (XBDM getmem): the
-// console refuses to hand over a file another program has open for writing.
-// A ring: g_logRingPos counts every byte ever written.
-char g_logRing[16384];
-volatile DWORD g_logRingPos = 0;
+#ifdef SLOPDASH_LOCAL
+#include "../../local/log_ring.inc"
+#endif
 
 namespace {
 
@@ -117,10 +115,9 @@ void Log(const char* fmt, ...)
     line[n + 1] = '\n';
     bool start = false;
     EnterCriticalSection(&g_lock);
-    for (int i = 0; i < n; i++)
-        g_logRing[(g_logRingPos + i) % sizeof(g_logRing)] = line[i];
-    g_logRing[(g_logRingPos + n) % sizeof(g_logRing)] = '\n';
-    g_logRingPos += (DWORD)n + 1;
+#ifdef SLOPDASH_LOCAL
+#include "../../local/log_ring_write.inc"
+#endif
     g_pending.append(line, n + 2);
     if (!g_opened)
     {

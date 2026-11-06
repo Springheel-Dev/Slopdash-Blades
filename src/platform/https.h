@@ -24,8 +24,3 @@ typedef bool (*DownloadProgress)(void* context, unsigned long long done, unsigne
 bool HttpsDownload(const std::string& url, const std::string& path, DownloadProgress progress, void* context,
                    int& status, std::string& error);
 
-// Test automation: fetches url on a thread of its own and logs the outcome.
-void HttpsProbe(const std::string& url);
-
-// Test automation: downloads url to path, unpacks it (a .7z) into dir, logs it.
-void StoreProbe(const std::string& url, const std::string& path, const std::string& dir);

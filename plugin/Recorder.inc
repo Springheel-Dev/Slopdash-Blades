@@ -398,7 +398,7 @@ void FreeFrame()
     g_shotRawSize = 0;
 }
 
-// The Guide opening (AutoThread, at once): the screen kept.
+// The Guide opening (NotifyThread, at once): the screen kept.
 void HoldFrame(DWORD titleId)
 {
     if (g_shotBusy)
