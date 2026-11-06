@@ -20,14 +20,9 @@ std::vector<ThemeInfo> MakeThemes()
     // a default still naming it falls back to this one.
     ThemeInfo launch = { "blades1888", L"Blades Homebrew",
                          L"The Xbox 360's Blades dashboard, with its Marketplace blade.", true };
-    ThemeInfo xbox = { "xbox", L"Original Xbox",
-                       L"The original Xbox dashboard (2001), run from its own scene scripts. Back + Start "
-                       L"returns to Blades.",
-                       true };
     ThemeInfo nxe = { "nxe", L"New Xbox Experience",
                       L"The Xbox 360's 2008 dashboard, with avatars and its channel of tiles. Not built yet.", false };
     t.push_back(launch);
-    t.push_back(xbox);
     t.push_back(nxe);
     return t;
 }

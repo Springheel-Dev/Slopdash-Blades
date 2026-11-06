@@ -10,9 +10,6 @@ release in, the USB stick's \\Apps\\SlopDash folder out, in a workspace:
   6. the 1888 Guide, Guide\\blades1888.xzp (tools/guide1888.py)
   7. every file's SHA-1 listed (stage.json), for the copy to check against
 
-The Blades dashboard alone: the Original Xbox theme isn't built here (2026-11-05:
-bringing your own files stays simple).
-
 The tools are SlopDash's own (tools/), run in this process; their output is the
 same as building by hand (the importer's test: ImporterAssets).
 """

@@ -40,7 +40,6 @@
 #include "platform/xconfig.h"
 #include "theme/blades.h"
 #include "theme/blades1888.h"
-#include "theme/xbox/xbox_dash.h"
 #include "platform/stand_ins.h"
 #include "theme/blades_classes.inc"
 #include "theme/blades1888_classes.inc"
@@ -1548,14 +1547,6 @@ int __cdecl main()
     // make, screenshots, recordings, Plugins.ini): a fresh console has none.
     CreateDirectoryA("hdd:\\SlopDash", NULL);
 
-    // The Original Xbox theme draws its own 3D scene, without XUI. (Its files
-    // not there - the theme is optional in the SlopDash Importer: Blades.)
-    if (StartupTheme() == "xbox")
-    {
-        if (FileThere((ThemeFolder("xbox") + "\\dash.xpk").c_str()))
-            return RunXboxDash(ThemeFolder("xbox"));
-        Log("Original Xbox theme: no dash.xpk in %s: Blades instead", ThemeFolder("xbox").c_str());
-    }
     g_launch = StartupTheme() != "blades";
     if (g_launch)
     {
