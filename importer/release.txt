@@ -1,0 +1,6 @@
+# The SlopDash build the importer carries, for building it without the Xbox 360
+# SDK: build.sh downloads these from the release and checks each SHA-256.
+repo Springheel-Dev/Slopdash
+tag importer-v0.1.0
+sha256 2ccbafbac3afcdfa8d79ef997351f753486b0a90f73c3e811f27736d35687375  SlopDash.xex
+sha256 b56f2f9e97ab96e39db447a208b0eb1dc9468a3ba80e9ede2c8f86b1c9d36b2e  SlopGuide.xex
