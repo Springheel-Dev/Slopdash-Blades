@@ -2,5 +2,5 @@
 # SDK: build.sh downloads these from the release and checks each SHA-256.
 repo Springheel-Dev/Slopdash
 tag importer-v0.1.0
-sha256 2ccbafbac3afcdfa8d79ef997351f753486b0a90f73c3e811f27736d35687375  SlopDash.xex
-sha256 b56f2f9e97ab96e39db447a208b0eb1dc9468a3ba80e9ede2c8f86b1c9d36b2e  SlopGuide.xex
+sha256 21759aa92e77b596794ae8efcf2e535a57e61449b1d004fa2ae74d5de451f69e  SlopDash.xex
+sha256 48bcb629c57ce31d098e9e68b74c3b6f9a74de74c6081f7cd5fec86794de10ea  SlopGuide.xex
