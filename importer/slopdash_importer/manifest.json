@@ -1,0 +1,188 @@
+{
+ "sets": {
+  "1888": "Xbox 360 dashboard 2.0.1888 (2005)",
+  "6717": "Xbox 360 dashboard 2.0.6717 (2006)"
+ },
+ "files": [
+  {
+   "set": "1888",
+   "name": "dash.xex",
+   "need": "required",
+   "for": "The dashboard: the blades, their screens and skin",
+   "size": 2588672,
+   "sha1": [
+    "b8f9644a54b23ea4533e01055ac8c57716f43c06"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "xam.xex",
+   "need": "required",
+   "for": "Gamer cards, notifications, shared pictures; the Guide's frame",
+   "size": 1222656,
+   "sha1": [
+    "b27f2ceab83257bf066adac1f2a81d867aaef648"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "hud.xex",
+   "need": "required",
+   "for": "The Guide's screens",
+   "size": 124928,
+   "sha1": [
+    "25fd1be4c8effb89eb7312adddc16010e3768e04"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "huduiskin.xex",
+   "need": "required",
+   "for": "The Guide's skin",
+   "size": 77824,
+   "sha1": [
+    "25f7415f437dd3c8a385f3aae4b47638e84f3bcc"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "signin.xex",
+   "need": "required",
+   "for": "Sign In",
+   "size": 47104,
+   "sha1": [
+    "aa439ac3b5ebcec3a346757a8bfd592bd3e4bb1d"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "createprofile.xex",
+   "need": "required",
+   "for": "Create Gamer Profile",
+   "size": 38912,
+   "sha1": [
+    "59ed0bc0b5a6750e67a23de5069177fe5825c21e"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "gamerprofile.xex",
+   "need": "required",
+   "for": "Gamer Profile and gamer pictures",
+   "size": 77824,
+   "sha1": [
+    "22e1b4d94cdc8ad284b29f8f9e324bb6c38fa837"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "vk.xex",
+   "need": "required",
+   "for": "The on-screen keyboard",
+   "size": 110592,
+   "sha1": [
+    "05cc6d7a488fc1426024f8d12fbeb4302d097d57"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "deviceselector.xex",
+   "need": "required",
+   "for": "Choosing a storage device",
+   "size": 18432,
+   "sha1": [
+    "aa87545ece744fba07cca2a7f1918e50b66d33f3"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "xenonclatin.xtt",
+   "need": "recommended",
+   "for": "The 2005 dashboard's font (else the console's own)",
+   "size": 1159168,
+   "sha1": [
+    "4b639a429853e4e85357b1c7bc93ca48b5e4e221"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "minimediaplayer.xex",
+   "need": "recommended",
+   "for": "The music player's screens",
+   "size": 36864,
+   "sha1": [
+    "5db4e7e5fc149edabb6c44abe451c4d361b5812d"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "friends.xex",
+   "need": "recommended",
+   "for": "Friends",
+   "size": 108544,
+   "sha1": [
+    "c666c841197683e002f666771e5d931743d2e941"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "voicemail.xex",
+   "need": "recommended",
+   "for": "Voice messages",
+   "size": 83968,
+   "sha1": [
+    "6c2b2f2e5a520988aa752ab49934fe2612f0c1dc"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "quickchat.xex",
+   "need": "recommended",
+   "for": "Quick chat",
+   "size": 28672,
+   "sha1": [
+    "7fe162f0d14e00c1ed05a19a7603ecb8b59cc62a"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "feedback.xex",
+   "need": "recommended",
+   "for": "Player feedback",
+   "size": 69632,
+   "sha1": [
+    "43400b385b627608d88e77e4ac8622c22f67f364"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "marketplace.xex",
+   "need": "recommended",
+   "for": "Marketplace screens",
+   "size": 143360,
+   "sha1": [
+    "9da82ef8b397f07540a2d9c755922120c599d711"
+   ]
+  },
+  {
+   "set": "1888",
+   "name": "updater.xex",
+   "need": "recommended",
+   "for": "System update screens",
+   "size": 20480,
+   "sha1": [
+    "7d49ab31ae86af8d575fa40f056d9729ce490911"
+   ]
+  },
+  {
+   "set": "6717",
+   "name": "dash.xex",
+   "need": "required",
+   "for": "The Marketplace blade (2.0.6717's dashboard)",
+   "size": 4374528,
+   "sha1": [
+    "75a0bc115396db7aa719ad35dd1d8c3cfe48b88a"
+   ]
+  }
+ ]
+}
