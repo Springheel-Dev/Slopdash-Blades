@@ -23,7 +23,9 @@ EMSDK_IMAGE=emscripten/emsdk:3.1.74
 WEB_CORE="emcc -std=c++11 -O2 -I../src native/web_api.cpp $CORE -o ../web/core.js
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=SlopDashCore -sALLOW_MEMORY_GROWTH=1
     -sENVIRONMENT=web,worker,node -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString"
-if command -v emcc >/dev/null; then
+if [ -n "${SKIP_WEB:-}" ]; then
+    echo "SKIP_WEB set: web/core.wasm not built (the exe doesn't need it)"
+elif command -v emcc >/dev/null; then
     $WEB_CORE
 elif docker info >/dev/null 2>&1; then
     MSYS_NO_PATHCONV=1 docker run --rm -v "$(cd .. && pwd -W):/src" -w /src/importer "$EMSDK_IMAGE" $WEB_CORE

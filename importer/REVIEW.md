@@ -48,7 +48,7 @@ cd Slopdash
 ./importer/build.sh
 ```
 
-The exe lands in `importer/dist`. It carries SlopDash's dashboard and Guide plugin (`SlopDash.xex`, `SlopGuide.xex`), which need Microsoft's Xbox 360 SDK to compile. `build.sh` takes them from:
+The exe lands in `importer/dist`. The release's own exe is built the same way by GitHub (`.github/workflows/importer-release.yml`), from the public source, when a release is published. It carries SlopDash's dashboard and Guide plugin (`SlopDash.xex`, `SlopGuide.xex`), which need Microsoft's Xbox 360 SDK to compile. `build.sh` takes them from:
 1. a folder you give it: `./importer/build.sh <folder holding SlopDash.xex and SlopGuide.xex>`
 2. a build from source, if it finds the SDK (`XEDK`, or `xdk` beside the repository)
 3. otherwise, the release pinned in `importer/release.txt`, downloaded and checked against the SHA-256s there
