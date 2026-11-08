@@ -46,8 +46,8 @@ Nothing else is written: not the registry, not your files, not other drives.
 From a clone, on Windows with [Git Bash](https://git-scm.com/downloads), MinGW g++ (for example [WinLibs](https://winlibs.com)) and [Python 3.13](https://www.python.org/downloads/) on the PATH:
 
 ```
-git clone https://github.com/Springheel-Dev/Slopdash.git
-cd Slopdash
+git clone https://github.com/Springheel-Dev/Slopdash-Blades.git
+cd Slopdash-Blades
 ./importer/build.sh
 ```
 
