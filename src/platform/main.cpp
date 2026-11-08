@@ -56,6 +56,45 @@ static bool g_launch = false;
 typedef struct { USHORT Length, MaximumLength; PCHAR Buffer; } KSTRING;
 extern "C" LONG ObCreateSymbolicLink(KSTRING* link, KSTRING* device);
 extern "C" VOID RtlInitAnsiString(KSTRING* dest, const char* src);
+extern "C" LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
+extern "C" LONG XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);
+
+// --- The plugins, once the dashboard is up -------------------------------------------
+// launch.ini needs SlopDash alone: SlopGuide (beside SlopDash.xex) is loaded
+// here once the dashboard shows, and SlopGuide loads the rest from
+// Hdd:\SlopDash\Plugins.ini (plugin/Plugins.inc). DashLaunch loading them
+// before SlopDash kept the screen black (2026-11-08). A SlopGuide already
+// loaded (launch.ini still listing it) is left as it is. It's a system DLL
+// (plugin/SlopGuide.xex.xml), so it stays loaded when a game starts, as when
+// DashLaunch loads it.
+DWORD WINAPI LoadPlugins(LPVOID)
+{
+    HANDLE module = NULL;
+    if (XexGetModuleHandle("SlopGuide.xex", &module) >= 0 && module)
+    {
+        Log("plugins: SlopGuide already loaded (launch.ini)");
+        return 0;
+    }
+    // SlopDash's own folder (its game: link), then where SlopDash is installed.
+    static const char* const kPaths[] = { "\\??\\game:\\SlopGuide.xex", "\\Device\\Mass0\\Apps\\SlopDash\\SlopGuide.xex",
+                                          "\\Device\\Harddisk0\\Partition1\\SlopDash\\SlopGuide.xex" };
+    DWORD t0 = GetTickCount();
+    for (size_t i = 0; i < sizeof(kPaths) / sizeof(kPaths[0]); i++)
+    {
+        LONG s = XexLoadImage(kPaths[i], 8, 0, &module);
+        Log("plugins: SlopGuide from %s: %08X (%u ms)", kPaths[i], (unsigned)s, (unsigned)(GetTickCount() - t0));
+        if (s >= 0)
+            return 0;
+    }
+    return 0;
+}
+
+void StartPlugins()
+{
+    HANDLE t = CreateThread(NULL, 0, LoadPlugins, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
+}
 
 static const char* kDashPath = "hdd:\\Apps\\6717\\dash.xex";
 // The dashboard's shared images ("sharedres://"), shipped next to its dash.xex.
@@ -812,6 +851,8 @@ public:
         // Heartbeat: every step of the first frames, then a line a second, so the
         // log shows how far a run got if the console crashes.
         m_frame++;
+        if (m_frame == 10)
+            StartPlugins();                 // (the dashboard is on screen)
         bool detail = m_frame <= 3;
         if (detail)
             Log("frame %u: input/animation", m_frame);
