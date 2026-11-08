@@ -45,7 +45,7 @@ In order to comply with the grey area of copyright laws, SlopDash can't distribu
 - **2.0.1888:** dump the flash (NAND) of a console on 2.0.1888 and unpack its file system. All 17 files are in that folder: point the importer at it.
 - **2.0.6717:** take the 2.0.6717 system update file `$SystemUpdate\su20076000_00000000` as it is. No unpacking needed: the importer reads `dash.xex` out of it.
 
-Names, folders and zips don't matter: files are recognised by their contents. Leave them as they are: the importer decrypts the encrypted `.xex` files itself. No XexTool needed.
+Names, folders and zips don't matter: files are recognised by their contents. Leave them as they are: the importer decrypts the encrypted `.xex` files itself. No XexTool needed, though copies you've decrypted or decompressed (with XexTool or another tool) work too.
 
 ## What to do
 

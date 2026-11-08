@@ -188,10 +188,23 @@ def xex_image(d):
     body = d[dataoff:]; body = body[:len(body) // 16 * 16]
     plain = Cipher(algorithms.AES(key), modes.CBC(b"\0" * 16)).decryptor().update(body)
     fmt = hdrs[0x3FF]
-    _, enc, comp, window, size, digest = struct.unpack(">IHHII20s", d[fmt:fmt + 36])
+    info_size, enc, comp = struct.unpack(">IHH", d[fmt:fmt + 8])
     if enc == 0:
-        plain = body                    # not encrypted (system files)
-    assert comp == 2, comp
+        plain = body                    # not encrypted (system files, or decrypted)
+    if comp in (0, 1):
+        if comp == 0:                   # none: the image as it is
+            image = bytes(plain[:image_size])
+        else:                           # basic: runs of [data size][zeros size]
+            image = bytearray(); pos = 0
+            for i in range((info_size - 8) // 8):
+                dsz, zsz = struct.unpack(">II", d[fmt + 8 + 8 * i:fmt + 16 + 8 * i])
+                image += plain[pos:pos + dsz] + b"\0" * zsz; pos += dsz
+            image = bytes(image[:image_size])
+        image = image.ljust(image_size, b"\0")
+        return image, load, _resources(d, hdrs, load)
+    if comp != 2:
+        raise ValueError("XEX compression %d isn't none, basic or LZX" % comp)
+    _, _, _, window, size, digest = struct.unpack(">IHHII20s", d[fmt:fmt + 36])
     # walk the hash-chained blocks, collecting the LZX chunks
     stream = bytearray(); pos = 0
     while size:
@@ -207,12 +220,20 @@ def xex_image(d):
         pos += size; size = nsize
     print("compressed stream", len(stream), "window", hex(window))
     image = lzx(bytes(stream), window.bit_length() - 1, image_size)
+    return image, load, _resources(d, hdrs, load)
+
+
+def _resources(d, hdrs, load):
+    """[(name, offset in the image, size)]: the module's resources (none if it has none)."""
     res = []
-    o = hdrs[0x2FF]; rs = struct.unpack(">I", d[o:o + 4])[0]
+    o = hdrs.get(0x2FF)
+    if o is None:
+        return res
+    rs = struct.unpack(">I", d[o:o + 4])[0]
     for i in range((rs - 4) // 16):
         name, addr, sz = struct.unpack(">8sII", d[o + 4 + 16 * i:o + 20 + 16 * i])
         res.append((name.rstrip(b"\0").decode(), addr - load, sz))
-    return image, load, res
+    return res
 
 
 if __name__ == "__main__":
