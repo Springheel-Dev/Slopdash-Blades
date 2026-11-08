@@ -1431,7 +1431,7 @@ int __cdecl main()
         return 1;
     BootStep("the theme's files");
     StartupLibrary();
-    BootStep("the library scan");
+    BootStep("the library list");
     StartFetcher();
     BootStep("the fetcher's cache");
 
@@ -1554,6 +1554,7 @@ int __cdecl main()
     else if (!packFont)
         Log("no font found: text won't show");
 
+    BootStep("the font");
     std::wstring base;
     // The Blades theme's colours, the user's (System > Themes > X): into the
     // skins before they load.
@@ -1582,6 +1583,7 @@ int __cdecl main()
         hr = g_app.LoadSkin(skin.c_str(), L"Hud");
         Log("guide skin %S (prefix Hud): %08X", skin.c_str(), (unsigned)hr);
     }
+    BootStep("the skins");
     HXUIOBJ scene = NULL;
     if (PackageLocator(L"dashmain", base))
     {
@@ -1602,7 +1604,7 @@ int __cdecl main()
     {
         g_app.RecordOriginal(scene);
         Log("main scene: %u elements", (unsigned)g_app.m_original.size());
-    BootStep("the font, skins and main scene");
+    BootStep("the main scene");
         if (!g_launch)
             ApplyBladesOptions(g_app.m_root);     // e.g. the Homebrew blade
     }
