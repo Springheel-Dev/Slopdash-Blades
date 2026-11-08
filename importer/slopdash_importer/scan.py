@@ -1,13 +1,15 @@
 """Finds the user's dashboard files: every file under the folders they point
 at, inside the .zip files there, and inside Xbox content packages (a system
 update's su..._00000000: stfspkg), matched to the manifest by size, then
-SHA-1. Names don't matter; a file that matches nothing is ignored."""
+SHA-1. Names don't matter; a file that matches nothing is ignored. A file
+found as it comes off the console, encrypted (the manifest's "original"), is
+decrypted as it's read (xexdecrypt)."""
 import hashlib
 import json
 import os
 import zipfile
 
-from . import stfspkg
+from . import stfspkg, xexdecrypt
 
 # A content package is looked inside when it has no extension (system updates'
 # su20076000_00000000) and is no bigger than this: a whole drive stays quick,
@@ -22,11 +24,12 @@ class Found:
     """A manifest file found: where (a path, a member of a zip, a file in a
     content package, or a file in a package in a zip)."""
 
-    def __init__(self, entry, path, member=None, inner=None):
+    def __init__(self, entry, path, member=None, inner=None, encrypted=False):
         self.entry = entry
         self.path = path
         self.member = member        # in the zip at path
         self.inner = inner          # in the content package (at path, or the zip's member)
+        self.encrypted = encrypted  # the encrypted original: decrypted as it's read
 
     def read(self):
         if self.member is None:
@@ -35,11 +38,13 @@ class Found:
         else:
             with zipfile.ZipFile(self.path) as z:
                 data = z.read(self.member)
-        return stfspkg.Package(data).read(self.inner) if self.inner else data
+        if self.inner:
+            data = stfspkg.Package(data).read(self.inner)
+        return xexdecrypt.decrypt(data) if self.encrypted else data
 
     def where(self):
         parts = [self.path] + [p for p in (self.member, self.inner) if p]
-        return " > ".join(parts)
+        return " > ".join(parts) + (" (encrypted: decrypted here)" if self.encrypted else "")
 
 
 def might_be_package(name, size):
@@ -53,17 +58,21 @@ def key(entry):
 def scan(sources, progress=None):
     """{manifest key: Found} for everything recognised in the given folders,
     files and zips. progress(text) is told what's being looked at."""
-    by_size = {}
+    by_size = {}                                # size: [(entry, encrypted)]
     for e in MANIFEST["files"]:
-        by_size.setdefault(e["size"], []).append(e)
+        by_size.setdefault(e["size"], []).append((e, False))
+        if "original" in e:
+            by_size.setdefault(e["original"]["size"], []).append((e, True))
     found = {}
 
     def check(size, digest_of, make):
-        for e in by_size.get(size, ()):
+        for e, encrypted in by_size.get(size, ()):
             if key(e) in found:
                 continue
-            if digest_of() in e["sha1"]:
-                found[key(e)] = make(e)
+            if digest_of() in (e["original"]["sha1"] if encrypted else e["sha1"]):
+                f = make(e)
+                f.encrypted = encrypted
+                found[key(e)] = f
                 return
 
     def look_at_package(data, path, member=None):

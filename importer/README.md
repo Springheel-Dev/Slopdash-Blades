@@ -45,7 +45,7 @@ In order to comply with the grey area of copyright laws, SlopDash can't distribu
 - **2.0.1888:** dump the flash (NAND) of a console on 2.0.1888 and unpack its file system. All 17 files are in that folder: point the importer at it.
 - **2.0.6717:** take the 2.0.6717 system update file `$SystemUpdate\su20076000_00000000` as it is. No unpacking needed: the importer reads `dash.xex` out of it.
 
-Names, folders and zips don't matter: files are recognised by their contents.
+Names, folders and zips don't matter: files are recognised by their contents. Leave them as they are: the importer decrypts the encrypted `.xex` files itself. No XexTool needed.
 
 ## What to do
 
@@ -54,34 +54,24 @@ Names, folders and zips don't matter: files are recognised by their contents.
    ![Your folder](../docs/images/importer-0-folder.png)
    ![The 2.0.1888 files](../docs/images/importer-0-files-1888.png)
 
-2. **Decrypt `dash.xex`** with XexTool (`-e u` unencrypted, `-c u` uncompressed, `-o` new file), then check it:
-   ```
-   xextool -e u -c u -o dash_decrypted.xex dash.xex
-   xextool dash_decrypted.xex
-   ```
-   - For 6717, unpack `$flash_dash.xex` from the update file first.
-   - Keep the original: the importer only recognises originals.
-
-   ![XexTool](../docs/images/importer-0-xextool.png)
-
-3. **Run `SlopDash Importer.exe`** and add the two subfolders. Every file gets a tick.
+2. **Run `SlopDash Importer.exe`** and add the two subfolders. Every file gets a tick; encrypted files are decrypted as the importer reads them.
 
    ![Your files, found](../docs/images/importer-2-files-ready.png)
 
-4. **Pick your USB stick**, then **Build and copy**.
+3. **Pick your USB stick**, then **Build and copy**. (Or **Use a folder instead**, then copy its `Apps` folder to the stick.)
 
    ![Your USB stick](../docs/images/importer-3-usb.png)
    ![Building](../docs/images/importer-4-build.png)
 
-5. **Edit `launch.ini`** on the stick with the lines it shows.
+4. **Edit `launch.ini`** on the stick with the lines it shows.
 
    ![launch.ini](../docs/images/importer-5-launch-ini.png)
 
-6. **Check the stick:** `\Apps\SlopDash` holds `SlopDash.xex`, `SlopGuide.xex`, `Guide` and `Themes`.
+5. **Check the stick:** `\Apps\SlopDash` holds `SlopDash.xex`, `SlopGuide.xex`, `Guide` and `Themes`.
 
    ![On the stick](../docs/images/importer-6-usb.png)
 
-7. **Start your console.**
+6. **Start your console.**
 
 *Screenshots: personal folders are hidden, and the "USB stick" here is a test copy shown as `E:`.*
 

@@ -6,7 +6,7 @@ This page is for anyone checking the importer before trusting it with their file
 
 All of it is listed in one file, `importer/sources.py`, and the exe is built from that list (`build_exe.py`):
 
-- **The importer**: `importer/slopdash_importer/` (the window, the command line, the file scan, the build steps and the USB copy).
+- **The importer**: `importer/slopdash_importer/` (the window, the command line, the file scan, the XEX decryption, the build steps and the USB copy).
 - **SlopDash's tools**: the modules in `tools/` that read and convert the dashboard files, named in `sources.TOOL_MODULES`.
 - **The scene upgrader**: `importer/native/` with SlopDash's C++ core (`src/core/xex`, `xur`, `xzp`), built with g++ into `upgrade_scenes.exe` (`build.sh`).
 - **SlopDash's own pictures**: `plugin/art/*.png`, the Guide's screen recorder icons.
@@ -16,12 +16,14 @@ It builds the Blades dashboard only, from two Xbox 360 dashboard versions' files
 
 **Nothing of Microsoft's is included.** You bring the dashboard files. The importer recognises them by SHA-1 and size (`slopdash_importer/manifest.json`, hashes and descriptions only). The source does hold some facts about Microsoft's formats, stated here so nobody has to find them:
 
-- **The retail XEX key**: an AES key, `RETAIL` in `tools/xexres.py` and `kRetailKey` in `src/core/xex.cpp`, used to decrypt the `.xex` files you bring. It is publicly documented, and other open-source tools such as the Xenia emulator carry it.
+- **The XEX keys**: two AES keys, retail and XEX1, in `slopdash_importer/xexdecrypt.py` (the retail one also in `tools/xexres.py` and `src/core/xex.cpp`), used to decrypt the `.xex` files you bring. They are publicly documented, and other open-source tools such as the Xenia emulator and XexTool carry them.
 - **Lists of the dashboards' scene class and property names and part names**: `tools/xui_schema*.txt`, `tools/*_classes.json`, `tools/gp17559_parts.json`, `src/core/xur_schema.inc`, `src/theme/blades1888_classes.inc`. These are names and types only, with no code, art or text.
 
 ## What it reads
 
 - **The files and folders (or zips) you add.** It only reads them: `scan.py` opens them read-only and never writes, renames or deletes. Inside them it also looks into Xbox content packages, such as a system update's `su20076000_00000000`, with its own read-only reader (`stfspkg.py`). It only does that for files with no extension, no bigger than 64 MB, that start with a package signature.
+- **Encrypted `.xex` files are decrypted in memory** (`xexdecrypt.py`), as XexTool's `-e u` does: the file's own key unwrapped with the retail or XEX1 key, the body decrypted (AES-CBC), the first block's SHA-1 checked. Your files on disk are never changed. The manifest lists each 2.0.1888 file both as it comes off the console (`original`) and decrypted, so either is recognised.
+  As a tool on its own: `python -m slopdash_importer.xexdecrypt <in.xex> <out.xex>` (from `importer/`).
 - **Your USB stick's `launch.ini`, to read it only.** `usb.read_launch_ini` reads it so the last screen can say what to change. The importer **never edits `launch.ini`**: it shows you the lines (`usb.launch_ini_advice`) and you make the change yourself.
 - **The list of drives.** `usb.removable_drives` asks Windows for removable drives only (`GetDriveTypeW` = `DRIVE_REMOVABLE`), with their label, file system and free space. Fixed disks are never offered.
 
