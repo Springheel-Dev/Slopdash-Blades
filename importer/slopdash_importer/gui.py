@@ -4,7 +4,7 @@
   2. Your files  folders and zips to look in; the checklist of what was found
   3. USB stick   which removable drive (FAT32, enough room), or a folder
   4. Build       the build and the copy, with progress
-  5. launch.ini  what to change in it (the importer never edits it)
+  5. Done        where the files go, and what to change in launch.ini (never edited)
 """
 import os
 import queue
@@ -60,7 +60,8 @@ class App(tk.Tk):
         self.next_btn.pack(side="right")
         self.pages = [self.page_welcome, self.page_files, self.page_usb, self.page_build, self.page_launch]
         self.titles = ["Welcome", "Your dashboard files", "Your USB stick", "Building SlopDash",
-                       "One last step: launch.ini"]
+                       "You've made your SlopDash files"]
+        self.to_stick = True                # the target is a USB stick (else a folder: copy it over)
         self.at = 0
         self.show(0)
         self.after(100, self.pump)
@@ -225,12 +226,14 @@ class App(tk.Tk):
             self.next_btn.config(state="disabled")
         else:
             self.target = d.root
+            self.to_stick = True
             self.say_target("SlopDash will be copied to %sApps\\SlopDash." % d.root)
 
     def pick_folder(self):
         d = filedialog.askdirectory(title="A folder to put SlopDash in (as if it were the stick)")
         if d:
             self.target = d
+            self.to_stick = False
             self.drive_var.set(d)
             self.say_target("SlopDash will be copied to %s\\Apps\\SlopDash." % d)
 
@@ -291,20 +294,45 @@ class App(tk.Tk):
         messagebox.showerror("SlopDash Importer", "The build stopped:\n\n" + why)
         self.back_btn.config(state="normal")
 
-    # --- 5. launch.ini --------------------------------------------------------------------
+    # --- 5. Done: where the files go, and launch.ini ------------------------------------------
     def page_launch(self):
-        self.text(self.body, "SlopDash is on the stick. To start it when the console starts, DashLaunch's "
-                             "launch.ini (on the stick) needs a change. The importer doesn't edit it: here's "
-                             "what to do.")
+        here = os.path.normpath(os.path.join(self.target, "Apps", "SlopDash"))
+        self.text(self.body, "Well done: SlopDash is built from your dashboard files, and every file was "
+                             "checked after copying. Two things left before your console starts it.",
+                  font=("Segoe UI", 10, "bold"))
+        # 1. Where the files are, and where they go
+        if self.to_stick:
+            where = ("1. Your SlopDash files are on the USB stick, in %s. That's where they need to be: "
+                     "SlopDash.xex (the dashboard), SlopGuide.xex (the Guide), and the Guide and Themes "
+                     "folders. Leave them together, and leave the stick in the console." % here)
+        else:
+            where = ("1. Your SlopDash files are in %s. Copy the whole Apps folder to the root of the USB "
+                     "stick your console starts from, so they end up in Usb:\\Apps\\SlopDash: SlopDash.xex "
+                     "(the dashboard), SlopGuide.xex (the Guide), and the Guide and Themes folders. If the "
+                     "stick already has an Apps folder, put SlopDash inside it." % here)
+        self.text(self.body, where)
+        ttk.Button(self.body, text="Open the SlopDash folder",
+                   command=lambda: os.startfile(here) if os.path.isdir(here) else None).pack(anchor="w", pady=(0, 10))
+        # 2. launch.ini (or Peer Pressure's own setting)
+        if usb.stick_kind(self.target) == usb.PEER_PRESSURE:
+            self.text(self.body, "2. Tell the console to start SlopDash:")
+        else:
+            self.text(self.body, "2. Tell the console to start SlopDash. Your softmod (DashLaunch) reads "
+                                 "launch.ini, a text file in the stick's root: [Paths] Default is the dashboard "
+                                 "it starts, and [Plugins] loads extras such as SlopGuide. Open it in Notepad "
+                                 "and make these changes (the importer never edits it for you):")
         advice = usb.launch_ini_advice(self.target)
-        box = tk.Text(self.body, height=11, wrap="word", font=("Consolas", 10))
+        box = tk.Text(self.body, height=8, wrap="word", font=("Consolas", 10))
         box.insert("1.0", advice)
         box.config(state="disabled")
-        box.pack(fill="x", pady=6)
+        box.pack(fill="x", pady=(0, 6))
         row = ttk.Frame(self.body)
         row.pack(fill="x")
         ttk.Button(row, text="Copy", command=lambda: (self.clipboard_clear(), self.clipboard_append(advice))).pack(
             side="left")
+        self.text(self.body, "Then save launch.ini, eject the stick safely, plug it into your console and start "
+                             "it with your softmod as usual. SlopDash starts instead of the Xbox dashboard; the "
+                             "Xbox button opens its Guide.").pack_configure(pady=(10, 0))
         self.keep_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(self.body, text="Keep the build folder (it holds your dashboard files, decrypted)",
                         variable=self.keep_var).pack(anchor="w", pady=10)

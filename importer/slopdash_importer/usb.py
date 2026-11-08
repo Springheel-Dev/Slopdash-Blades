@@ -131,8 +131,8 @@ def launch_ini_advice(root):
                 "Keep this stick plugged in: SlopDash and its themes are on it.")
     text = read_launch_ini(root)
     if text is None:
-        return ("There's no launch.ini on this stick. XeUnshackle comes with one: copy it to the stick's root, "
-                "then make these two changes in it (or start a new launch.ini with them):\n\n"
+        return ("There's no launch.ini here yet. XeUnshackle comes with one: copy it to the stick's root, "
+                "then set these two lines in it (or make a new text file called launch.ini with just these):\n\n"
                 "  [Paths]\n  %s\n\n  [Plugins]\n  plugin1 = %s\n" % (DEFAULT_LINE, GUIDE_PATH))
     lines = []
     # (each match on its own line: an empty "Default =" mustn't take the next one)
