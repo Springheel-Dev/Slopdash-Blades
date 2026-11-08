@@ -288,15 +288,87 @@ bool LoadDashboard1888(const std::string& folder, const std::vector<xur::CustomC
     return true;
 }
 
-bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>& custom)
+// --- The theme pack with its 2005 scenes already upgraded -------------------------------
+// Upgrading the pack's 1888 scenes (in place, in g_pack) took 0.9 s of every
+// start-up (2026-11-08). The upgraded pack is kept in game:\cache once, with
+// the source pack's size and last write and this build's date (a new pack or
+// a new SlopDash upgrades it again), and read in its place after that.
+const char kUpgradedPack[] = "game:\\cache\\blades1888.upgraded.pak";
+const char kUpgradedStamp[] = "game:\\cache\\blades1888.upgraded.txt";
+
+std::string PackStamp(const char* path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &a))
+        return "";
+    char s[96];
+    _snprintf_s(s, sizeof(s), _TRUNCATE, "%u %08X%08X %s %s", (unsigned)a.nFileSizeLow,
+                (unsigned)a.ftLastWriteTime.dwHighDateTime, (unsigned)a.ftLastWriteTime.dwLowDateTime, __DATE__,
+                __TIME__);
+    return s;
+}
+
+bool ReadUpgradedPack(const std::string& stamp)
+{
+    std::vector<unsigned char> kept;
+    if (stamp.empty() || !ReadAll(kUpgradedStamp, kept) ||
+        std::string(kept.begin(), kept.end()) != stamp)
+        return false;
+    return ReadAll(kUpgradedPack, g_pack) && !g_pack.empty();
+}
+
+std::string g_keepStamp;
+std::vector<unsigned char> g_keepPack;      // a copy: the Blades colours go into g_pack's skins later
+
+// Writes the upgraded pack (the copy taken as the upgrade finished) on a thread
+// of its own, so start-up doesn't wait for 7 MB to go to the stick.
+DWORD WINAPI KeepUpgradedPack(LPVOID)
+{
+    const std::vector<unsigned char>& pack = g_keepPack;
+    DWORD t0 = GetTickCount();
+    CreateDirectoryA("game:\\cache", NULL);
+    DeleteFileA(kUpgradedStamp);            // (the stamp last: a half-written pack is never taken)
+    std::string tmp = std::string(kUpgradedPack) + ".new";
+    HANDLE h = CreateFileA(tmp.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    DWORD wrote = 0;
+    BOOL ok = WriteFile(h, &pack[0], (DWORD)pack.size(), &wrote, NULL) && wrote == pack.size();
+    CloseHandle(h);
+    if (ok)
+    {
+        DeleteFileA(kUpgradedPack);
+        ok = MoveFileA(tmp.c_str(), kUpgradedPack);
+    }
+    if (ok)
+    {
+        h = CreateFileA(kUpgradedStamp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        ok = h != INVALID_HANDLE_VALUE &&
+             WriteFile(h, g_keepStamp.data(), (DWORD)g_keepStamp.size(), &wrote, NULL) && wrote == g_keepStamp.size();
+        if (h != INVALID_HANDLE_VALUE)
+            CloseHandle(h);
+    }
+    Log("theme pack: upgraded copy kept in %s (%u ms)%s", kUpgradedPack, (unsigned)(GetTickCount() - t0),
+        ok ? "" : ": FAILED");
+    std::vector<unsigned char>().swap(g_keepPack);
+    return 0;
+}
+
+bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>& customClasses)
 {
     DWORD t0 = GetTickCount();
     std::string err;
-    if (!ReadAll(path, g_pack) || g_pack.empty())
+    std::string stamp = PackStamp(path);
+    bool upgraded = ReadUpgradedPack(stamp);
+    if (upgraded)
+        Log("theme pack: its upgraded copy (%s)", kUpgradedPack);
+    else if (!ReadAll(path, g_pack) || g_pack.empty())
     {
         Log("can't read %s (%u)", path, (unsigned)GetLastError());
         return false;
     }
+    // The scenes are upgraded only when the pack was read as it is.
+    const std::vector<xur::CustomClass>* upgrade = upgraded ? NULL : &customClasses;
     if (!pak::List(&g_pack[0], g_pack.size(), g_packList, err))
     {
         Log("can't read %s: %s", path, err.c_str());
@@ -315,23 +387,31 @@ bool LoadDashboard1888Pack(const char* path, const std::vector<xur::CustomClass>
         Log("1888's tab strip with the Marketplace blade (dashmain5.xzp)");
     if (!own && ((!strip5 && !AddPackEntry("6717/dashmain", L"dashmain")) || !AddPackEntry("6717/blademp", L"blademp")))
         Log("6717's blades not found in the pack: 1888's four");
-    if (!LoadPackModule("dash", &custom))
+    if (!LoadPackModule("dash", upgrade))
     {
         Log("no dash packages in %s", path);
         return false;
     }
     if (!own)
         AddPackEntry("6717/dashuisk", L"dashuisk6717");
-    if (!LoadPackModule("xam", &custom))
+    if (!LoadPackModule("xam", upgrade))
         Log("no xam in %s: gamer cards, notifications and shared images won't show", path);
     for (size_t i = 0; i < sizeof(kModules) / sizeof(kModules[0]); i++)
     {
         std::string name(kModules[i]);
-        if (!LoadPackModule(name, &custom, std::wstring(name.begin(), name.end()).c_str()))
+        if (!LoadPackModule(name, upgrade, std::wstring(name.begin(), name.end()).c_str()))
             Log("no %s in the theme pack: its screens won't open", kModules[i]);
     }
     Log("%u packages, %u file names indexed (%u ms)", (unsigned)g_packages.size(), (unsigned)g_owner.size(),
         (unsigned)(GetTickCount() - t0));
+    if (!upgraded && !stamp.empty() && !own)
+    {
+        g_keepStamp = stamp;
+        g_keepPack = g_pack;
+        HANDLE t = CreateThread(NULL, 0, KeepUpgradedPack, NULL, 0, NULL);
+        if (t)
+            CloseHandle(t);
+    }
     return true;
 }
 

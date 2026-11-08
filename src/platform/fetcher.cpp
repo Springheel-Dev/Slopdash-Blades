@@ -46,6 +46,16 @@ struct Entry
 
 CRITICAL_SECTION g_lock;
 bool g_lockReady = false;
+// Ready from the start: the fetcher now starts when a library first opens, and
+// its readers (GameDetails...) take the lock whether it has started or not.
+struct FetcherLockInit
+{
+    FetcherLockInit()
+    {
+        InitializeCriticalSection(&g_lock);
+        g_lockReady = true;
+    }
+} g_fetcherLockInit;
 std::vector<Entry> g_entries;       // parallel to AllGames() (a scope change leaves it be)
 std::vector<std::string> g_keys;    // each one's cache folder name
 HANDLE g_worker = NULL;

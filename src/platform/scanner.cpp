@@ -821,7 +821,13 @@ void SetLibraryScope(LibraryScope scope)
     // shows meanwhile), once a start-up. Not at start-up itself.
     static bool scanned = false;
     if (!scanned)
+    {
+        // The fetcher (covers, descriptions, official names) too: not at
+        // start-up either. A scan already under way starts it when it's taken.
+        if (!BackgroundScanBusy() && StopFetcher())
+            StartFetcher();
         scanned = StartBackgroundScan() || BackgroundScanBusy();
+    }
     if (scope == g_scope)
         return;
     g_scope = scope;

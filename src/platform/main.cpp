@@ -1432,8 +1432,8 @@ int __cdecl main()
     BootStep("the theme's files");
     StartupLibrary();
     BootStep("the library list");
-    StartFetcher();
-    BootStep("the fetcher's cache");
+    // (The fetcher, the library's online details, starts when a library first
+    // opens: scanner.cpp SetLibraryScope. Its cache was 0.35 s of start-up.)
 
     // XAudio2 must exist before XUI's sound class plays anything.
     IXAudio2* audio = NULL;

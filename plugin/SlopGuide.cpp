@@ -179,13 +179,19 @@ volatile LONG g_logLen = 0;
 
 void Log(const char* fmt, ...)
 {
+    // Each line with the time since the console started ("[64703] ..."): what
+    // start-up waits on can be read off the log.
     char line[256];
+    int t = _snprintf_s(line, sizeof(line) - 2, _TRUNCATE, "[%u] ", (unsigned)GetTickCount());
+    if (t < 0)
+        t = 0;
     va_list a;
     va_start(a, fmt);
-    int n = _vsnprintf_s(line, sizeof(line) - 2, _TRUNCATE, fmt, a);
+    int n = _vsnprintf_s(line + t, sizeof(line) - 2 - t, _TRUNCATE, fmt, a);
     va_end(a);
     if (n < 0)
-        n = (int)strlen(line);
+        n = (int)strlen(line + t);
+    n += t;
     line[n++] = '\r';
     line[n++] = '\n';
     LONG at = InterlockedExchangeAdd(&g_logLen, n);
@@ -1085,6 +1091,7 @@ extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
     Install();
     NoAvatarPicker();
     plugins::Start();               // the other plugins (Plugins.inc), on a thread of their own
+    Log("SlopGuide loaded: start-up goes on");
     // No log file: a thread writing it to the stick got stuck in the file
     // system (0.4-0.8) holding its lock, and froze the Guide once it read the
     // signed-in profile. The log stays in memory (g_log).
