@@ -297,45 +297,65 @@ class App(tk.Tk):
     # --- 5. Done: where the files go, and launch.ini ------------------------------------------
     def page_launch(self):
         here = os.path.normpath(os.path.join(self.target, "Apps", "SlopDash"))
-        self.text(self.body, "Well done: SlopDash is built from your dashboard files, and every file was "
-                             "checked after copying. Two things left before your console starts it.",
-                  font=("Segoe UI", 10, "bold"))
-        # 1. Where the files are, and where they go
+        peer = usb.stick_kind(self.target) == usb.PEER_PRESSURE
+
+        def heading(words):
+            ttk.Label(self.body, text=words, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(10, 2))
+
+        def para(words):
+            ttk.Label(self.body, text=words, wraplength=int(self.winfo_fpixels("8.8i")),
+                      justify="left").pack(anchor="w", pady=(0, 4))
+
+        def code(words):
+            tk.Label(self.body, text=words, font=("Consolas", 10), bg="white", fg="#222", justify="left",
+                     anchor="w", relief="solid", borderwidth=1, padx=10, pady=6,
+                     wraplength=int(self.winfo_fpixels("8.6i"))).pack(anchor="w", fill="x", pady=(2, 4))
+
+        ttk.Label(self.body, text="Well done! SlopDash is built from your dashboard files, and every file "
+                                  "was checked after copying. Three steps and it's on your console.",
+                  font=("Segoe UI", 10), wraplength=int(self.winfo_fpixels("8.8i")),
+                  justify="left").pack(anchor="w")
+
+        heading("1.  Your files on the USB stick")
         if self.to_stick:
-            where = ("1. Your SlopDash files are on the USB stick, in %s. That's where they need to be: "
-                     "SlopDash.xex (the dashboard), SlopGuide.xex (the Guide), and the Guide and Themes "
-                     "folders. Leave them together, and leave the stick in the console." % here)
+            para("They're already in place, in %s:" % here)
         else:
-            where = ("1. Your SlopDash files are in %s. Copy the whole Apps folder to the root of the USB "
-                     "stick your console starts from, so they end up in Usb:\\Apps\\SlopDash: SlopDash.xex "
-                     "(the dashboard), SlopGuide.xex (the Guide), and the Guide and Themes folders. If the "
-                     "stick already has an Apps folder, put SlopDash inside it." % here)
-        self.text(self.body, where)
-        ttk.Button(self.body, text="Open the SlopDash folder",
-                   command=lambda: os.startfile(here) if os.path.isdir(here) else None).pack(anchor="w", pady=(0, 10))
-        # 2. launch.ini (or Peer Pressure's own setting)
-        if usb.stick_kind(self.target) == usb.PEER_PRESSURE:
-            self.text(self.body, "2. Tell the console to start SlopDash:")
+            para("They're in %s. Copy the whole Apps folder to the root of the USB stick your console "
+                 "starts from, so they end up in Usb:\\Apps\\SlopDash:" % here)
+        para("      •  SlopDash.xex: the dashboard\n"
+             "      •  SlopGuide.xex: the Guide\n"
+             "      •  Guide and Themes: the 2005 look, built from your files\n"
+             "Keep them together in that folder.")
+
+        if peer:
+            heading("2.  Set SlopDash as the dashboard")
         else:
-            self.text(self.body, "2. Tell the console to start SlopDash. Your softmod (DashLaunch) reads "
-                                 "launch.ini, a text file in the stick's root: [Paths] Default is the dashboard "
-                                 "it starts, and [Plugins] loads extras such as SlopGuide. Open it in Notepad "
-                                 "and make these changes (the importer never edits it for you):")
-        advice = usb.launch_ini_advice(self.target)
-        box = tk.Text(self.body, height=8, wrap="word", font=("Consolas", 10))
-        box.insert("1.0", advice)
-        box.config(state="disabled")
-        box.pack(fill="x", pady=(0, 6))
-        row = ttk.Frame(self.body)
-        row.pack(fill="x")
-        ttk.Button(row, text="Copy", command=lambda: (self.clipboard_clear(), self.clipboard_append(advice))).pack(
-            side="left")
-        self.text(self.body, "Then save launch.ini, eject the stick safely, plug it into your console and start "
-                             "it with your softmod as usual. SlopDash starts instead of the Xbox dashboard; the "
-                             "Xbox button opens its Guide.").pack_configure(pady=(10, 0))
+            heading("2.  Edit launch.ini")
+            para("launch.ini is the text file in the stick's root that your softmod reads as the console "
+                 "starts. Open it in Notepad and set these lines:")
+        # The advice's words as text, its indented lines (what goes in the file) as code.
+        blocks = []
+        for chunk in usb.launch_ini_advice(self.target).strip().split("\n\n"):
+            lines = chunk.split("\n")
+            words = " ".join(l for l in lines if not l.startswith("  "))
+            ini = "\n".join(l.strip() for l in lines if l.startswith("  "))
+            if words:
+                blocks.append(["p", words])
+            if ini:
+                if blocks and blocks[-1][0] == "c":
+                    blocks[-1][1] += "\n\n" + ini
+                else:
+                    blocks.append(["c", ini])
+        for kind, words in blocks:
+            (code if kind == "c" else para)(words)
+
+        heading("3.  Start your console")
+        para("Eject the stick safely, plug it into your console and start it with your softmod as usual. "
+             "SlopDash starts instead of the Xbox dashboard, and the Xbox button opens the Guide.")
+
         self.keep_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(self.body, text="Keep the build folder (it holds your dashboard files, decrypted)",
-                        variable=self.keep_var).pack(anchor="w", pady=10)
+                        variable=self.keep_var).pack(anchor="w", pady=(12, 0))
         self.next_btn.config(text="Finish", command=self.finish)
 
     def finish(self):
