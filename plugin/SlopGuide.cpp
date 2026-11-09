@@ -54,6 +54,7 @@ extern "C" {
     // xapilib: the start-up XAPI's own threads get (CreateThread passes it).
     VOID XapiThreadStartup();
     NTSTATUS XexGetModuleHandle(PCHAR, PHANDLE);
+    LONG     XexGetProcedureAddress(HANDLE module, DWORD ordinal, PVOID* address);
     VOID     RtlInitAnsiString(KSTRING*, const char*);
     LONG     ObCreateSymbolicLink(KSTRING*, KSTRING*);
     NTSTATUS NtCreateFile(PHANDLE, ACCESS_MASK, KOBJECT_ATTRIBUTES*, KIO_STATUS_BLOCK*, LARGE_INTEGER*,
@@ -321,6 +322,7 @@ bool Pointer(DWORD p)
 }
 
 volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (BladeFull)
+
 #include "Plugins.inc"
 #include "Recorder.inc"
 #include "Trainers.inc"
@@ -1082,16 +1084,51 @@ void Install()
 }
 
 
+// SlopGuide stays out of the way until SlopDash is running (its title ID):
+// installed during start-up, its hook had the Guide's skin built again from
+// the stick when a system screen opened, and the console held the dashboard's
+// launch back until that screen closed (about 10 s of black, 2026-11-08). The
+// standard Guide serves until then. Booted into something else (Aurora, a
+// game), it goes in after a minute anyway.
+DWORD WINAPI InstallWhenDashboardRuns(LPVOID)
+{
+    DWORD (*titleId)() = NULL;
+    HANDLE xam = NULL;
+    PVOID p = NULL;
+    if (NT_OK(XexGetModuleHandle("xam.xex", &xam)) && xam && XexGetProcedureAddress(xam, 463, &p) >= 0 && p)
+        titleId = (DWORD (*)())p;
+    DWORD start = GetTickCount(), id = 0;
+    for (;;)
+    {
+        id = titleId ? titleId() : 0;
+        if (id == 0xFFFF07D1)
+        {
+            Log("SlopDash is running: SlopGuide goes in (%u ms after loading)", (unsigned)(GetTickCount() - start));
+            break;
+        }
+        if (GetTickCount() - start > 60000)
+        {
+            Log("no SlopDash after a minute (title %08X): SlopGuide goes in", (unsigned)id);
+            break;
+        }
+        Sleep(100);
+    }
+    Install();
+    NoAvatarPicker();
+    plugins::Start();               // the other plugins (Plugins.inc), on a thread of their own
+    Log("SlopGuide installed");
+    return 0;
+}
+
 extern "C" BOOL WINAPI DllMain(HANDLE, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
     Log("SlopGuide 1.07 (for system 2.0.17559)");
-    // Synchronously: the change has to be in before the Guide's start-up runs.
-    Install();
-    NoAvatarPicker();
-    plugins::Start();               // the other plugins (Plugins.inc), on a thread of their own
-    Log("SlopGuide loaded: start-up goes on");
+    HANDLE t = NULL;
+    if (NT_OK(StartThread(&t, InstallWhenDashboardRuns, NULL)) && t)
+        CloseHandle(t);
+    Log("SlopGuide loaded: it goes in once SlopDash runs");
     // No log file: a thread writing it to the stick got stuck in the file
     // system (0.4-0.8) holding its lock, and froze the Guide once it read the
     // signed-in profile. The log stays in memory (g_log).

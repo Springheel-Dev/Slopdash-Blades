@@ -76,7 +76,7 @@ DWORD WINAPI LoadPlugins(LPVOID)
         return 0;
     }
     // SlopDash's own folder (its game: link), then where SlopDash is installed.
-    static const char* const kPaths[] = { "\\??\\game:\\SlopGuide.xex", "\\Device\\Mass0\\Apps\\SlopDash\\SlopGuide.xex",
+    static const char* const kPaths[] = { "\\Device\\Mass0\\Apps\\SlopDash\\SlopGuide.xex", "\\??\\game:\\SlopGuide.xex",
                                           "\\Device\\Harddisk0\\Partition1\\SlopDash\\SlopGuide.xex" };
     DWORD t0 = GetTickCount();
     for (size_t i = 0; i < sizeof(kPaths) / sizeof(kPaths[0]); i++)

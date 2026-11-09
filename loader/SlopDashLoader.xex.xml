@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- imagexex config for SlopDashLoader.xex: the tiny title DashLaunch starts as
+     the Default, which shows the loading screen and launches SlopDash.xex. -->
+<xex>
+  <format>
+    <compressed />
+  </format>
+  <mediatypes>
+    <allpackages />
+  </mediatypes>
+  <gameregion>
+    <all />
+  </gameregion>
+  <version major="0" minor="0" build="1" qfe="0" />
+</xex>
