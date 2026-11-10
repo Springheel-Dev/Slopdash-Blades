@@ -81,14 +81,25 @@ VOID Application::Run()
         DebugBreak();
     }
 
-    // Run the game loop
-    for(; ; )
+    // Run the game loop. The merged build sets g_atgExitRequested to break out
+    // of the loop so the program hands over to SlopDash in-process rather than
+    // calling XLaunchNewImage (XLAUNCH_KEYWORD_DEFAULT_APP), which takes the
+    // console 12-16 s to switch titles.
+    extern volatile LONG g_atgExitRequested;
+    while (!g_atgExitRequested)
     {
         // Update the scene
         Update();
 
         // Render the scene
         Render();
+    }
+    // Let the device and its objects go before SlopDash makes its own.
+    if (m_pd3dDevice)
+    {
+        m_pd3dDevice->Release();
+        m_pd3dDevice = NULL;
+        g_pd3dDevice = NULL;
     }
 }
 

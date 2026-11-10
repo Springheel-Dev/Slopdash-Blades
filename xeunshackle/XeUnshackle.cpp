@@ -24,6 +24,7 @@
 //==========================================================================================================================
 
 #include "stdafx.h"
+#include "integration.h"
 
 FLOAT APP_VERS = 1.03;
 
@@ -248,7 +249,14 @@ HRESULT XeUnshackle::Update()
         {
             if (pGamepad->wPressedButtons & XINPUT_GAMEPAD_BACK)
             {
-                XLaunchNewImage(XLAUNCH_KEYWORD_DEFAULT_APP, 0);
+                // Hand over to SlopDash without a title switch: the ATG Run
+                // loop breaks (AtgApp.cpp) and SlopDash's main runs from the
+                // end of this main (below).
+                if (m_xmvPlayer)
+                    m_xmvPlayer->Stop(XMEDIA_STOP_IMMEDIATE);
+                if (m_pXAudio2)
+                    m_pXAudio2->StopEngine();
+                InterlockedExchange(&g_atgExitRequested, 1);
             }
             else if (pGamepad->wPressedButtons & XINPUT_GAMEPAD_X)
             {
@@ -490,12 +498,25 @@ VOID __cdecl main()
 
     BackupOrigMAC(); // This will cause a notify to pop before the video has played completely but only if it hasn't been dumped previously
 
-    // Run the ui portion of the app with video etc...
-    XeUnshackle atgApp;
+    // The theme files SlopDash reads at start-up, read ahead on a thread of
+    // its own while the video plays (integration.cpp): the dashboard's first
+    // frame comes quicker after Back.
+    HANDLE hPreLoad = CreateThread(NULL, 0, PreLoadDashboard, NULL, 0, NULL);
+    if (hPreLoad)
+        CloseHandle(hPreLoad);
 
-    // For movie playback we want to synchronize to the monitor.
-    atgApp.m_d3dpp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-    ATG::GetVideoSettings(&atgApp.m_d3dpp.BackBufferWidth, &atgApp.m_d3dpp.BackBufferHeight);
-    bShouldPlaySuccessVid = TRUE;
-    atgApp.Run();
+    // Run the ui portion of the app with video etc...
+    {
+        XeUnshackle atgApp;
+
+        // For movie playback we want to synchronize to the monitor.
+        atgApp.m_d3dpp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+        ATG::GetVideoSettings(&atgApp.m_d3dpp.BackBufferWidth, &atgApp.m_d3dpp.BackBufferHeight);
+        bShouldPlaySuccessVid = TRUE;
+        atgApp.Run();
+    }
+    // Back pressed: ATG's Run returned, its D3D device is released. SlopDash
+    // takes over the console as if DashLaunch had started it, but with no
+    // title switch in between.
+    SlopDashMain();
 }

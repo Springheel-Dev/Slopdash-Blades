@@ -40,6 +40,44 @@ behind them, then the dashboard straight away on Back, with no title switch.
 5. Returning from games: DashLaunch's Default must still start the dashboard
    (the normal SlopDash) without running the exploit again.
 
+## What's built (2026-11-10)
+
+`xeunshackle/build-merged.sh`: one XEX, `build-merged/payload/default.xex`.
+
+- XeUnshackle v1.03 + the ATG framework, as `build.sh`.
+- SlopDash's sources (RetroDash/src/*.cpp), compiled with `-Dmain=SlopDashMain`
+  so the merged XEX's entry point stays XeUnshackle's `main`.
+- `integration.cpp`: a pre-load thread that reads the theme pack and library
+  cache from disk while the video plays (the system's disk cache keeps them,
+  so SlopDash's start-up reads them from memory).
+- `AtgApp.cpp` patched: `Application::Run()` checks `g_atgExitRequested` and
+  releases the D3D device before returning (so SlopDash can make its own).
+- `XeUnshackle.cpp`: Back sets `g_atgExitRequested` instead of calling
+  `XLaunchNewImage`. After Run returns, `main` calls `SlopDashMain()` in the
+  same process — no title switch.
+
+The merged XEX keeps XeUnshackle's `AppConf_SectRes.xml` (title ID FFFE07D1,
+version 2.0.17559): the exploit needs them.
+
+## Open
+
+1. First console test: does the ATG → SlopDash hand-over work at all? If it
+   does, is the Back → dashboard time under 5 s? (If so, the 12-16 s black
+   really was the title switch.)
+2. SlopGuide, ThreeSixty and 360Sync aren't loaded: DashLaunch only loads
+   plugins on a title switch, and there isn't one. SlopDash would need to
+   load SlopGuide itself (it couldn't before: a title can't XexLoadImage a
+   sysdll. XeUnshackle runs with the HV patched — may succeed now).
+3. The merged XEX is `BadUpdatePayload/default.xex`. When SlopDash later
+   launches a game and the game exits, DashLaunch's `Default` fires: it
+   still points at the normal `SlopDashLoader.xex`, so the exploit isn't
+   re-run. Good. But if a user sets `Default` to this merged XEX, the video
+   and info screen replay every exit — don't.
+4. The pre-load reads `hdd:\SlopDash\cache\blades1888.upgraded.pak` and the
+   library cache. With no HDD symlink made yet (SlopDash does it in main),
+   `hdd:\...` would fail. integration.cpp sets the symlink itself first. (To
+   check it still does on the merged build.)
+
 ## Build
 
-`bash xeunshackle/build.sh` (the XDK beside the repo, as for SlopDash).
+`bash xeunshackle/build-merged.sh` (the XDK beside the repo, as for SlopDash).

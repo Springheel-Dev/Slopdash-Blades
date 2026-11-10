@@ -402,3 +402,7 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Merged build outputs (xeunshackle/build.sh and build-merged.sh).
+build/
+build-merged/
