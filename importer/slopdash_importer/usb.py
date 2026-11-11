@@ -68,12 +68,17 @@ def sha1(path):
 
 def copy_tree(stage, target, log=print, progress=None):
     """Everything under stage copied to target (the stick's root), each file
-    read back and compared. How many files. Raises OSError on a mismatch."""
+    read back and compared. How many files. Raises OSError on a mismatch.
+    A launch.ini the stick already has is kept: the staged one (XeUnshackle's)
+    goes in only on a stick without one."""
     files = [(d, n) for d, _, ns in os.walk(stage) for n in ns]
     for i, (d, n) in enumerate(files):
         src = os.path.join(d, n)
         rel = os.path.relpath(src, stage)
         dst = os.path.join(target, rel)
+        if rel.lower() == "launch.ini" and os.path.exists(dst):
+            log("    launch.ini: the stick's own kept")
+            continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)
         if sha1(src) != sha1(dst):

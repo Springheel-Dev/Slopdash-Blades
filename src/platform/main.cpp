@@ -75,9 +75,8 @@ extern "C" VOID XapiThreadStartup(VOID(__cdecl* start)(VOID*), PVOID context, DW
 // DashLaunch loads it.
 // Each XEX (module name, then the paths to try). First one that loads wins.
 // A module already in memory (DashLaunch loaded it on its title hook) is left
-// alone. Order: the DashLaunch plugins (Xbdm, JRPC2, 360Sync) and then
-// SlopGuide. The merged XeDash build has no title switch so DashLaunch's hook
-// never fires; this loads them itself.
+// alone. The merged XeDash build has no title switch so DashLaunch's hook
+// never fires; this loads SlopGuide and launch.ini's [Plugins] itself.
 //
 // A SYSTEM_DLL load from a title thread is refused (C0000022). XeUnshackle
 // loads launch.xex from a system thread on core 4; the same here.
@@ -159,6 +158,87 @@ static void LoadOne(const char* name, const char* const* paths, size_t nPaths)
     }
 }
 
+// launch.ini's [Plugins] plugin1-plugin5, in order, as DashLaunch would load
+// them. The stick's launch.ini first, then the hard drive's. A path's drive
+// ("Usb:", "Hdd:") is lowercased to match SlopDash's mounts.
+static void LoadLaunchIniPlugins()
+{
+    static const char* const kInis[] = { "usb:\\launch.ini", "hdd:\\launch.ini" };
+    std::string text;
+    const char* used = NULL;
+    for (size_t i = 0; i < sizeof(kInis) / sizeof(kInis[0]) && !used; i++)
+    {
+        HANDLE f = CreateFileA(kInis[i], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE)
+            continue;
+        DWORD size = GetFileSize(f, NULL), got = 0;
+        if (size != INVALID_FILE_SIZE && size < 256 * 1024)
+        {
+            text.resize(size);
+            if (size && ReadFile(f, &text[0], size, &got, NULL) && got == size)
+                used = kInis[i];
+        }
+        CloseHandle(f);
+    }
+    if (!used)
+    {
+        Log("plugins: no launch.ini on usb: or hdd:");
+        return;
+    }
+    Log("plugins: reading %s", used);
+
+    std::string entries[5];
+    bool inPlugins = false;
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+        size_t end = text.find('\n', pos);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(pos, end - pos);
+        pos = end + 1;
+        size_t semi = line.find(';');
+        if (semi != std::string::npos)
+            line.erase(semi);
+        size_t a = line.find_first_not_of(" \t\r");
+        if (a == std::string::npos)
+            continue;
+        size_t b = line.find_last_not_of(" \t\r");
+        line = line.substr(a, b - a + 1);
+        if (line[0] == '[')
+        {
+            inPlugins = !_stricmp(line.c_str(), "[Plugins]");
+            continue;
+        }
+        if (!inPlugins)
+            continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        std::string key = line.substr(0, eq), value = line.substr(eq + 1);
+        key.erase(key.find_last_not_of(" \t") + 1);
+        size_t v = value.find_first_not_of(" \t");
+        value = v == std::string::npos ? "" : value.substr(v);
+        if (key.size() == 7 && !_strnicmp(key.c_str(), "plugin", 6) && key[6] >= '1' && key[6] <= '5')
+            entries[key[6] - '1'] = value;
+    }
+
+    for (int i = 0; i < 5; i++)
+    {
+        std::string path = entries[i];
+        if (path.empty())
+            continue;
+        size_t colon = path.find(':');
+        if (colon != std::string::npos)
+            for (size_t c = 0; c < colon; c++)
+                path[c] = (char)tolower((unsigned char)path[c]);
+        size_t slash = path.find_last_of("\\/");
+        std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        const char* paths[] = { path.c_str() };
+        LoadOne(name.c_str(), paths, 1);
+    }
+}
+
 DWORD WINAPI LoadPlugins(LPVOID)
 {
     // SlopGuide first, delayed so the dashboard's first frames draw cleanly.
@@ -170,17 +250,8 @@ DWORD WINAPI LoadPlugins(LPVOID)
                                           "game:\\SlopGuide.xex" };
     LoadOne("SlopGuide.xex", kGuide, sizeof(kGuide) / sizeof(kGuide[0]));
 
-    // Xbdm, so the network comes up for staging.
     Sleep(2000);
-    static const char* const kXbdm[] = { "usb:\\Xbdm.xex" };
-    LoadOne("Xbdm.xex", kXbdm, sizeof(kXbdm) / sizeof(kXbdm[0]));
-
-    // JRPC2 and 360Sync, a bit later still (they're not needed at boot).
-    Sleep(4000);
-    static const char* const kJRPC[] = { "usb:\\JRPC2.xex" };
-    LoadOne("JRPC2.xex", kJRPC, sizeof(kJRPC) / sizeof(kJRPC[0]));
-    static const char* const k360Sync[] = { "usb:\\Apps\\360Sync\\360Sync.xex" };
-    LoadOne("360Sync.xex", k360Sync, sizeof(k360Sync) / sizeof(k360Sync[0]));
+    LoadLaunchIniPlugins();
     return 0;
 }
 
