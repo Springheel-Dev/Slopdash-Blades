@@ -853,6 +853,44 @@ void SetLibraryScope(LibraryScope scope)
         (unsigned)g_games.size(), (unsigned)g_all.size());
 }
 
+std::vector<CacheTitleUpdate> CacheTitleUpdates(unsigned titleId)
+{
+    std::vector<CacheTitleUpdate> out;
+    static const char* const kDrives[] = { "hdd:", "usb:" };
+    for (int d = 0; d < 2; d++)
+    {
+        std::string cache = std::string(kDrives[d]) + "\\Cache";
+        WIN32_FIND_DATAA fd;
+        HANDLE f = FindFirstFileA((cache + "\\TU_*").c_str(), &fd);
+        if (f == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+            std::string path = cache + "\\" + fd.cFileName;
+            HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+            if (h == INVALID_HANDLE_VALUE)
+                continue;
+            unsigned char head[0x1000];
+            DWORD got = 0;
+            BOOL ok = ReadFile(h, head, sizeof(head), &got, NULL);
+            CloseHandle(h);
+            library::TitleUpdate u;
+            if (!ok || !library::ReadTitleUpdate(head, got, u) || u.titleId != titleId)
+                continue;
+            CacheTitleUpdate c;
+            c.path = path;
+            c.mediaId = u.mediaId;
+            c.number = u.number;
+            c.size = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            out.push_back(c);
+        } while (FindNextFileA(f, &fd));
+        FindClose(f);
+    }
+    return out;
+}
+
 void SetLibraryCategory(const std::string& id)
 {
     g_category = id;
