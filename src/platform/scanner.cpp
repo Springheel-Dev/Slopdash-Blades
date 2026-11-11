@@ -11,6 +11,7 @@
 #include "platform/categories.h"
 #include "platform/fetcher.h"
 #include "platform/log.h"
+#include "platform/xefu.h"
 
 namespace {
 
@@ -762,6 +763,10 @@ void ScanLibrary()
 
 void StartupLibrary()
 {
+    // An Original Xbox game launched with its own emulator version (launcher.cpp):
+    // the console-wide one back in place now the dashboard is running again.
+    if (xefu::Mount())
+        xefu::RestoreAfterLaunch();
     std::vector<library::Game> found;
     DWORD t0 = GetTickCount();
     if (!LoadLibraryCache(found))

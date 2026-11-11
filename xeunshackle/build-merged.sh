@@ -90,7 +90,7 @@ SLOP=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/
       src/platform/retroachievements.cpp src/core/trainer.cpp src/core/json.cpp src/platform/fetcher.cpp
       src/core/http.cpp src/core/catalog.cpp src/platform/launcher.cpp src/platform/profiles.cpp
       src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp
-      src/platform/library_settings.cpp src/platform/categories.cpp src/platform/blade_colours.cpp src/platform/music.cpp
+      src/platform/library_settings.cpp src/platform/categories.cpp src/platform/xefu.cpp src/platform/blade_colours.cpp src/platform/music.cpp
       src/core/musiclib.cpp src/platform/videos.cpp src/platform/movie.cpp src/platform/storage.cpp
       src/platform/shotcache.cpp)
 sobjs=()
