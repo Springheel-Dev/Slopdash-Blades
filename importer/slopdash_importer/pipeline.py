@@ -33,6 +33,8 @@ if not FROZEN:
 import xexres  # noqa: E402
 import xzp  # noqa: E402
 
+from . import usb  # noqa: E402
+
 
 def bundled(*parts):
     return os.path.join(BUNDLE, *parts) if FROZEN else None
@@ -146,6 +148,7 @@ class Build:
                  ("Building the five-blade tab strip", self.tab_strip),
                  ("Packing the Blades theme", self.pack_blades),
                  ("Building the 1888 Guide", self.guide),
+                 ("Adding 360Sync", self.sync360),
                  ("Listing what was built", self.listing)]
         clear_workspace(self.work)
         os.makedirs(self.root)
@@ -163,6 +166,20 @@ class Build:
                 raise BuildError("the SlopDash release has no %s (%s)" % (name, self.release))
             shutil.copyfile(src, os.path.join(self.root, name))
             self.log("    %s" % name)
+
+    def sync360(self):
+        """360Sync (the PC file transfer tool's console side, a DashLaunch
+        plugin) into \\Apps\\360Sync with its settings file. A stick's own
+        360Sync.ini is kept when copying (usb.copy_tree): its login stays."""
+        folder = os.path.join(self.stage, "Apps", "360Sync")
+        names = ("360Sync.xex", "360Sync.ini")
+        if not all(os.path.exists(os.path.join(self.release, n)) for n in names):
+            self.log("    360Sync not shipped with this importer: skipped")
+            return
+        os.makedirs(folder, exist_ok=True)
+        for n in names:
+            shutil.copyfile(os.path.join(self.release, n), os.path.join(folder, n))
+            self.log("    Apps\\360Sync\\%s" % n)
 
     def upgrade(self):
         mods = os.path.join(self.work, "modules")
