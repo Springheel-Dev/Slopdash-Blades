@@ -7,6 +7,7 @@
 #include "platform/log.h"
 #include "platform/settings.h"
 #include "platform/trainers.h"
+#include "platform/xefu.h"
 
 namespace {
 
@@ -51,6 +52,18 @@ void LaunchGame(const library::Game& g)
     std::wstring why;
     if (g.titleId && !trainers::LoadFor(g.titleId, why))
         console::Notify(why, true);
+    // An Original Xbox game with its own emulator version (Game Settings >
+    // Emulator Version, or XefuSwitch): that version put in place first; the
+    // console-wide one goes back when SlopDash next starts (xefu::RestoreAfterLaunch).
+    if (g.kind == library::kXboxOriginal && g.titleId)
+    {
+        std::string xwhy;
+        bool switched = xefu::PrepareLaunch(g.titleId, xwhy);
+        Log("launch: xefu %s%s", switched ? "switched to " : "unchanged",
+            switched ? xefu::Current().c_str() : xwhy.c_str());
+        if (!xwhy.empty())
+            console::Notify(L"Emulator Version Not Set. Game Starts Anyway", true);
+    }
     if (EndsWith(g.path, ".xex") || EndsWith(g.path, ".xbe"))
     {
         // An extracted game: the loader starts the executable itself (an

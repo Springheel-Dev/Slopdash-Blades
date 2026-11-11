@@ -18,6 +18,7 @@
 #include "platform/fetcher.h"
 #include "platform/launcher.h"
 #include "platform/categories.h"
+#include "platform/xefu.h"
 #include "platform/library_settings.h"
 #include "platform/net.h"
 #include "platform/profiles.h"

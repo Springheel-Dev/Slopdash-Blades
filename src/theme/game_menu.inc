@@ -1401,13 +1401,87 @@ std::string GameFolder(const library::Game& g)
 }
 
 // --- Game Settings: rename, delete -------------------------------------------------------
+// --- Game Settings > Emulator Version (Original Xbox games) ---------------------------
+// Which version of the console's Original Xbox emulator (xefu) this game uses:
+// the console-wide one, or its own (platform/xefu.h, shared with XefuSwitch).
+// Put in place when the game launches (launcher.cpp).
+class EmulatorVersionScreen : public ListScreen
+{
+public:
+    EmulatorVersionScreen(unsigned tid, const std::wstring& name) : m_tid(tid), m_name(name), m_ready(false)
+    {
+        // The originals backed up first (once): the versions are read from the backup.
+        std::string why;
+        m_ready = xefu::Mount() && xefu::Check(why) == xefu::kReady && xefu::EnsureBackup(why);
+        m_why = Widen(why);
+    }
+    const wchar_t* Header() { return L"Emulator Version"; }
+    const wchar_t* CurrentHeading() { return L"This Game Uses"; }
+    std::wstring Current()
+    {
+        std::string c = xefu::GameChoice(m_tid);
+        return c.empty() ? L"Console-wide version" : Widen(c.substr(0, c.size() - 4));
+    }
+    void Rebuild()
+    {
+        m_versions.clear();
+        items.clear();
+        if (!m_ready)
+        {
+            items.push_back(L"Not Available");
+            return;
+        }
+        m_versions.push_back("");
+        std::vector<std::string> v = xefu::Versions();
+        m_versions.insert(m_versions.end(), v.begin(), v.end());
+        for (size_t i = 0; i < m_versions.size(); i++)
+            items.push_back(m_versions[i].empty() ? L"Console-Wide Version"
+                                                  : Widen(m_versions[i].substr(0, m_versions[i].size() - 4)));
+    }
+    bool Tickboxes() { return m_ready; }
+    int Ticked(int i)
+    {
+        if (i < 0 || i >= (int)m_versions.size())
+            return -1;
+        return m_versions[i] == xefu::GameChoice(m_tid) ? 1 : 0;
+    }
+    std::wstring About(int i)
+    {
+        if (!m_ready)
+            return (m_why.empty() ? std::wstring(L"The console's backward compatibility pack (its Compatibility "
+                                                  L"folder) isn't there.")
+                                  : m_why) +
+                   L"\r\n\r\nOriginal Xbox games run under the console's emulator, which comes in several "
+                   L"versions.";
+        if (i <= 0)
+            return L"The game uses whichever version the whole console is set to (XefuSwitch sets that).";
+        return L"The game always uses " + items[i] + L". SlopDash puts it in place when it launches the game, "
+                                                    L"and the console-wide version back after.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (!m_ready || i < 0 || i >= (int)m_versions.size())
+            return;
+        xefu::SetGameChoice(m_tid, m_versions[i]);
+        Log("xefu: %08X -> %s", m_tid, m_versions[i].empty() ? "console-wide" : m_versions[i].c_str());
+        g_generation++;
+        SetStatus(scene, m_name + L" uses " + (i ? items[i] : std::wstring(L"the console-wide version")) + L".");
+    }
+
+private:
+    unsigned m_tid;
+    std::wstring m_name, m_why;
+    bool m_ready;
+    std::vector<std::string> m_versions;
+};
+
 class GameSettingsScreen : public ListScreen
 {
 public:
     GameSettingsScreen(unsigned tid, const std::wstring& name, const std::string& path, const std::string& folder,
-                       bool executable)
+                       bool executable, bool original = false)
         : m_tid(tid), m_name(name), m_path(path), m_folder(folder), m_executable(executable), m_typing(false),
-          m_deleted(false), m_asking(false)
+          m_deleted(false), m_asking(false), m_original(original)
     {
         memset(&m_ov, 0, sizeof(m_ov));
         memset(&m_boxOv, 0, sizeof(m_boxOv));
@@ -1432,9 +1506,13 @@ public:
         items.push_back(L"Restore Original Name");
         items.push_back(categories::IsHidden(Game()) ? L"Show Game" : L"Hide Game");
         items.push_back(L"Delete Game");
+        if (m_original)
+            items.push_back(L"Emulator Version");
     }
     std::wstring About(int i)
     {
+        if (i == 4)
+            return L"Choose which version of the console's Original Xbox emulator this game runs under.";
         if (i == 0)
             return L"Give the game the name the library shows. Its files aren't changed.";
         if (i == 1)
@@ -1472,6 +1550,8 @@ public:
             SetStatus(scene, hide ? L"Hidden. Library Settings > Hidden Titles shows it again."
                                   : L"Shown in the library again.");
         }
+        else if (i == 4 && m_original)
+            OpenListScreen(scene, new EmulatorVersionScreen(m_tid, m_name));
         else if (i == 3 && !m_asking)
         {
             // Are you sure? (the console's own Yes / No box, No highlighted)
@@ -1549,7 +1629,7 @@ private:
     unsigned m_tid;
     std::wstring m_name;
     std::string m_path, m_folder;
-    bool m_executable, m_typing, m_deleted, m_asking;
+    bool m_executable, m_typing, m_deleted, m_asking, m_original;
     XOVERLAPPED m_ov, m_boxOv;
     MESSAGEBOX_RESULT m_box;
     std::wstring m_boxText;
@@ -1572,6 +1652,7 @@ public:
         m_path = g.path;
         m_folder = GameFolder(g);
         m_place = g.place;
+        m_original = g.kind == library::kXboxOriginal;
         m_executable = m_path.size() > 4 && (!_stricmp(m_path.c_str() + m_path.size() - 4, ".xex") ||
                                              !_stricmp(m_path.c_str() + m_path.size() - 4, ".xbe"));
         if (m_place == kPlaceGames)
@@ -1671,7 +1752,9 @@ public:
         case kUpdates: next = new ContentScreen(m_tid, kUpdatesKind); break;
         case kTrainers: next = new TrainersScreen(m_tid); break;
         case kFiles: next = new FilesScreen(m_folder); break;
-        case kSettings: next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable); break;
+        case kSettings:
+            next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable, m_original);
+            break;
         default: break;
         }
         if (next)
@@ -1684,7 +1767,7 @@ private:
     int m_place;
     std::wstring m_name, m_kind;
     std::string m_path, m_folder;
-    bool m_executable;
+    bool m_executable, m_original;
     std::vector<Action> m_actions;
     std::vector<HXUIOBJ> m_preview;
 };
