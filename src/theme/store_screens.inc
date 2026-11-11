@@ -66,9 +66,18 @@ HRESULT OpenRepos(HXUIOBJ from);
 class ShelfScreen : public ListScreen
 {
 public:
-    ShelfScreen(store::Shelf shelf) : m_shelf(shelf), m_seen(0), m_previewed(-2)
+    ShelfScreen(store::Shelf shelf, const std::wstring& select = L"") : m_shelf(shelf), m_seen(0), m_previewed(-2),
+                                                                        m_select(select)
     {
         store::LoadShelf(shelf);
+    }
+    // (opened from the Marketplace's featured banner: that item highlighted)
+    int Initial()
+    {
+        for (size_t i = 0; i < m_state.items.size() && !m_select.empty(); i++)
+            if (m_state.items[i].title == m_select)
+                return (int)i;
+        return 0;
     }
     const wchar_t* Header() { return store::ShelfName(m_shelf); }
     const wchar_t* CurrentHeading() { return L"Available"; }
@@ -206,6 +215,7 @@ private:
     unsigned m_seen;
     Confirm m_confirm;
     int m_previewed;                // the item last shown (-2 none yet)
+    std::wstring m_select;          // the item to highlight first ("" the first)
 };
 
 // --- Active Downloads ------------------------------------------------------------

@@ -20,6 +20,7 @@ struct PresetInfo
 };
 
 const PresetInfo kPresets[] = {
+    { "favourites", L"Favourites", false },
     { "xbla", L"Xbox Live Arcade", true },
     { "original", L"Original Xbox", true },
     { "kinect", L"Kinect", false },
@@ -173,6 +174,17 @@ bool SetMember(const std::string& id, const library::Game& g, bool in)
 }
 
 const char* const kHidden = "hidden";
+const char* const kFavourites = "favourites";
+
+bool IsFavourite(const library::Game& g)
+{
+    return Has(kFavourites, g);
+}
+
+bool SetFavourite(const library::Game& g, bool favourite)
+{
+    return SetMember(kFavourites, g, favourite);
+}
 
 bool IsHidden(const library::Game& g)
 {

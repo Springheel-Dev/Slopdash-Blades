@@ -1641,7 +1641,8 @@ class GameMenuScreen : public ListScreen
 {
 public:
     // The menu's entries (an app or emulator has no achievements, saves...).
-    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings, kUpdates };
+    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings, kUpdates,
+                  kFavourite };
 
     GameMenuScreen(int game) : m_game(game)
     {
@@ -1657,14 +1658,15 @@ public:
                                              !_stricmp(m_path.c_str() + m_path.size() - 4, ".xbe"));
         if (m_place == kPlaceGames)
         {
-            static const Action kGame[] = { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kUpdates, kTrainers,
-                                            kFiles, kSettings };
-            m_actions.assign(kGame, kGame + 9);
+            static const Action kGame[] = { kLaunch, kFavourite, kAchievements, kScreenshots, kSaves, kContent,
+                                            kUpdates, kTrainers, kFiles, kSettings };
+            m_actions.assign(kGame, kGame + 10);
         }
         else
         {
             // (renaming goes by title ID, which homebrew shares: only with one of its own)
             m_actions.push_back(kLaunch);
+            m_actions.push_back(kFavourite);
             m_actions.push_back(kFiles);
             if (m_tid)
                 m_actions.push_back(kSettings);
@@ -1681,9 +1683,11 @@ public:
         items.clear();
         static const wchar_t* const kItems[] = { L"Launch Game", L"Achievements", L"Screenshots", L"Saved Games",
                                                  L"Downloadable Content", L"Trainers", L"File Manager",
-                                                 L"Game Settings", L"Title Updates" };
+                                                 L"Game Settings", L"Title Updates", NULL };
         for (size_t i = 0; i < m_actions.size(); i++)
-            items.push_back(m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
+            items.push_back(m_actions[i] == kFavourite
+                                ? (categories::IsFavourite(Entry()) ? L"Remove from Favourites" : L"Add to Favourites")
+                            : m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
                             : m_place != kPlaceGames && m_actions[i] == kSettings ? L"Settings"
                                                                                    : kItems[m_actions[i]]);
     }
@@ -1697,6 +1701,8 @@ public:
             L"This game's title updates, in Content or the Cache folder." };
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
+        if (m_actions[i] == kFavourite)
+            return L"Favourites come first in the library, and LB / RB shows them on their own.";
         if (m_place != kPlaceGames)
         {
             const wchar_t* what = m_place == kPlaceApps ? L"application" : L"emulator";
@@ -1742,6 +1748,15 @@ public:
                 LaunchGame(games[at]);
             return;
         }
+        if (m_actions[i] == kFavourite)
+        {
+            bool fav = !categories::IsFavourite(Entry());
+            categories::SetFavourite(Entry(), fav);
+            Log("game %08X %s favourites", m_tid, fav ? "added to" : "removed from");
+            g_generation++;
+            SetStatus(scene, fav ? L"Added to Favourites." : L"Removed from Favourites.");
+            return;
+        }
         ListScreen* next = NULL;
         switch (m_actions[i])
         {
@@ -1762,6 +1777,14 @@ public:
     }
 
 private:
+    // This entry, as the categories know it (its title ID and location).
+    library::Game Entry() const
+    {
+        library::Game g;
+        g.titleId = m_tid;
+        g.path = m_path;
+        return g;
+    }
     int m_game;
     unsigned m_tid;
     int m_place;

@@ -1,5 +1,6 @@
 // Library categories: ways to narrow a library to some of its titles, cycled
-// with LB/RB inside it. Presets fill themselves from what the scan knows
+// with LB/RB inside it. Favourites (first) holds the titles marked in a
+// game's menu; they also come first in every library. Presets fill themselves from what the scan knows
 // (Xbox Live Arcade, Original Xbox, Emulators); Kinect and the user's own are
 // the titles ticked for them. Kept in game:\SlopDash.ini:
 //   library.category.<id>.hidden = 1      (left out of the LB/RB cycle)
@@ -17,7 +18,7 @@ namespace categories {
 
 struct Category
 {
-    std::string id;         // "xbla", "original", "kinect", "emulators", or "c<n>"
+    std::string id;         // "favourites", "xbla", "original", "kinect", "emulators", or "c<n>"
     std::wstring name;
     bool automatic;         // filled from the scan; its titles can't be ticked
     bool custom;            // the user's own: renamed and deleted
@@ -45,6 +46,12 @@ bool SetShown(const std::string& id, bool shown);
 extern const char* const kHidden;
 bool IsHidden(const library::Game& g);
 bool SetHidden(const library::Game& g, bool hidden);
+
+// Favourites: a ticked category of their own (id "favourites"), marked from
+// a game's menu, listed first in every library.
+extern const char* const kFavourites;
+bool IsFavourite(const library::Game& g);
+bool SetFavourite(const library::Game& g, bool favourite);
 
 // Bumped by every change above and below: an open library shows it.
 unsigned Generation();

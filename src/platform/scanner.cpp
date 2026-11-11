@@ -429,13 +429,17 @@ void ApplyScope()
         members = categories::Members(g_category);
     // Hidden titles (Game Settings > Hide Game) are in no library.
     std::vector<std::string> hidden = categories::Members(categories::kHidden);
-    for (size_t i = 0; i < g_all.size(); i++)
-        if ((g_category.empty() ? InScope(g_all[i]) : categories::Matches(g_category, g_all[i], members)) &&
-            !(hidden.size() && categories::Matches(categories::kHidden, g_all[i], hidden)))
-        {
-            g_games.push_back(g_all[i]);
-            g_allIndex.push_back(i);
-        }
+    // Favourites first (each part still by name), then the rest.
+    std::vector<std::string> favourites = categories::Members(categories::kFavourites);
+    for (int pass = favourites.empty() ? 1 : 0; pass < 2; pass++)
+        for (size_t i = 0; i < g_all.size(); i++)
+            if ((g_category.empty() ? InScope(g_all[i]) : categories::Matches(g_category, g_all[i], members)) &&
+                !(hidden.size() && categories::Matches(categories::kHidden, g_all[i], hidden)) &&
+                (favourites.empty() || categories::Matches(categories::kFavourites, g_all[i], favourites) == (pass == 0)))
+            {
+                g_games.push_back(g_all[i]);
+                g_allIndex.push_back(i);
+            }
 }
 
 // --- Pictures from elsewhere ------------------------------------

@@ -2230,6 +2230,13 @@ HRESULT OpenStoreShelf(HXUIOBJ from, int shelf)
     return OpenListScreen(from, new storeui::ShelfScreen((store::Shelf)shelf));
 }
 
+HRESULT OpenStoreItem(HXUIOBJ from, int shelf, const wchar_t* title)
+{
+    if (shelf < 0 || shelf >= store::kShelfCount)
+        return E_INVALIDARG;
+    return OpenListScreen(from, new storeui::ShelfScreen((store::Shelf)shelf, title));
+}
+
 HRESULT OpenStoreDownloads(HXUIOBJ from)
 {
     return storeui::OpenDownloads(from);
