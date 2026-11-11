@@ -1702,7 +1702,7 @@ public:
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
         if (m_actions[i] == kFavourite)
-            return L"Favourites come first in the library, and LB / RB shows them on their own.";
+            return L"Favourites come first in the library.";
         if (m_place != kPlaceGames)
         {
             const wchar_t* what = m_place == kPlaceApps ? L"application" : L"emulator";

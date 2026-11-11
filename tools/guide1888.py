@@ -1034,6 +1034,11 @@ GAMERCARD_ROWS = {
                             ("viewReputationButton", "View Rep"), ("gamerPreferencesButton", "Game Defaults"),
                             ("signInPreferencesButton", "Sign-in Preferences"),
                             ("accountSecurityButton", "Account Security"), ("fitnessButton", "Manage Exercise Info"))}
+# 17559's own rows, with nothing like them in 1888 (its gamer card opened Edit
+# Gamer Profile: gp#808's rows are Gamer Picture, Motto, Gamer Zone, Gamertag,
+# Privacy Settings): hidden at the user's word, 2026-11-11.
+GAMERCARD_17559_ONLY = {"gamerPreferencesButton", "signInPreferencesButton", "fitnessButton",
+                        "accountSecurityButton", "viewReputationButton"}
 
 
 def gamercard_scene(root):
@@ -1055,7 +1060,11 @@ def gamercard_scene(root):
     for old, new in groups.items():
         g = find_id(root, old)
         template = g["children"][0]
-        rows = GAMERCARD_ROWS[new]
+        # 17559's code looks every button up, so all are made; those 1888 had
+        # nothing like (GAMERCARD_17559_ONLY) are hidden, disabled and out of
+        # the up / down chain, the rest close up.
+        rows = [r for r in GAMERCARD_ROWS[new] if r[0] not in GAMERCARD_17559_ONLY]
+        hidden = [r for r in GAMERCARD_ROWS[new] if r[0] in GAMERCARD_17559_ONLY]
         kids = []
         for n, (rid, text) in enumerate(rows):
             b = copy.deepcopy(template)
@@ -1066,6 +1075,12 @@ def gamercard_scene(root):
                 b["props"]["NavUp"] = rows[n - 1][0]
             if n + 1 < len(rows):
                 b["props"]["NavDown"] = rows[n + 1][0]
+            kids.append(b)
+        for rid, text in hidden:
+            b = copy.deepcopy(template)
+            b["props"].update(Id=rid, Text=text, Position=("V", 0.0, 0.0, 0.0), Show=False, Enabled=False)
+            b["props"].pop("NavUp", None)
+            b["props"].pop("NavDown", None)
             kids.append(b)
         g["children"] = kids
         g["props"].update(Id=new, Height=45.0 * len(rows) + 2.0, DefaultFocus="viewGamesButton")

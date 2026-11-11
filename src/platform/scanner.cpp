@@ -966,6 +966,13 @@ void ReapplyLibraryCategory()
     if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
         g_category.clear();
     ApplyScope();
+    // A category emptied (its last favourite removed): the whole library again,
+    // as LB / RB only offers categories with titles in them.
+    if (!g_category.empty() && g_games.empty())
+    {
+        g_category.clear();
+        ApplyScope();
+    }
 }
 
 const std::vector<library::Game>& AllGames()
