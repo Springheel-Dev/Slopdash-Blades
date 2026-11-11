@@ -36,8 +36,14 @@ for name in TOOL_DATA:
     args += ["--add-data", os.path.join(TOOLS, name) + SEP + "."]
 for path in sources.ART:
     args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "art"]
-for name in ("SlopDash.xex", "SlopGuide.xex", "XeDash.xex"):
+for name in ("SlopDash.xex", "SlopGuide.xex"):
     args += ["--add-data", os.path.join(RELEASE, name) + SEP + "release"]
+# Carried when the release folder has them (the pipeline skips each step without).
+for name in ("XeDash.xex", "360Sync.xex", "360Sync.ini"):
+    if os.path.exists(os.path.join(RELEASE, name)):
+        args += ["--add-data", os.path.join(RELEASE, name) + SEP + "release"]
+    else:
+        print("build_exe: %s not in %s: left out" % (name, RELEASE))
 for m in HIDDEN:
     args += ["--hidden-import", m]
 PyInstaller.__main__.run(args)

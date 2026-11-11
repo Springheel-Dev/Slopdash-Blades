@@ -10,6 +10,11 @@ import string
 
 DEFAULT_LINE = r"Default = Usb:\Apps\SlopDash\SlopDash.xex"
 GUIDE_PATH = r"Usb:\Apps\SlopDash\SlopGuide.xex"
+SYNC_PATH = r"Usb:\Apps\360Sync\360Sync.xex"
+
+# Files the stick's own copy of is kept (the user's settings): the staged one
+# goes in only where there's none.
+KEEP_IF_THERE = ("launch.ini", os.path.join("Apps", "360Sync", "360Sync.ini").lower())
 
 
 class Drive:
@@ -69,15 +74,15 @@ def sha1(path):
 def copy_tree(stage, target, log=print, progress=None):
     """Everything under stage copied to target (the stick's root), each file
     read back and compared. How many files. Raises OSError on a mismatch.
-    A launch.ini the stick already has is kept: the staged one (XeUnshackle's)
-    goes in only on a stick without one."""
+    A launch.ini or 360Sync.ini the stick already has is kept (KEEP_IF_THERE):
+    the staged one goes in only on a stick without one."""
     files = [(d, n) for d, _, ns in os.walk(stage) for n in ns]
     for i, (d, n) in enumerate(files):
         src = os.path.join(d, n)
         rel = os.path.relpath(src, stage)
         dst = os.path.join(target, rel)
-        if rel.lower() == "launch.ini" and os.path.exists(dst):
-            log("    launch.ini: the stick's own kept")
+        if rel.lower() in KEEP_IF_THERE and os.path.exists(dst):
+            log("    %s: the stick's own kept" % rel)
             continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)
@@ -135,10 +140,12 @@ def launch_ini_advice(root):
                 "the homebrew dashboard to:\n\n  Usb:\\Apps\\SlopDash\\SlopDash.xex\n\n"
                 "Keep this stick plugged in: SlopDash and its themes are on it.")
     text = read_launch_ini(root)
+    sync = os.path.exists(os.path.join(root, "Apps", "360Sync", "360Sync.xex"))
     if text is None:
         return ("There's no launch.ini here yet. XeUnshackle comes with one: copy it to the stick's root, "
-                "then set these two lines in it (or make a new text file called launch.ini with just these):\n\n"
-                "  [Paths]\n  %s\n\n  [Plugins]\n  plugin1 = %s\n" % (DEFAULT_LINE, GUIDE_PATH))
+                "then set these lines in it (or make a new text file called launch.ini with just these):\n\n"
+                "  [Paths]\n  %s\n\n  [Plugins]\n  plugin1 = %s\n%s" %
+                (DEFAULT_LINE, GUIDE_PATH, "  plugin2 = %s\n" % SYNC_PATH if sync else ""))
     lines = []
     # (each match on its own line: an empty "Default =" mustn't take the next one)
     m = re.search(r"(?im)^[ \t]*Default[ \t]*=[ \t]*([^\r\n]*)", text)
@@ -164,7 +171,20 @@ def launch_ini_advice(root):
         free = [n for n in range(1, 6) if n not in used]
         if free:
             lines.append("In [Plugins], add:\n  plugin%d = %s" % (free[0], GUIDE_PATH))
+            plugins[free[0]] = GUIDE_PATH       # (taken: 360Sync's line goes after)
         else:
             lines.append("In [Plugins], all five plugin lines are used: replace one with:\n  plugin5 = %s"
                          % GUIDE_PATH)
+    # 360Sync (the PC file transfer tool), when the importer put it on the stick.
+    if sync:
+        if any("360sync.xex" in v.lower() for v in plugins.values()):
+            lines.append("360Sync is already a plugin.")
+        else:
+            free = [n for n in range(1, 6) if not plugins.get(n)]
+            if free:
+                lines.append("For 360Sync (PC file transfers), in [Plugins], add:\n  plugin%d = %s"
+                             % (free[0], SYNC_PATH))
+            else:
+                lines.append("For 360Sync (PC file transfers), all five plugin lines are used: replace one "
+                             "you don't need with:\n  plugin5 = %s" % SYNC_PATH)
     return "\n\n".join(lines)

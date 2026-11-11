@@ -35,6 +35,8 @@ if not FROZEN:
 import xexres  # noqa: E402
 import xzp  # noqa: E402
 
+from . import usb  # noqa: E402
+
 
 def bundled(*parts):
     return os.path.join(BUNDLE, *parts) if FROZEN else None
@@ -157,6 +159,7 @@ class Build:
                  ("Building the five-blade tab strip", self.tab_strip),
                  ("Packing the Blades theme", self.pack_blades),
                  ("Building the 1888 Guide", self.guide),
+                 ("Adding 360Sync", self.sync360),
                  ("Fetching XeUnshackle and swapping in XeDash", self.xeunshackle),
                  ("Listing what was built", self.listing)]
         clear_workspace(self.work)
@@ -175,6 +178,20 @@ class Build:
                 raise BuildError("the SlopDash release has no %s (%s)" % (name, self.release))
             shutil.copyfile(src, os.path.join(self.root, name))
             self.log("    %s" % name)
+
+    def sync360(self):
+        """360Sync (the PC file transfer tool's console side, a DashLaunch
+        plugin) into \\Apps\\360Sync with its settings file. A stick's own
+        360Sync.ini is kept when copying (usb.copy_tree): its login stays."""
+        folder = os.path.join(self.stage, "Apps", "360Sync")
+        names = ("360Sync.xex", "360Sync.ini")
+        if not all(os.path.exists(os.path.join(self.release, n)) for n in names):
+            self.log("    360Sync not shipped with this importer: skipped")
+            return
+        os.makedirs(folder, exist_ok=True)
+        for n in names:
+            shutil.copyfile(os.path.join(self.release, n), os.path.join(folder, n))
+            self.log("    Apps\\360Sync\\%s" % n)
 
     def upgrade(self):
         mods = os.path.join(self.work, "modules")
@@ -279,10 +296,18 @@ class Build:
         if os.path.exists(ini_path):
             with open(ini_path, "rb") as f:
                 ini = f.read().decode("latin-1").splitlines(keepends=True)
+            # 360Sync (when it's on the stick) in the first empty plugin line.
+            want_sync = os.path.exists(os.path.join(self.stage, "Apps", "360Sync", "360Sync.xex")) and \
+                not any("360sync.xex" in line.lower() for line in ini)
             out = []
             for line in ini:
+                bare = line.strip().lower().replace(" ", "")
                 if line.lstrip().lower().startswith("default"):
                     out.append("Default = Usb:\\Apps\\SlopDash\\SlopDash.xex\n")
+                elif want_sync and bare.startswith("plugin") and bare.endswith("=") and bare[6:-1].isdigit():
+                    out.append("%s = %s\n" % (line.split("=")[0].strip(), usb.SYNC_PATH))
+                    want_sync = False
+                    self.log("    launch.ini: %s -> 360Sync" % line.split("=")[0].strip())
                 else:
                     out.append(line)
             with open(ini_path, "wb") as f:
