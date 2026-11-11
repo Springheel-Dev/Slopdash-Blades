@@ -36,7 +36,7 @@ for name in TOOL_DATA:
     args += ["--add-data", os.path.join(TOOLS, name) + SEP + "."]
 for path in sources.ART:
     args += ["--add-data", os.path.join(REPO, *path.split("/")) + SEP + "art"]
-for name in ("SlopDash.xex", "SlopGuide.xex"):
+for name in ("SlopDash.xex", "SlopGuide.xex", "XeDash.xex"):
     args += ["--add-data", os.path.join(RELEASE, name) + SEP + "release"]
 for m in HIDDEN:
     args += ["--hidden-import", m]
