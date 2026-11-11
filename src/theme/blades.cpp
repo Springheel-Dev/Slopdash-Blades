@@ -17,6 +17,7 @@
 #include "platform/resources.h"
 #include "platform/fetcher.h"
 #include "platform/launcher.h"
+#include "platform/categories.h"
 #include "platform/library_settings.h"
 #include "platform/net.h"
 #include "platform/profiles.h"
@@ -389,6 +390,7 @@ const wchar_t* KindText(library::Kind k)
 }
 
 bool ViewKey(HXUIOBJ list, DWORD key);     // library_views.inc
+bool LibraryCategoryKey(HXUIOBJ from, DWORD key);   // (below)
 
 HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
@@ -398,6 +400,11 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         g_iconPaths.clear();                    // the list may be another scope's now
         size_t shown = 0;
         TakeLibraryReplaced(shown);             // (a new list counts afresh)
+    }
+    if (msg->dwMessage == XM_KEYDOWN && LibraryCategoryKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
+    {
+        msg->bHandled = TRUE;
+        return S_OK;
     }
     if (msg->dwMessage == XM_KEYDOWN && ViewKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
     {
@@ -690,8 +697,15 @@ void ShowEmptyLibrary(HXUIOBJ scene)
     if (HXUIOBJ totals = Descendant(scene, L"lblTotals"))
         XuiControlSetText(totals, L"");
     HXUIOBJ line = Ensure(scene, L"rdEmpty", L"XuiLabel", L"XuiLabelCenterJustify", 132, 290, 855, 75);
-    if (line)
-        XuiControlSetText(line, BackgroundScanBusy() ? L"Searching for games..." : kWhy[CurrentLibraryScope()]);
+    if (!line)
+        return;
+    categories::Category c;
+    if (BackgroundScanBusy())
+        XuiControlSetText(line, L"Searching for games...");
+    else if (categories::Find(CurrentLibraryCategory(), c))
+        XuiControlSetText(line, (L"Nothing in " + c.name + L".").c_str());
+    else
+        XuiControlSetText(line, kWhy[CurrentLibraryScope()]);
 }
 
 void ShowSelectedGame(HXUIOBJ scene, int item)
@@ -731,6 +745,7 @@ void ShowSelectedGame(HXUIOBJ scene, int item)
     }
 }
 
+void ShowLibraryHeader(HXUIOBJ scene, bool launchView);     // (below)
 #include "theme/library_views.inc"
 
 const DWORD kRefreshTimer = 0x52465348;    // "RFSH"
@@ -785,6 +800,103 @@ void RefreshLibrary(HXUIOBJ scene, bool rescan = true, int shown = 0)
         ApplyView(scene);                       // the view shows the new list
 }
 
+// --- Categories: LB/RB in the library -----------------------------------------------
+// The library as opened (its scope), then each shown category with titles in
+// it (platform/categories.h), round and round. The header shows which.
+std::wstring g_libraryHeader;               // the scope's own header
+unsigned g_categoriesSeen = 0;              // categories::Generation() the open library shows
+
+// The header: the category's name, else the library's (Launch view: "Select a Game").
+void ShowLibraryHeader(HXUIOBJ scene, bool launchView)
+{
+    HXUIOBJ title = Child(scene, L"labTitle");
+    if (!title)
+        return;
+    categories::Category c;
+    if (categories::Find(CurrentLibraryCategory(), c))
+        XuiControlSetText(title, c.name.c_str());
+    else
+        XuiControlSetText(title, launchView ? L"Select a Game" : g_libraryHeader.c_str());
+}
+
+void ShowLibraryHeader(HXUIOBJ scene)
+{
+    ShowLibraryHeader(scene, g_lv.scene == scene && g_lv.id == "launch");
+}
+
+void CycleLibraryCategory(HXUIOBJ scene, int dir)
+{
+    std::vector<std::string> cycle(1, std::string());
+    std::vector<categories::Category> all = categories::All();
+    const std::vector<library::Game>& games = AllGames();
+    std::vector<std::string> hidden = categories::Members(categories::kHidden);
+    for (size_t i = 0; i < all.size(); i++)
+    {
+        if (!all[i].shown)
+            continue;
+        std::vector<std::string> members = categories::Members(all[i].id);
+        for (size_t g = 0; g < games.size(); g++)
+            if (categories::Matches(all[i].id, games[g], members) &&
+                !categories::Matches(categories::kHidden, games[g], hidden))
+            {
+                cycle.push_back(all[i].id);
+                break;
+            }
+    }
+    HXUIOBJ totals = Descendant(scene, L"lblTotals");
+    if (cycle.size() == 1 && CurrentLibraryCategory().empty())
+    {
+        if (totals)
+            XuiControlSetText(totals, L"No Categories Yet");
+        return;
+    }
+    int cur = 0;
+    for (size_t i = 0; i < cycle.size(); i++)
+        if (cycle[i] == CurrentLibraryCategory())
+            cur = (int)i;
+    int n = (int)cycle.size();
+    int next = ((cur + dir) % n + n) % n;
+    HXUIOBJ list = Descendant(scene, L"listTitles");
+    int before = (int)Games().size();
+    SetLibraryCategory(cycle[next]);
+    g_iconPaths.clear();
+    int after = (int)Games().size();
+    if (list)
+    {
+        XuiListDeleteItems(list, 0, before);
+        XuiListInsertItems(list, 0, after);
+        if (after > 0)
+            XuiListSetCurSel(list, 0);
+    }
+    ShowLibraryHeader(scene);
+    if (after > 0)
+        ShowSelectedGame(scene, 0);
+    else
+        ShowEmptyLibrary(scene);
+    if (g_lv.scene == scene)
+        ApplyView(scene);
+}
+
+// LB/RB anywhere in the library: the category before or after. True if taken.
+bool LibraryCategoryKey(HXUIOBJ from, DWORD key)
+{
+    if (key != VK_PAD_LSHOULDER && key != VK_PAD_RSHOULDER)
+        return false;
+    HXUIOBJ scene = NULL;
+    for (HXUIOBJ p = from; p && !scene; XuiElementGetParent(p, &p))
+        if (Child(p, L"labTitle") && Descendant(p, L"listTitles"))
+            scene = p;
+    if (!scene)
+        return false;
+    static DWORD last = 0;
+    if (GetTickCount() - last > 150)        // (once a press, if it arrives twice)
+    {
+        last = GetTickCount();
+        CycleLibraryCategory(scene, key == VK_PAD_RSHOULDER ? 1 : -1);
+    }
+    return true;
+}
+
 // X: the highlighted game's menu (Launch Game, achievements, saves, DLC, trainers...).
 void OpenSelectedGameMenu(HXUIOBJ obj)
 {
@@ -805,12 +917,19 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         XuiSetTimer(obj, kSelectorTimer, 50);
         // The file's header is "My Arcade Games"; the same screen is also the
         // Played Games list (the whole library) and the Game Library (all but
-        // Arcade), opened from those buttons.
+        // Arcade), opened from those buttons. A category (LB/RB) shows its name.
         HXUIOBJ title = Child(obj, L"labTitle");
         static const wchar_t* const kHeaders[] = { L"Played Games", NULL, L"Game Library", L"Applications",
                                                    L"Emulators" };     // (LibraryScope order)
-        if (title && kHeaders[CurrentLibraryScope()])
-            XuiControlSetText(title, kHeaders[CurrentLibraryScope()]);
+        if (title)
+        {
+            if (kHeaders[CurrentLibraryScope()])
+                XuiControlSetText(title, kHeaders[CurrentLibraryScope()]);
+            LPCWSTR text = XuiControlGetText(title);
+            g_libraryHeader = text ? text : L"";
+            ShowLibraryHeader(obj);
+        }
+        g_categoriesSeen = categories::Generation();
         // The buttons: A
         // starts the game, X its menu (saves, DLC, trainers...), Back searches
         // the drives again (Refresh, on X before).
@@ -852,6 +971,15 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
             Log("library: scan paths changed; searching again");
             RefreshLibrary(obj);
         }
+        else if (categories::Generation() != g_categoriesSeen)
+        {
+            // Categories edited in Library Settings: the list as they are now.
+            g_categoriesSeen = categories::Generation();
+            int before = (int)Games().size();
+            ReapplyLibraryCategory();
+            RefreshLibrary(obj, false, before);
+            ShowLibraryHeader(obj);
+        }
         else if (LibraryViewStamp() != g_lv.stamp)
             ApplyView(obj);                     // a view or its options chosen in Library Settings
     }
@@ -864,6 +992,8 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         }
         msg->bHandled = TRUE;
     }
+    else if (msg->dwMessage == XM_KEYDOWN && LibraryCategoryKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
+        msg->bHandled = TRUE;
     else if (msg->dwMessage == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_X)
     {
         // In case the legend button doesn't turn X into its own press.

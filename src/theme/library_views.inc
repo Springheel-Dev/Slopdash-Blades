@@ -982,12 +982,12 @@ void BuildLaunch(HXUIOBJ scene)
         PrefetchStart(jobs, g_lv.sel >= 0 ? g_lv.sel : 0);
     }
     LaunchStep("built");
-    // The screen's header: "Select a Game" while it's this view.
-    if (HXUIOBJ head = Child(scene, L"labTitle"))
+    // The screen's header: "Select a Game" while it's this view (or the
+    // category's name, LB/RB).
+    if (Child(scene, L"labTitle"))
     {
-        LPCWSTR now = XuiControlGetText(head);
-        g_launch.header = now ? now : L"";
-        XuiControlSetText(head, L"Select a Game");
+        g_launch.header = L"set";
+        ShowLibraryHeader(scene, true);
     }
 }
 
@@ -1217,8 +1217,7 @@ bool LaunchAnimate(float k)
 void ClearLaunch()
 {
     if (g_launch.header.size() && g_lv.scene)
-        if (HXUIOBJ head = Child(g_lv.scene, L"labTitle"))
-            XuiControlSetText(head, g_launch.header.c_str());
+        ShowLibraryHeader(g_lv.scene, false);
     g_launch.header.clear();
     g_launch.rows.clear();
     g_launch.contentBox.clear();

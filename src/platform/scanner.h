@@ -48,6 +48,13 @@ enum Place { kPlaceGames, kPlaceApps, kPlaceEmulators };
 void SetLibraryScope(LibraryScope scope);
 LibraryScope CurrentLibraryScope();
 
+// A category (platform/categories.h) narrowing the library, cycled with LB/RB:
+// "" shows the scope. Remembered for each scope.
+void SetLibraryCategory(const std::string& id);
+std::string CurrentLibraryCategory();
+// After categories were edited: the list made again (the category dropped if it's gone or hidden).
+void ReapplyLibraryCategory();
+
 // Everything the scan found, whatever the scope (the fetcher works on these),
 // and where a game of Games() is in it ((size_t)-1 if out of range).
 const std::vector<library::Game>& AllGames();

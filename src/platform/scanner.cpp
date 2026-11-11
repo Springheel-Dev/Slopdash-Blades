@@ -8,6 +8,7 @@
 
 #include "core/catalog.h"
 #include "core/god.h"
+#include "platform/categories.h"
 #include "platform/fetcher.h"
 #include "platform/log.h"
 
@@ -17,6 +18,8 @@ std::vector<library::Game> g_all;      // everything the scan found
 std::vector<library::Game> g_games;    // what the library shows now (its scope)
 std::vector<size_t> g_allIndex;        // each of those, in g_all
 LibraryScope g_scope = kScopeAll;
+std::string g_category;                // the library's category (LB/RB), "" for its scope
+bool g_scopeChosen = false;            // (a library opened since start-up)
 
 // The walk's own state, one walk at a time (start-up and X Refresh on the UI
 // thread, a plugged-in drive's on a thread of its own): what it has found so
@@ -374,8 +377,16 @@ void ApplyScope()
 {
     g_games.clear();
     g_allIndex.clear();
+    // A category (LB/RB in the library) picks from the whole library, whatever
+    // the scope it was opened in.
+    std::vector<std::string> members;
+    if (!g_category.empty())
+        members = categories::Members(g_category);
+    // Hidden titles (Game Settings > Hide Game) are in no library.
+    std::vector<std::string> hidden = categories::Members(categories::kHidden);
     for (size_t i = 0; i < g_all.size(); i++)
-        if (InScope(g_all[i]))
+        if ((g_category.empty() ? InScope(g_all[i]) : categories::Matches(g_category, g_all[i], members)) &&
+            !(hidden.size() && categories::Matches(categories::kHidden, g_all[i], hidden)))
         {
             g_games.push_back(g_all[i]);
             g_allIndex.push_back(i);
@@ -828,11 +839,39 @@ void SetLibraryScope(LibraryScope scope)
             StartFetcher();
         scanned = StartBackgroundScan() || BackgroundScanBusy();
     }
-    if (scope == g_scope)
+    if (scope == g_scope && g_scopeChosen)
         return;
     g_scope = scope;
+    g_scopeChosen = true;
+    // The category last chosen in this library, while it still exists and is shown.
+    g_category = LibraryCategoryChoice();
+    categories::Category c;
+    if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
+        g_category.clear();
     ApplyScope();
-    Log("library: scope %d, %u of %u games", (int)scope, (unsigned)g_games.size(), (unsigned)g_all.size());
+    Log("library: scope %d, category '%s', %u of %u games", (int)scope, g_category.c_str(),
+        (unsigned)g_games.size(), (unsigned)g_all.size());
+}
+
+void SetLibraryCategory(const std::string& id)
+{
+    g_category = id;
+    SetLibraryCategoryChoice(id);
+    ApplyScope();
+    Log("library: category '%s', %u of %u games", id.c_str(), (unsigned)g_games.size(), (unsigned)g_all.size());
+}
+
+std::string CurrentLibraryCategory()
+{
+    return g_category;
+}
+
+void ReapplyLibraryCategory()
+{
+    categories::Category c;
+    if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
+        g_category.clear();
+    ApplyScope();
 }
 
 const std::vector<library::Game>& AllGames()
