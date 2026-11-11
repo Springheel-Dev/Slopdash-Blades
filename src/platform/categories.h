@@ -29,6 +29,8 @@ std::vector<Category> All();
 bool Find(const std::string& id, Category& out);
 
 // A title's key in the lists: its title ID ("%08X"), or "path:<path>" without one.
+// Ticks are kept by location ("path:<path>": each copy of a game on its own);
+// title ID keys (older ticks) still match every copy.
 std::string GameKey(const library::Game& g);
 
 bool Has(const std::string& id, const library::Game& g);
