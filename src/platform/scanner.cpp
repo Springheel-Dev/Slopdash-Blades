@@ -31,7 +31,8 @@ struct WalkLockInit
 } g_walkLockInit;
 std::vector<library::Game>* g_found = NULL;
 int g_place = kPlaceGames;          // where the walk is (Add marks each entry with it)
-std::set<unsigned> g_seen;          // title IDs already listed (multi-disc GOD, copies)
+std::map<unsigned, std::set<unsigned> > g_seen;     // title ID -> the discs of it listed
+std::set<std::string> g_seenPaths;  // (scan paths inside each other: a file once)
 
 // A drive plugged in or out: the scan made again on a thread of its own, and
 // taken on by the UI thread (TakeBackgroundScan).
@@ -144,13 +145,23 @@ void GodIcon(const std::string& header, library::Game& g)
 void Add(library::Game& g, const std::string& path)
 {
     g.place = g_place;
-    // Games: one entry per title ID (multi-disc GOD installs, copies). Homebrew
-    // without a title ID (360sweeper...) is listed by its path.
+    std::string lower = path;
+    for (size_t i = 0; i < lower.size(); i++)
+        lower[i] = (char)tolower((unsigned char)lower[i]);
+    if (!g_seenPaths.insert(lower).second)
+        return;
+    // Games: a multi-disc install's other discs (the same title ID, another
+    // disc number) are one entry with its first. The same disc again is
+    // another copy of the game (a developer's builds, HDD and USB): listed
+    // too, as "<name> (Copy 2)" (NameCopies). Homebrew without a title ID
+    // (360sweeper...) is listed by its path.
     if (g_place == kPlaceGames && g.titleId)
     {
-        if (g_seen.count(g.titleId))
+        unsigned disc = g.disc ? g.disc : 1;
+        std::set<unsigned>& discs = g_seen[g.titleId];
+        if (!discs.empty() && !discs.count(disc))
             return;
-        g_seen.insert(g.titleId);
+        discs.insert(disc);
     }
     if (g.kind != library::kArcade && g.contentType == 0 && (g.name.empty() || g.name.size() == 8))
     {
@@ -355,6 +366,39 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         return;
     for (size_t i = 0; i < subdirs.size(); i++)
         Walk(dir + "\\" + subdirs[i], depth - 1, IsStfsFolder(subdirs[i].c_str()));
+}
+
+// Copies of a game (the same title ID found more than once: Add): the first by
+// path keeps its name, the others are "<name> (Copy 2)", "(Copy 3)"... in path
+// order, so a copy keeps its number from scan to scan. A name's old suffix
+// goes first (RenameGames gives the official name back to some, not all).
+void NameCopies(std::vector<library::Game>& games)
+{
+    std::map<unsigned, std::vector<size_t> > byTitle;
+    for (size_t i = 0; i < games.size(); i++)
+    {
+        std::wstring& n = games[i].name;
+        size_t at = n.rfind(L" (Copy ");
+        if (at != std::wstring::npos && at > 0 && n[n.size() - 1] == L')')
+            n.erase(at);
+        if (games[i].place == kPlaceGames && games[i].titleId)
+            byTitle[games[i].titleId].push_back(i);
+    }
+    for (std::map<unsigned, std::vector<size_t> >::iterator it = byTitle.begin(); it != byTitle.end(); ++it)
+    {
+        std::vector<size_t>& at = it->second;
+        if (at.size() < 2)
+            continue;
+        for (size_t a = 1; a < at.size(); a++)      // (a few copies: insertion sort by path)
+            for (size_t b = a; b > 0 && _stricmp(games[at[b]].path.c_str(), games[at[b - 1]].path.c_str()) < 0; b--)
+                std::swap(at[b], at[b - 1]);
+        for (size_t k = 1; k < at.size(); k++)
+        {
+            wchar_t suffix[24];
+            _snwprintf_s(suffix, 24, _TRUNCATE, L" (Copy %u)", (unsigned)(k + 1));
+            games[at[k]].name += suffix;
+        }
+    }
 }
 
 bool ByName(const library::Game& a, const library::Game& b)
@@ -655,6 +699,7 @@ void WalkAll(std::vector<library::Game>& found)
     DWORD t0 = GetTickCount();
     g_found = &found;
     g_seen.clear();
+    g_seenPaths.clear();
     // Games Library > Y > Scan Paths (default: the content and Games folders, HDD and USB).
     std::vector<std::string> roots = ScanPaths();
     for (size_t i = 0; i < roots.size(); i++)
@@ -679,6 +724,7 @@ void WalkAll(std::vector<library::Game>& found)
     for (size_t i = 0; i < found.size(); i++)
         if (found[i].icon.empty() && !PictureBeside(found[i]))
             TileElsewhere(found[i]);
+    NameCopies(found);
     std::sort(found.begin(), found.end(), ByName);
     Log("library: %u games in %u ms", (unsigned)found.size(), (unsigned)(GetTickCount() - t0));
     for (size_t i = 0; i < found.size(); i++)
@@ -813,6 +859,7 @@ std::vector<size_t> RenameGames(const std::vector<std::wstring>& names)
         }
     if (!renamed)
         return from;
+    NameCopies(g_all);
     ByNameAt by = { &g_all };
     std::stable_sort(from.begin(), from.end(), by);
     std::vector<library::Game> sorted;

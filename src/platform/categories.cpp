@@ -130,7 +130,10 @@ bool Matches(const std::string& id, const library::Game& g, const std::vector<st
         return g.kind == library::kXboxOriginal;
     if (id == "emulators")
         return g.place == kPlaceEmulators;
-    return std::find(members.begin(), members.end(), GameKey(g)) != members.end();
+    // Ticked by its location (each copy on its own), or by its title ID (ticks
+    // from before copies were listed: every copy).
+    return std::find(members.begin(), members.end(), "path:" + g.path) != members.end() ||
+           (g.titleId && std::find(members.begin(), members.end(), GameKey(g)) != members.end());
 }
 
 bool Has(const std::string& id, const library::Game& g)
@@ -145,14 +148,26 @@ bool SetMember(const std::string& id, const library::Game& g, bool in)
         return false;
     std::string prefix = Key(id, NULL);
     std::vector<std::string> keys = GetSettingList(prefix.c_str());
-    std::string k = GameKey(g);
-    std::vector<std::string>::iterator it = std::find(keys.begin(), keys.end(), k);
-    if (in == (it != keys.end()))
+    if (in == Matches(id, g, keys))
         return true;
+    std::string mine = "path:" + g.path;
     if (in)
-        keys.push_back(k);
+        keys.push_back(mine);
     else
-        keys.erase(it);
+    {
+        keys.erase(std::remove(keys.begin(), keys.end(), mine), keys.end());
+        // An old tick by title ID covered every copy: it goes, and the other
+        // copies are ticked by their own locations instead.
+        std::vector<std::string>::iterator byId = std::find(keys.begin(), keys.end(), GameKey(g));
+        if (g.titleId && byId != keys.end())
+        {
+            keys.erase(byId);
+            const std::vector<library::Game>& all = AllGames();
+            for (size_t i = 0; i < all.size(); i++)
+                if (all[i].titleId == g.titleId && _stricmp(all[i].path.c_str(), g.path.c_str()))
+                    keys.push_back("path:" + all[i].path);
+        }
+    }
     g_generation++;
     return SetSettingList(prefix.c_str(), keys);
 }
