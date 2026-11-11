@@ -1106,6 +1106,17 @@ DWORD WINAPI InstallWhenDashboardRuns(LPVOID)
             Log("SlopDash is running: SlopGuide goes in (%u ms after loading)", (unsigned)(GetTickCount() - start));
             break;
         }
+        // The merged XeDash build runs under XeUnshackle's title ID (0xFFFE07D1)
+        // but SlopDash's code is alive in the same process. The gate accepts
+        // that ID too, so SlopGuide goes in straight away rather than after the
+        // minute's time-out. The time-out still catches every other case (a
+        // game, Aurora).
+        if (id == 0xFFFE07D1)
+        {
+            Log("merged XeDash (title %08X): SlopGuide goes in (%u ms after loading)", (unsigned)id,
+                (unsigned)(GetTickCount() - start));
+            break;
+        }
         if (GetTickCount() - start > 60000)
         {
             Log("no SlopDash after a minute (title %08X): SlopGuide goes in", (unsigned)id);
