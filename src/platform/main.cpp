@@ -1419,6 +1419,20 @@ static HRESULT APIENTRY TextureLoader(IXuiDevice* device, LPCWSTR name, XUIImage
     const unsigned char* data = NULL;
     unsigned size = 0;
     bool isIcon = !wcsncmp(name, kIcon, ARRAYSIZE(kIcon) - 1);
+    if (isIcon)
+    {
+        // An icon in the cache (cache\<key>\icon.png) wins over the game's own:
+        // the user chose it (360Sync puts it there), or the game's own is
+        // missing or damaged (the fetcher only fetches one then).
+        std::vector<unsigned char> chosen;
+        size_t game = (size_t)_wtoi(name + ARRAYSIZE(kIcon) - 1);
+        if (FetchedIcon(game, chosen) && !chosen.empty())
+        {
+            HRESULT hr = PngTexture(device, &chosen[0], (unsigned)chosen.size(), info, tex);
+            if (SUCCEEDED(hr))
+                return hr;
+        }
+    }
     if ((LocatorBytes(path, &data, &size) || IconPng(name, &data, &size) || ProfilePng(name, &data, &size) ||
          storage::ContentPng(name, &data, &size) ||
          AchievementPng(name, &data, &size)) && png::IsPng(data, size))
