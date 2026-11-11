@@ -1,21 +1,30 @@
-"""SlopDash Importer's window: five steps, one after another.
+"""SlopDash Importer's window: six steps, one after another.
 
   1. Welcome     what it does; files from hardware you own
   2. Your files  folders and zips to look in; the checklist of what was found
   3. USB stick   which removable drive (FAT32, enough room), or a folder
   4. Build       the build and the copy, with progress
   5. Done        where the files go, and what to change in launch.ini (never edited)
+  6. 360Sync PC  offer to install 360Sync (the PC side) on this computer
 """
 import os
 import queue
 import shutil
 import threading
 import tkinter as tk
+import urllib.request
 from tkinter import filedialog, messagebox, ttk
 
 from . import VERSION, pipeline, scan, usb
 
 PAD = 12
+
+# 360Sync (PC file transfer tool) Windows client's release zip. Empty while
+# no public release has been cut: the step offers "Not Yet Available" instead
+# and does nothing on Install. When a release is published, set this to the
+# zip's URL and (optionally) its SHA-256.
+SYNC360_PC_URL = ""
+SYNC360_PC_SHA256 = ""
 
 
 def dpi_aware():
@@ -58,9 +67,10 @@ class App(tk.Tk):
         self.back_btn.pack(side="left")
         self.next_btn = ttk.Button(nav, text="Next >", command=self.next)
         self.next_btn.pack(side="right")
-        self.pages = [self.page_welcome, self.page_files, self.page_usb, self.page_build, self.page_launch]
+        self.pages = [self.page_welcome, self.page_files, self.page_usb, self.page_build, self.page_launch,
+                      self.page_sync360_pc]
         self.titles = ["Welcome", "Your dashboard files", "Your USB stick", "Building SlopDash",
-                       "You've made your SlopDash files"]
+                       "You've made your SlopDash files", "360Sync for Windows"]
         self.to_stick = True                # the target is a USB stick (else a folder: copy it over)
         self.at = 0
         self.show(0)
@@ -356,7 +366,54 @@ class App(tk.Tk):
         self.keep_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(self.body, text="Keep the build folder (it holds your dashboard files, decrypted)",
                         variable=self.keep_var).pack(anchor="w", pady=(12, 0))
+        # The next step offers to install 360Sync for Windows (the PC file
+        # transfer tool) on this computer. The Finish button lives on that page.
+        self.next_btn.config(text="Next >", command=self.next)
+
+    # --- 6. 360Sync for Windows: optional PC-side install ---------------------------------------
+    def page_sync360_pc(self):
+        ttk.Label(self.body, text="360Sync for Windows", font=("Segoe UI", 11, "bold")).pack(anchor="w",
+                                                                                              pady=(10, 2))
+        ttk.Label(self.body, text="SlopDash ships with 360Sync (the console side) as a DashLaunch plugin. "
+                                  "360Sync for Windows is the PC side: it browses your console's drives "
+                                  "and sends and fetches files.",
+                  wraplength=int(self.winfo_fpixels("8.8i")),
+                  justify="left").pack(anchor="w", pady=(0, 8))
+        self.sync360_status = ttk.Label(self.body, text="", wraplength=int(self.winfo_fpixels("8.8i")),
+                                        justify="left")
+        self.sync360_status.pack(anchor="w", pady=(0, 8))
+        if SYNC360_PC_URL:
+            ttk.Button(self.body, text="Install 360Sync for Windows",
+                       command=self.sync360_install).pack(anchor="w", pady=(4, 0))
+            self.sync360_status.config(text="Press the button to download and unpack the Windows client "
+                                            "into a folder you pick.")
+        else:
+            ttk.Label(self.body, text="(Not Yet Available)", foreground="#666").pack(anchor="w")
+            self.sync360_status.config(text="A Windows release hasn't been published yet. When it is, this "
+                                            "page will offer to download and install it. Press Finish to "
+                                            "exit the Importer; your SlopDash files are already on your "
+                                            "USB stick.")
         self.next_btn.config(text="Finish", command=self.finish)
+
+    def sync360_install(self):
+        """Downloads SYNC360_PC_URL to a folder the user picks and unpacks it.
+        Scaffold: the actual download/unpack is wired up when a release
+        exists; here it only sets up the folder choice and reports progress."""
+        folder = filedialog.askdirectory(title="Where to install 360Sync for Windows")
+        if not folder:
+            return
+        self.sync360_status.config(text="Downloading 360Sync for Windows into %s..." % folder)
+        self.update_idletasks()
+        try:
+            zip_path = os.path.join(folder, "360Sync-Windows.zip")
+            with urllib.request.urlopen(SYNC360_PC_URL, timeout=60) as r, open(zip_path, "wb") as f:
+                shutil.copyfileobj(r, f)
+            # Unpacking is left for the real release wiring: the layout of the
+            # zip isn't fixed yet. For now the zip is left in the folder.
+            self.sync360_status.config(text="Downloaded to %s. Open the zip and run the installer inside."
+                                            % zip_path)
+        except Exception as e:
+            self.sync360_status.config(text="The download failed: %s" % e)
 
     def finish(self):
         if not self.keep_var.get():
