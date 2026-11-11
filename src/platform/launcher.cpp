@@ -5,6 +5,7 @@
 
 #include "platform/console.h"
 #include "platform/log.h"
+#include "platform/resources.h"
 #include "platform/settings.h"
 #include "platform/trainers.h"
 #include "platform/xefu.h"
@@ -42,6 +43,7 @@ void LaunchGame(const library::Game& g)
     Log("launch: %08X %S from %s", g.titleId, g.name.c_str(), g.path.c_str());
     if (g.path.empty())
         return;
+    SoundsSettled();                        // (leaving on purpose: not a start that died)
     // The Xbox LIVE blade shows the game played last.
     char tid[12];
     _snprintf_s(tid, sizeof(tid), _TRUNCATE, "%08X", g.titleId);

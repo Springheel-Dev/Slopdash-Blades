@@ -694,6 +694,7 @@ public:
         {
             Log("leaving to the dashboard");
             LogFlush();
+            SoundsSettled();
             XLaunchNewImage(XLAUNCH_KEYWORD_DASH, 0);
         }
         // B in an opened screen whose B handling was the dashboard's code (e.g.
@@ -870,8 +871,7 @@ public:
         if (detail || now - m_lastBeat >= 1000)
         {
             Log("frame %u: alive, %u s", m_frame, (unsigned)((now - m_started) / 1000));
-            if (now - m_started >= 30000 && now - m_started < 32000)
-                SoundsSettled();             // (the start went well: resources.cpp)
+            SoundsTick();                   // (the sounds guard: resources.cpp)
             // Sounds: are XUI's voices made and playing? (changes only)
             if (g_audio)
             {
