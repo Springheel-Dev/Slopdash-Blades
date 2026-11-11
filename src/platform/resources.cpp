@@ -480,6 +480,8 @@ unsigned char* PackageFileForEdit(const wchar_t* package, const wchar_t* file, u
     return const_cast<unsigned char*>(p->data) + w->second.first;
 }
 
+void ArmSoundsMarker();                     // (the sounds guard, below)
+
 namespace {
 bool ResolveInPackages(const wchar_t* locator, std::wstring& out);
 
@@ -546,6 +548,7 @@ bool SoundLocator(const wchar_t* locator, std::wstring& out)
     std::map<const unsigned char*, SoundPackage>::iterator have = g_soundPackages.find(data);
     if (have == g_soundPackages.end())
     {
+        ArmSoundsMarker();                  // (a crash from here to a few seconds after: next start without)
         std::vector<unsigned char> sound;
         if (!xma::ToXma2(data, size, sound))
         {
@@ -597,11 +600,27 @@ bool SoundLocator(const wchar_t* locator, std::wstring& out)
 // On (heard right on the console, 2026-10-17), with a guard: the first tests
 // died (0.0.111: ToXma2 asked for 4 GB; 0.0.113 turned the console off), and a
 // start that dies plays its blade sounds at once, so it would again at every
-// start. Each start leaves game:\sounds.starting until SoundsSettled (30 s in);
-// a start that finds it there runs one time without converted sounds.
-// game:\sounds.off: off.
+// start. game:\sounds.starting is there only while a sound is being converted
+// and for a few seconds after (its first plays); a start that finds it runs one
+// time without converted sounds. Until 2026-11-11 it stayed from start-up to
+// 30 s in, so every start after one left early (a game launched at once, the
+// console turned off) was silent. game:\sounds.off: off.
 static volatile bool kConvertSounds = false;
 const char* const kSoundsMarker = "game:\\sounds.starting";
+const DWORD kSoundsSettleMs = 5000;
+static bool g_soundsArmed = false;
+static DWORD g_soundsArmedAt = 0;
+
+void ArmSoundsMarker()
+{
+    g_soundsArmedAt = GetTickCount();
+    if (g_soundsArmed)
+        return;
+    HANDLE h = CreateFileA(kSoundsMarker, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    g_soundsArmed = true;
+}
 
 void SoundTestArm()
 {
@@ -610,13 +629,10 @@ void SoundTestArm()
     else if (GetFileAttributesA(kSoundsMarker) != (DWORD)-1)
     {
         DeleteFileA(kSoundsMarker);
-        Log("sounds: the last start ended within 30 s: converted sounds off this time");
+        Log("sounds: the last start died converting or first playing a sound: converted sounds off this time");
     }
     else
     {
-        HANDLE h = CreateFileA(kSoundsMarker, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (h != INVALID_HANDLE_VALUE)
-            CloseHandle(h);
         kConvertSounds = true;
         Log("sounds: converted sounds on");
     }
@@ -624,7 +640,15 @@ void SoundTestArm()
 
 void SoundsSettled()
 {
-    DeleteFileA(kSoundsMarker);
+    if (g_soundsArmed)
+        DeleteFileA(kSoundsMarker);
+    g_soundsArmed = false;
+}
+
+void SoundsTick()
+{
+    if (g_soundsArmed && GetTickCount() - g_soundsArmedAt >= kSoundsSettleMs)
+        SoundsSettled();
 }
 
 bool ResolveLocator(const wchar_t* locator, std::wstring& out)

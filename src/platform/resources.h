@@ -45,10 +45,13 @@ unsigned char* PackageFileForEdit(const wchar_t* package, const wchar_t* file, u
 bool ResolveLocator(const wchar_t* locator, std::wstring& out);
 
 // The dashboards' XMA1 sounds as XMA2, so they play (resources.cpp: on, with a
-// guard against a start that dies). SoundTestArm at start-up, SoundsSettled once
-// it has run a while.
+// guard against a start that dies converting one). SoundTestArm at start-up;
+// SoundsTick now and then (the guard comes off a few seconds after the last
+// conversion); SoundsSettled before every exit made on purpose (a game
+// launched, a restart, turning off).
 void SoundTestArm();
 void SoundsSettled();
+void SoundsTick();
 
 // The bytes of the file a resolved "memory://<package>#<file>" locator names,
 // or false if it isn't one of the dashboard's packages / files.
