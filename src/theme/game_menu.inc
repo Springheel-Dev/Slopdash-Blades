@@ -123,6 +123,9 @@ struct ContentItem
     std::string drive, rel;     // "hdd:"; "<XUID>\<TID>\<type>\<file>"
     ULONGLONG size;
     bool off;
+    bool cache;                 // a title update in a drive's Cache folder (CacheTitleUpdates)
+    bool otherRelease;          // ... made for another release of the game (another media ID)
+    int number;                 // ... its number (-1 unknown)
 };
 
 void FindContentIn(unsigned tid, const char* type, bool off, std::vector<ContentItem>& out)
@@ -147,6 +150,8 @@ void FindContentIn(unsigned tid, const char* type, bool off, std::vector<Content
                 c.rel = sub + "\\" + files[f].name;
                 c.size = files[f].size;
                 c.off = off;
+                c.cache = c.otherRelease = false;
+                c.number = -1;
                 c.name = PackageName(c.path);
                 if (c.name.empty())
                     c.name = Widen(files[f].name);
@@ -487,11 +492,48 @@ public:
     {
         static const char* const kTypes[] = { "00000001", "00000002", "000B0000" };
         m_items = FindContent(m_tid, kTypes[m_kind], m_kind != kSavesKind);
+        // Title updates the console downloaded for a disc game sit in a
+        // drive's Cache folder, not Content (Burnout Paradise's, Halo 3's).
+        if (m_kind == kUpdatesKind)
+        {
+            std::vector<CacheTitleUpdate> cached = CacheTitleUpdates(m_tid);
+            unsigned media = cached.empty() ? 0 : trainers::VersionOf(m_tid).mediaId;
+            for (size_t i = 0; i < cached.size(); i++)
+            {
+                ContentItem c;
+                c.path = cached[i].path;
+                c.drive = c.path.substr(0, 4);
+                c.size = cached[i].size;
+                c.off = false;
+                c.cache = true;
+                c.otherRelease = media && cached[i].mediaId != media;
+                c.number = cached[i].number;
+                c.name = PackageName(c.path);
+                if (c.name.empty())
+                    c.name = L"Title Update";
+                c.owner = L"every profile";
+                m_items.push_back(c);
+            }
+        }
         items.clear();
         for (size_t i = 0; i < m_items.size(); i++)
-            items.push_back(m_kind == kSavesKind
-                                ? m_items[i].name + (m_items[i].drive == "usb:" ? L"  (USB)" : L"  (HDD)")
-                                : m_items[i].name + (m_items[i].off ? L"  (Off)" : L"  (On)"));
+        {
+            const ContentItem& c = m_items[i];
+            if (c.cache)
+            {
+                // (the package's own name repeats the game's: the number alone, the full name in About)
+                wchar_t b[80];
+                if (c.number >= 0)
+                    _snwprintf_s(b, 80, _TRUNCATE, L"Title Update #%d  (Cache%s)", c.number,
+                                 c.otherRelease ? L", Other Release" : L"");
+                else
+                    _snwprintf_s(b, 80, _TRUNCATE, L"Title Update  (Cache%s)", c.otherRelease ? L", Other Release" : L"");
+                items.push_back(b);
+            }
+            else
+                items.push_back(m_kind == kSavesKind ? c.name + (c.drive == "usb:" ? L"  (USB)" : L"  (HDD)")
+                                                     : c.name + (c.off ? L"  (Off)" : L"  (On)"));
+        }
         if (items.empty())
             items.push_back(m_kind == kSavesKind ? L"No saved games for this game"
                             : m_kind == kDlcKind ? L"No downloadable content for this game"
@@ -501,11 +543,15 @@ public:
     {
         if (i < 0 || i >= (int)m_items.size())
             return m_kind == kUpdatesKind ? L"Title updates go in Content\\0000000000000000\\" + Widen(TitleHex(m_tid)) +
-                                                L"\\000B0000 on the hard drive or USB stick."
+                                                L"\\000B0000, or the Cache folder, on the hard drive or USB stick."
                                           : L"";
         const ContentItem& c = m_items[i];
         std::wstring s = c.name + L"\r\n" + SizeText(c.size) + L", for " + c.owner + L"\r\n";
-        if (m_kind != kSavesKind)
+        if (c.cache)
+            s += c.otherRelease ? L"In the Cache folder, for another release of the game: the console won't use it "
+                                  L"with yours.\r\n"
+                                : L"In the Cache folder: the console applies it when the game starts.\r\n";
+        else if (m_kind != kSavesKind)
             s += c.off ? L"Off: the game doesn't see it. A: switch it on.\r\n" : L"On. A: switch it off.\r\n";
         return s + L"\r\n" + Widen(c.path);
     }
@@ -513,6 +559,11 @@ public:
     {
         if (m_kind == kSavesKind || i < 0 || i >= (int)m_items.size())
             return;
+        if (m_items[i].cache)
+        {
+            SetStatus(scene, L"Cannot Switch Off. Cache Update");
+            return;
+        }
         bool ok = SwitchContent(m_items[i]);
         g_generation++;
         SetStatus(scene, !ok ? L"It couldn't be moved (in use?)."
@@ -1562,7 +1613,7 @@ public:
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
             L"Add-ons for this game: switch them on or off.", L"Trainers for this game: the one that starts with it, and its cheats.",
             L"Browse the game's files.", L"Rename the game, hide it, or delete it.",
-            L"This game's title updates: switch them on or off." };
+            L"This game's title updates, in Content or the Cache folder." };
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
         if (m_place != kPlaceGames)
