@@ -68,6 +68,16 @@ bool SetScoped(const char* key, const std::string& value)
 
 }  // namespace
 
+std::string LibraryCategoryChoice()
+{
+    return GetSetting(ScopedKey("library.shown").c_str());
+}
+
+bool SetLibraryCategoryChoice(const std::string& id)
+{
+    return SetSetting(ScopedKey("library.shown").c_str(), id);
+}
+
 std::vector<std::string> DefaultScanPaths()
 {
     std::vector<std::string> p;

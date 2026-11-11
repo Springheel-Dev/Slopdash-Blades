@@ -1356,10 +1356,20 @@ public:
     GameSettingsScreen(unsigned tid, const std::wstring& name, const std::string& path, const std::string& folder,
                        bool executable)
         : m_tid(tid), m_name(name), m_path(path), m_folder(folder), m_executable(executable), m_typing(false),
-          m_deleted(false)
+          m_deleted(false), m_asking(false)
     {
         memset(&m_ov, 0, sizeof(m_ov));
+        memset(&m_boxOv, 0, sizeof(m_boxOv));
+        memset(&m_box, 0, sizeof(m_box));
         m_text[0] = 0;
+    }
+    ~GameSettingsScreen()
+    {
+        // The box (or keyboard) writes its answer here: closed with the screen, so it can't after.
+        if (m_asking && !XHasOverlappedIoCompleted(&m_boxOv))
+            XCancelOverlapped(&m_boxOv);
+        if (m_typing && !XHasOverlappedIoCompleted(&m_ov))
+            XCancelOverlapped(&m_ov);
     }
     const wchar_t* Header() { return L"Game Settings"; }
     const wchar_t* CurrentHeading() { return L"Name"; }
@@ -1369,6 +1379,7 @@ public:
         items.clear();
         items.push_back(L"Rename");
         items.push_back(L"Restore Original Name");
+        items.push_back(categories::IsHidden(Game()) ? L"Show Game" : L"Hide Game");
         items.push_back(L"Delete Game");
     }
     std::wstring About(int i)
@@ -1377,8 +1388,11 @@ public:
             return L"Give the game the name the library shows. Its files aren't changed.";
         if (i == 1)
             return L"Show the game's own name again.";
+        if (i == 2)
+            return L"Keep the game out of the library without deleting it. Library Settings > Hidden Titles "
+                   L"shows it again.";
         return L"Delete the game from the drive, for good:\r\n" + Widen(m_executable ? m_folder : m_path) +
-               L"\r\n\r\nPress A twice to delete.";
+               L"\r\n\r\nYou'll be asked to confirm.";
     }
     void Press(HXUIOBJ scene, int i)
     {
@@ -1400,24 +1414,49 @@ public:
         }
         else if (i == 2)
         {
-            if (!m_confirm.Ask(i))
-            {
-                SetStatus(scene, L"Press A again to delete " + m_name + L" for good.");
-                return;
-            }
-            bool ok = Delete();
-            Log("delete game %08X: %s", m_tid, ok ? "ok" : "FAILED");
-            if (ok)
-            {
-                m_deleted = true;
-                MarkLibraryChanged();
-                g_generation++;
-            }
-            SetStatus(scene, ok ? m_name + L" deleted. The library will update." : L"It couldn't all be deleted.");
+            bool hide = !categories::IsHidden(Game());
+            categories::SetHidden(Game(), hide);
+            Log("game %08X %s", m_tid, hide ? "hidden" : "shown");
+            g_generation++;
+            SetStatus(scene, hide ? L"Hidden. Library Settings > Hidden Titles shows it again."
+                                  : L"Shown in the library again.");
+        }
+        else if (i == 3 && !m_asking)
+        {
+            // Are you sure? (the console's own Yes / No box, No highlighted)
+            static LPCWSTR buttons[] = { L"Yes", L"No" };
+            m_boxText = L"Are you sure you want to delete " + m_name +
+                        L"? Its files will be removed from the drive. This can't be undone.";
+            memset(&m_boxOv, 0, sizeof(m_boxOv));
+            memset(&m_box, 0, sizeof(m_box));
+            int user = SignedInUser();
+            DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, L"Delete Game", m_boxText.c_str(), 2, buttons, 1,
+                                        XMB_WARNINGICON, &m_box, &m_boxOv);
+            m_asking = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
+            if (!m_asking)
+                SetStatus(scene, L"Cannot Ask. Not Deleted");
         }
     }
     void Tick(HXUIOBJ scene)
     {
+        if (m_asking && XHasOverlappedIoCompleted(&m_boxOv))
+        {
+            m_asking = false;
+            if (XGetOverlappedExtendedError(&m_boxOv) == ERROR_SUCCESS && m_box.dwButtonPressed == 0)
+            {
+                bool ok = Delete();
+                Log("delete game %08X: %s", m_tid, ok ? "ok" : "FAILED");
+                if (ok)
+                {
+                    m_deleted = true;
+                    MarkLibraryChanged();
+                    g_generation++;
+                }
+                SetStatus(scene, ok ? m_name + L" deleted. The library will update." : L"It couldn't all be deleted.");
+            }
+            else
+                SetStatus(scene, L"Not deleted.");
+        }
         if (!m_typing || !XHasOverlappedIoCompleted(&m_ov))
             return;
         m_typing = false;
@@ -1431,6 +1470,13 @@ public:
     }
 
 private:
+    library::Game Game() const
+    {
+        library::Game g;
+        g.titleId = m_tid;
+        g.path = m_path;
+        return g;
+    }
     bool Delete()
     {
         if (m_executable)
@@ -1452,10 +1498,11 @@ private:
     unsigned m_tid;
     std::wstring m_name;
     std::string m_path, m_folder;
-    bool m_executable, m_typing, m_deleted;
-    XOVERLAPPED m_ov;
+    bool m_executable, m_typing, m_deleted, m_asking;
+    XOVERLAPPED m_ov, m_boxOv;
+    MESSAGEBOX_RESULT m_box;
+    std::wstring m_boxText;
     wchar_t m_text[64];
-    Confirm m_confirm;
 };
 
 // --- The menu ----------------------------------------------------------------------
@@ -1514,7 +1561,7 @@ public:
             L"Start the game.", L"The signed-in profile's achievements for this game.",
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
             L"Add-ons for this game: switch them on or off.", L"Trainers for this game: the one that starts with it, and its cheats.",
-            L"Browse the game's files.", L"Rename the game, or delete it.",
+            L"Browse the game's files.", L"Rename the game, hide it, or delete it.",
             L"This game's title updates: switch them on or off." };
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
