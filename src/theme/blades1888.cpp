@@ -1709,6 +1709,8 @@ const wchar_t* OwnDescription(const std::wstring& id)
         return L"Select your dashboard";
     if (id == L"navDemos")          // the Games blade's Game Library (GamesBladeSetup): 1888's Demos text was left
         return L"Play the games on your hard drive and storage devices.";
+    if (id == L"navGames")          // ... its Play <the game played last> (Played Games' place)
+        return L"Pick up where you left off: start the game you played last.";
     if (id == L"navTrailers")       // ... its Emulators
         return L"Play the emulators on your hard drive and storage devices. Get more from the Marketplace.";
     if (id == L"btnVideos")         // Media's Videos (theme/video1888.inc)
@@ -2094,6 +2096,50 @@ HRESULT SettingsRootProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*,
 const DWORD kGamesSetupTimer = 0x47424C31;      // "GBL1"
 const wchar_t kLibraryScene[] = L"2502_TitleSelectorScene.xur";
 
+// --- Play <the game played last> (the Games blade's Played Games button) -----------
+// launcher.cpp keeps recent.title, recent.path and recent.name at every launch.
+std::wstring RecentGameName()
+{
+    std::string name = GetSetting("recent.name");
+    if (!name.empty())
+    {
+        wchar_t w[256] = { 0 };
+        MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, w, 256);
+        return w;
+    }
+    // (a launch from before the name was kept: by its title ID, from the library)
+    std::string v = GetSetting("recent.title");
+    unsigned tid = v.empty() ? 0 : (unsigned)strtoul(v.c_str(), NULL, 16);
+    const std::vector<library::Game>& all = AllGames();
+    for (size_t i = 0; i < all.size() && tid; i++)
+        if (all[i].titleId == tid)
+            return all[i].name;
+    return L"";
+}
+
+// Its copy (by location, else by title ID) started again.
+void ResumeLastGame()
+{
+    std::string path = GetSetting("recent.path"), v = GetSetting("recent.title");
+    unsigned tid = v.empty() ? 0 : (unsigned)strtoul(v.c_str(), NULL, 16);
+    const std::vector<library::Game>& all = AllGames();
+    int at = -1;
+    for (size_t i = 0; i < all.size() && at < 0 && !path.empty(); i++)
+        if (!_stricmp(all[i].path.c_str(), path.c_str()))
+            at = (int)i;
+    for (size_t i = 0; i < all.size() && at < 0 && tid; i++)
+        if (all[i].titleId == tid)
+            at = (int)i;
+    if (at < 0)
+    {
+        Log("resume: %s / %08X not in the library", path.c_str(), tid);
+        console::Notify(L"Game Not Found. Rescan the Library", true);
+        return;
+    }
+    Log("resume: %S", all[at].name.c_str());
+    LaunchGame(all[at]);                    // returns only if it failed
+}
+
 void GamesBladeSetup(HXUIOBJ content)
 {
     HXUIOBJ demos = Child(content, L"navDemos"), trailers = Child(content, L"navTrailers");
@@ -2110,33 +2156,38 @@ void GamesBladeSetup(HXUIOBJ content)
         SetStringProperty(trailers, L"PressPath", kLibraryScene);
         SetStringProperty(trailers, L"ImagePath", L"ico_32x_controller.png");
     }
-    // Played Games goes.
+    // Played Games is Play <the game played last> (launcher.cpp's recent.*):
+    // A starts it again (ResumeLastGame). With none played yet, it goes.
     HXUIOBJ played = Child(content, L"navGames");
+    std::wstring recent = RecentGameName();
     if (played)
     {
-        XuiElementSetShow(played, FALSE);
-        XuiControlSetEnable(played, FALSE);
+        bool show = !recent.empty();
+        if (show)
+        {
+            XuiControlSetText(played, (L"Play " + recent).c_str());
+            SetStringProperty(played, L"PressPath", L"");
+        }
+        XuiElementSetShow(played, show ? TRUE : FALSE);
+        XuiControlSetEnable(played, show ? TRUE : FALSE);
     }
-    // The order: Game Library, Xbox Live Arcade, Emulators,
+    // The order: (Play <game>,) Game Library, Xbox Live Arcade, Emulators,
     // Achievements (signed out: Create Gamer Profile first, no Achievements).
     // The rows take the file's places top down (Played Games' too, so no gap
     // is left where it was); up / down follow.
-    static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navDemos", L"navArcade", L"navTrailers",
-                                             L"navAchievements" };
+    static const wchar_t* const kOrder[] = { L"navCreateProfile", L"navGames", L"navDemos", L"navArcade",
+                                             L"navTrailers", L"navAchievements" };
     std::vector<HXUIOBJ> rows;
     std::vector<float> ys;
     for (size_t i = 0; i < sizeof(kOrder) / sizeof(kOrder[0]); i++)
         if (HXUIOBJ b = Child(content, kOrder[i]))
-            rows.push_back(b);
-    for (size_t i = 0; i <= rows.size(); i++)
-    {
-        HXUIOBJ b = i < rows.size() ? rows[i] : played;
-        if (!b)
-            continue;
-        D3DXVECTOR3 at(0, 0, 0);
-        XuiElementGetPosition(b, &at);
-        ys.push_back(at.y);
-    }
+        {
+            D3DXVECTOR3 at(0, 0, 0);
+            XuiElementGetPosition(b, &at);
+            ys.push_back(at.y);             // (every place, Play's too when it's gone: no gap)
+            if (b != played || !recent.empty())
+                rows.push_back(b);
+        }
     std::sort(ys.begin(), ys.end());
     HXUIOBJ card = Child(content, L"ctlGamerCard");
     if (!card)
@@ -2552,6 +2603,11 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         if (ElementId(source) == L"btn_tray")
         {
             PressTray();
+            msg->bHandled = TRUE;
+        }
+        else if (ElementId(source) == L"navGames" && !HudOpen())
+        {
+            ResumeLastGame();                   // (Play <the game played last>)
             msg->bHandled = TRUE;
         }
         else if (ElementId(source) == L"navCreateProfile" && !HudOpen())
