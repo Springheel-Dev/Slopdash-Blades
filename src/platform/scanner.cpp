@@ -418,6 +418,79 @@ bool InScope(const library::Game& g)
     return g_scope == kScopeAll || (g_scope == kScopeArcade) == (g.kind == library::kArcade);
 }
 
+// --- The library's order (Library Settings > Sort By) ------------------------------
+// The scan's list is by name; the shown one is then sorted by the open
+// library's choice (library_settings.h LibrarySort), the favourites and the
+// rest each on their own, games that tie staying by name.
+std::map<std::string, unsigned long long> g_addedAt;    // a game's file: when it appeared on the drive
+
+unsigned long long AddedAt(const library::Game& g)
+{
+    std::map<std::string, unsigned long long>::const_iterator it = g_addedAt.find(g.path);
+    if (it != g_addedAt.end())
+        return it->second;
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    unsigned long long t = 0;
+    if (GetFileAttributesExA(g.path.c_str(), GetFileExInfoStandard, &a))
+        t = ((unsigned long long)a.ftCreationTime.dwHighDateTime << 32) | a.ftCreationTime.dwLowDateTime;
+    g_addedAt[g.path] = t;
+    return t;
+}
+
+int TypeRank(const library::Game& g)
+{
+    switch (g.kind)
+    {
+    case library::kXbox360: return 0;
+    case library::kArcade: return 1;
+    case library::kXboxOriginal: return 2;
+    default: return 3;
+    }
+}
+
+struct SortKey
+{
+    unsigned long long newer;       // higher first (played / added)
+    int rank;                       // lower first (type)
+};
+
+bool BySortKey(const std::pair<SortKey, size_t>& a, const std::pair<SortKey, size_t>& b)
+{
+    if (a.first.newer != b.first.newer)
+        return a.first.newer > b.first.newer;
+    return a.first.rank < b.first.rank;
+}
+
+void SortShown(size_t favouritesEnd)
+{
+    std::string sort = LibrarySort();
+    if (sort == "name" || g_games.size() < 2)
+        return;
+    std::vector<std::pair<SortKey, size_t> > order;
+    for (size_t i = 0; i < g_games.size(); i++)
+    {
+        SortKey k = { 0, 0 };
+        if (sort == "played")
+            k.newer = LastPlayed(categories::GameKey(g_games[i]));
+        else if (sort == "added")
+            k.newer = AddedAt(g_games[i]);
+        else
+            k.rank = TypeRank(g_games[i]);
+        order.push_back(std::make_pair(k, i));
+    }
+    std::stable_sort(order.begin(), order.begin() + favouritesEnd, BySortKey);
+    std::stable_sort(order.begin() + favouritesEnd, order.end(), BySortKey);
+    std::vector<library::Game> games;
+    std::vector<size_t> index;
+    for (size_t i = 0; i < order.size(); i++)
+    {
+        games.push_back(g_games[order[i].second]);
+        index.push_back(g_allIndex[order[i].second]);
+    }
+    g_games.swap(games);
+    g_allIndex.swap(index);
+}
+
 void ApplyScope()
 {
     g_games.clear();
@@ -431,7 +504,9 @@ void ApplyScope()
     std::vector<std::string> hidden = categories::Members(categories::kHidden);
     // Favourites first (each part still by name), then the rest.
     std::vector<std::string> favourites = categories::Members(categories::kFavourites);
+    size_t favouritesEnd = 0;
     for (int pass = favourites.empty() ? 1 : 0; pass < 2; pass++)
+    {
         for (size_t i = 0; i < g_all.size(); i++)
             if ((g_category.empty() ? InScope(g_all[i]) : categories::Matches(g_category, g_all[i], members)) &&
                 !(hidden.size() && categories::Matches(categories::kHidden, g_all[i], hidden)) &&
@@ -440,6 +515,10 @@ void ApplyScope()
                 g_games.push_back(g_all[i]);
                 g_allIndex.push_back(i);
             }
+        if (pass == 0)
+            favouritesEnd = g_games.size();
+    }
+    SortShown(favouritesEnd);
     // A category left with nothing in it (its last favourite removed, its
     // titles gone): the whole library again, and remembered so (LB / RB only
     // offers categories with titles in them). Not while nothing's scanned yet.

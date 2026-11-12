@@ -975,6 +975,58 @@ public:
     }
 };
 
+// --- Sort By (Library Settings): the open library's order --------------------------
+struct SortChoice { const char* id; const wchar_t* name; const wchar_t* about; };
+const SortChoice kSorts[] = {
+    { "name", L"Name", L"From A to Z." },
+    { "played", L"Last Played", L"The game you played last first. Games not played yet come after, by name." },
+    { "added", L"Recently Added", L"The game put on the drive most recently first." },
+    { "type", L"Type", L"Xbox 360 games, then Xbox Live Arcade, then Original Xbox, each by name." },
+};
+
+const wchar_t* SortName(const std::string& id)
+{
+    for (size_t i = 0; i < ARRAYSIZE(kSorts); i++)
+        if (id == kSorts[i].id)
+            return kSorts[i].name;
+    return kSorts[0].name;
+}
+
+class LibrarySortScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Sort By"; }
+    const wchar_t* CurrentHeading() { return LibraryName(); }
+    std::wstring Current() { return SortName(LibrarySort()); }
+    void Rebuild()
+    {
+        items.clear();
+        for (size_t i = 0; i < ARRAYSIZE(kSorts); i++)
+            items.push_back(std::wstring(kSorts[i].name) + (LibrarySort() == kSorts[i].id ? L"  (Selected)" : L""));
+    }
+    int Initial()
+    {
+        for (size_t i = 0; i < ARRAYSIZE(kSorts); i++)
+            if (LibrarySort() == kSorts[i].id)
+                return (int)i;
+        return 0;
+    }
+    std::wstring About(int i)
+    {
+        if (i < 0 || i >= (int)ARRAYSIZE(kSorts))
+            return L"";
+        return std::wstring(kSorts[i].about) + L" Favourites stay first.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (i < 0 || i >= (int)ARRAYSIZE(kSorts) || !SetLibrarySort(kSorts[i].id))
+            return;
+        categories::Touch();                // (the open library is made again in this order)
+        g_generation++;
+        SetStatus(scene, std::wstring(LibraryName()) + L" sorted by " + kSorts[i].name + L".");
+    }
+};
+
 // --- Folder browser (Scan Paths > Add a Folder) --------------------------------
 class FolderScreen : public ListScreen
 {
@@ -1146,8 +1198,9 @@ public:
     std::wstring Current()
     {
         std::wstring view = ViewName(CurrentLibraryView());
-        wchar_t b[96];
-        _snwprintf_s(b, 96, _TRUNCATE, L"%s view, %u folders", view.c_str(), (unsigned)ScanPaths().size());
+        wchar_t b[128];
+        _snwprintf_s(b, 128, _TRUNCATE, L"%s view, by %s, %u folders", view.c_str(), SortName(LibrarySort()),
+                     (unsigned)ScanPaths().size());
         return b;
     }
     void Rebuild()
@@ -1155,6 +1208,7 @@ public:
         items.clear();
         items.push_back(L"Scan Paths");
         items.push_back(L"Library View");
+        items.push_back(L"Sort By");
         items.push_back(L"Categories");
         items.push_back(L"Hidden Titles");
     }
@@ -1162,8 +1216,9 @@ public:
     {
         return i == 0   ? L"Choose the folders the library searches for games."
                : i == 1 ? L"Choose how the library shows your games."
-               : i == 2 ? L"Group your titles: Xbox Live Arcade, Original Xbox, Kinect, Emulators, or your own. "
-                          L"LB and RB switch between them in the library."
+               : i == 2 ? L"Choose the order of the games: name, last played, recently added, or type."
+               : i == 3 ? L"Group your titles: Xbox 360, Xbox Live Arcade, Original Xbox, Kinect, Emulators, or "
+                          L"your own. LB and RB switch between them in the library."
                         : L"Choose titles to keep out of the library. Their files aren't changed.";
     }
     void Press(HXUIOBJ scene, int i)
@@ -1173,6 +1228,8 @@ public:
         else if (i == 1)
             OpenListScreen(scene, new LibraryViewScreen());
         else if (i == 2)
+            OpenListScreen(scene, new LibrarySortScreen());
+        else if (i == 3)
             OpenCategories(scene);
         else
             OpenHiddenTitles(scene);

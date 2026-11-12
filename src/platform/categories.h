@@ -18,7 +18,7 @@ namespace categories {
 
 struct Category
 {
-    std::string id;         // "favourites", "xbla", "original", "kinect", "emulators", or "c<n>"
+    std::string id;         // "favourites", "x360", "xbla", "original", "kinect", "emulators", or "c<n>"
     std::wstring name;
     bool automatic;         // filled from the scan; its titles can't be ticked
     bool custom;            // the user's own: renamed and deleted
@@ -55,6 +55,8 @@ bool SetFavourite(const library::Game& g, bool favourite);
 
 // Bumped by every change above and below: an open library shows it.
 unsigned Generation();
+// Bumped by hand: the open library made again (its order changed, Sort By).
+void Touch();
 
 // A new category of the user's: its id ("" if the name is empty).
 std::string Create(const std::wstring& name);

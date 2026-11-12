@@ -21,6 +21,7 @@ struct PresetInfo
 
 const PresetInfo kPresets[] = {
     { "favourites", L"Favourites", false },
+    { "x360", L"Xbox 360", true },
     { "xbla", L"Xbox Live Arcade", true },
     { "original", L"Original Xbox", true },
     { "kinect", L"Kinect", false },
@@ -83,6 +84,11 @@ unsigned Generation()
     return g_generation;
 }
 
+void Touch()
+{
+    g_generation++;
+}
+
 std::vector<Category> All()
 {
     std::vector<Category> out;
@@ -125,6 +131,8 @@ std::vector<std::string> Members(const std::string& id)
 
 bool Matches(const std::string& id, const library::Game& g, const std::vector<std::string>& members)
 {
+    if (id == "x360")
+        return g.kind == library::kXbox360 && g.place == kPlaceGames;
     if (id == "xbla")
         return g.kind == library::kArcade && g.place == kPlaceGames;
     if (id == "original")

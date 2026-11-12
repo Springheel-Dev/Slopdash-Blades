@@ -3,7 +3,9 @@
 #include <xtl.h>
 #include <string.h>
 
+#include "platform/categories.h"
 #include "platform/console.h"
+#include "platform/library_settings.h"
 #include "platform/log.h"
 #include "platform/resources.h"
 #include "platform/settings.h"
@@ -54,6 +56,7 @@ void LaunchGame(const library::Game& g)
     char name[256] = { 0 };
     WideCharToMultiByte(CP_UTF8, 0, g.name.c_str(), -1, name, sizeof(name), NULL, NULL);
     SetSetting("recent.name", name);
+    NotePlayed(categories::GameKey(g));     // (Sort By: Last Played)
     // The trainer chosen for it (game menu > Trainers), loaded first: it waits
     // in the background for the game. If it can't be, the game starts anyway
     // (as Aurora does).
