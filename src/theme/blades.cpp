@@ -972,6 +972,13 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
             Log("library: scan paths changed; searching again");
             RefreshLibrary(obj);
         }
+        else if (!BackgroundScanBusy() && TakeRefreshRequest())
+        {
+            // 360Sync changed covers, icons or names from the PC: as Refresh (BACK).
+            if (HXUIOBJ totals = Descendant(obj, L"lblTotals"))
+                XuiControlSetText(totals, L"Refreshing...");
+            RefreshLibrary(obj);
+        }
         else if (categories::Generation() != g_categoriesSeen)
         {
             // Categories edited in Library Settings: the list as they are now.
