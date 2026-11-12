@@ -1635,6 +1635,27 @@ bool g_filterOn = false;
 
 HRESULT APIENTRY LibraryKeyFilter(HXUIOBJ obj, XUIMessage* msg)
 {
+    // LT / RT, every view: the letter before / after. The focused row (or the
+    // list itself) paged with them before the list's own code saw them.
+    if (msg->dwMessage == XM_KEYDOWN && g_lv.scene)
+    {
+        DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        HXUIOBJ list = key == VK_PAD_LTRIGGER || key == VK_PAD_RTRIGGER ? Descendant(g_lv.scene, L"listTitles") : NULL;
+        bool inList = false;
+        for (HXUIOBJ o = obj; list && o && !inList; XuiElementGetParent(o, &o))
+            inList = o == list;
+        if (inList)
+        {
+            static DWORD last = 0;
+            if (GetTickCount() - last > 120)    // (once a press, if it arrives twice)
+            {
+                last = GetTickCount();
+                LetterKey(list, key);
+            }
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
+    }
     if (msg->dwMessage == XM_KEYDOWN && g_lv.scene && (IsGrid(g_lv.id) || g_lv.id == "launch"))
     {
         DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
