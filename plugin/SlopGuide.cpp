@@ -752,7 +752,11 @@ void DsUsbIcon()
         return;
     const KLDR_ENTRY* e = (const KLDR_ENTRY*)h;
     BYTE* base = (BYTE*)e->ImageBase;
-    DWORD size = e->SizeOfNtImage;
+    // (the loader entry's size isn't the whole image - 0.x found nothing at
+    // +9068 - so page by page, while the pages are there; at most 1 MB)
+    DWORD size = 0;
+    while (size < 0x100000 && MmQueryAddressProtect(base + size))
+        size += 0x1000;
     for (DWORD at = 0; at + sizeof(kTheirs) <= size; at += 2)
     {
         if (memcmp(base + at, kTheirs, sizeof(kTheirs)))
@@ -769,6 +773,7 @@ void DsUsbIcon()
         Log("device selector: USB icon 1888's (%08X)", (unsigned)(DWORD)(base + at));
         return;
     }
+    Log("device selector: no 17559 USB icon in %X bytes (1888's already, or not 17559's)", (unsigned)size);
 }
 
 bool AnyoneSignedIn()

@@ -2434,6 +2434,11 @@ void PlayerRefresh(HXUIOBJ menu)
     HXUIOBJ player = Child(menu, L"scnMusic");
     if (!player)
         return;
+    // (scnMusic holds the player's own scene, sceneMiniMediaPlayer: its bar and
+    // controls are in that, a level down - looked for here, the bar kept saying
+    // Select Music while a song played)
+    if (HXUIOBJ inner = Child(player, L"sceneMiniMediaPlayer"))
+        player = inner;
     XMP_STATE state = XMP_STATE_IDLE;
     DWORD got = XMPGetStatus(&state);
     bool on = got == ERROR_SUCCESS && state != XMP_STATE_IDLE;
