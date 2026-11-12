@@ -2471,6 +2471,18 @@ void PlayerRefresh(HXUIOBJ menu)
             XuiControlSetEnable(c, on);
     if (HXUIOBJ bar = Child(player, L"btnPlaylist"))
         XuiControlSetText(bar, line);
+    // The two buttons show what a press does, as 1888's (its hud package has
+    // both pictures of each; idle, in order, it shows Play and Shuffle):
+    // Pause while a song plays, In Order once shuffled. 1888's own button
+    // classes did this (MiniMediaPlayerPlayButton, ...PlaybackModeButton).
+    XMP_PLAYBACKMODE mode = XMP_PLAYBACKMODE_INORDER;
+    XMP_REPEATMODE repeat = XMP_REPEATMODE_PLAYLIST;
+    DWORD flags = 0;
+    XMPGetPlaybackBehavior(&mode, &repeat, &flags);
+    SetNav(Child(row, L"btnPlay"), L"ImagePath",
+           on && state == XMP_STATE_PLAYING ? L"mediaPause.png" : L"mediaPlay.png");
+    SetNav(Child(row, L"btnPlaybackMode"), L"ImagePath",
+           mode == XMP_PLAYBACKMODE_SHUFFLE ? L"mediaInOrderPlayback.png" : L"mediaShufflePlayback.png");
     g_playerMenu = menu;
 }
 
