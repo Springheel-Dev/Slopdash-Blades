@@ -2159,6 +2159,249 @@ void PersonalSave(HXUIOBJ scene)
     }
 }
 
+// --- Join Xbox Live (1888's Xbox Live page) -------------------------------------
+// The page's own Join button: an online service of the user's choosing, once
+// there is one to hand it to. Nothing is set up yet: it does nothing.
+void JoinServicePressed()
+{
+    Log("1888 Guide: Join Xbox Live: no service set up");
+}
+
+// --- Select Music (Music.xur, tools/guide1888.py music_screen) ---------------------
+// The hard drive's songs (.mp3, .wma; up to 4 folders down, the drive's own
+// folders left out, as SlopDash's Media > Music finds them), looked for once
+// at start-up on SlopGuide's starter thread (plugin threads stop while the
+// Guide is open) through SlopMusic: (the drive's root). Played by the
+// console's own player: they play on in games, the mini player shows them.
+extern HXUIOBJ g_playerMenu;                // (the mini player's, below)
+void PlayerRefresh(HXUIOBJ menu);
+const int kSongRows = 7;
+const size_t kMostSongs = 2000;
+std::vector<musiclib::Song> g_songs;        // by title, once g_songsState is 2
+volatile LONG g_songsState = 0;             // 0 not looked yet, 1 looking, 2 done
+int g_songTop = 0;                          // the song on the first row
+XMP_HANDLE g_guidePlaylist = NULL;
+
+bool SongFolderSkipped(const char* name)
+{
+    static const char* const kSkip[] = { "Content", "Apps", "Games", "Emulators", "Cache", "Xbox360",
+                                         "$SystemUpdate", "SlopDash", "StoreDownloads", "Compatibility" };
+    for (size_t i = 0; i < ARRAYSIZE(kSkip); i++)
+        if (!_stricmp(name, kSkip[i]))
+            return true;
+    return name[0] == '.' || name[0] == '$';
+}
+
+void SongTags(musiclib::Song& s, const char* fileName)
+{
+    HANDLE h = CreateFileA(s.path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        std::vector<unsigned char> head(64 * 1024);     // (the frames wanted come before any pictures)
+        DWORD got = 0;
+        if (!ReadFile(h, &head[0], (DWORD)head.size(), &got, NULL))
+            got = 0;
+        musiclib::Tags tags;
+        bool found = s.mp3 ? musiclib::ReadId3v2(&head[0], got, tags) : musiclib::ReadAsf(&head[0], got, tags);
+        if (s.mp3 && (!found || tags.title.empty()))
+        {
+            unsigned char tail[128];
+            DWORD size = GetFileSize(h, NULL);
+            if (size > 128 && SetFilePointer(h, size - 128, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+                ReadFile(h, tail, 128, &got, NULL) && got == 128)
+                musiclib::ReadId3v1(tail, tags);
+        }
+        CloseHandle(h);
+        s.title = tags.title;
+        s.artist = tags.artist;
+        s.album = tags.album;
+        s.genre = tags.genre;
+        s.track = tags.track;
+    }
+    if (s.title.empty())
+    {
+        std::string n = fileName;
+        n = n.substr(0, n.find_last_of('.'));
+        s.title = std::wstring(n.begin(), n.end());
+    }
+}
+
+void SongWalk(const std::string& dir, int depth, std::vector<musiclib::Song>& out)
+{
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    std::vector<std::string> subdirs;
+    do
+    {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            if (depth > 0 && !SongFolderSkipped(fd.cFileName))
+                subdirs.push_back(fd.cFileName);
+            continue;
+        }
+        const char* dot = strrchr(fd.cFileName, '.');
+        bool mp3 = dot && !_stricmp(dot, ".mp3");
+        if (!(mp3 || (dot && !_stricmp(dot, ".wma"))) || out.size() >= kMostSongs)
+            continue;
+        musiclib::Song s;
+        s.path = dir + "\\" + fd.cFileName;
+        s.mp3 = mp3;
+        SongTags(s, fd.cFileName);
+        out.push_back(s);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    for (size_t i = 0; i < subdirs.size() && out.size() < kMostSongs; i++)
+        SongWalk(dir + "\\" + subdirs[i], depth - 1, out);
+}
+
+// On the starter thread, once (the Guide closed).
+void FindSongs()
+{
+    if (InterlockedCompareExchange(&g_songsState, 1, 0) != 0)
+        return;
+    DWORD t0 = GetTickCount();
+    std::vector<musiclib::Song> found;
+    SongWalk("SlopMusic:", 4, found);
+    std::vector<size_t> order = musiclib::ByTitle(found);
+    for (size_t i = 0; i < order.size(); i++)
+        g_songs.push_back(found[order[i]]);
+    InterlockedExchange(&g_songsState, 2);
+    Log("music: %u songs on the hard drive (%u ms)", (unsigned)g_songs.size(), (unsigned)(GetTickCount() - t0));
+}
+
+// The console's player: every song, from `from` (shuffled or in order).
+void PlaySongs(size_t from, bool shuffle)
+{
+    if (g_songsState != 2 || g_songs.empty())
+        return;
+    std::vector<std::wstring> paths(g_songs.size());
+    std::vector<XMP_SONGDESCRIPTOR> d(g_songs.size());
+    for (size_t i = 0; i < g_songs.size(); i++)
+    {
+        paths[i] = std::wstring(g_songs[i].path.begin(), g_songs[i].path.end());
+        ZeroMemory(&d[i], sizeof(d[i]));
+        d[i].pwszFilePath = paths[i].c_str();
+        d[i].pwszTitle = g_songs[i].title.c_str();
+        d[i].pwszArtist = g_songs[i].artist.c_str();
+        d[i].pwszAlbum = g_songs[i].album.c_str();
+        d[i].pwszAlbumArtist = g_songs[i].artist.c_str();
+        d[i].pwszGenre = g_songs[i].genre.c_str();
+        d[i].dwTrackNumber = (DWORD)g_songs[i].track;
+        d[i].eSongFormat = g_songs[i].mp3 ? XMP_SONGFORMAT_MP3 : XMP_SONGFORMAT_WMA;
+    }
+    std::vector<XMP_HANDLE> songs(g_songs.size());
+    XMP_HANDLE list = NULL;
+    DWORD r = XMPCreateTitlePlaylist(&d[0], (DWORD)d.size(), XMP_CREATETITLEPLAYLISTFLAG_NONE, L"SlopGuide",
+                                     &songs[0], &list);
+    if (r != ERROR_SUCCESS)
+    {
+        Log("music: playlist of %u: %u", (unsigned)d.size(), (unsigned)r);
+        return;
+    }
+    XMP_PLAYBACKMODE mode = XMP_PLAYBACKMODE_INORDER;
+    XMP_REPEATMODE repeat = XMP_REPEATMODE_PLAYLIST;
+    DWORD flags = 0;
+    XMPGetPlaybackBehavior(&mode, &repeat, &flags);
+    XMPSetPlaybackBehavior(shuffle ? XMP_PLAYBACKMODE_SHUFFLE : XMP_PLAYBACKMODE_INORDER, repeat, flags, NULL);
+    if (from >= songs.size())
+        from = shuffle ? (size_t)(GetTickCount() % songs.size()) : 0;
+    r = XMPPlayTitlePlaylist(list, songs[from], NULL);
+    Log("music: playing %S (%u of %u%s): %u", g_songs[from].title.c_str(), (unsigned)(from + 1),
+        (unsigned)songs.size(), shuffle ? ", shuffled" : "", (unsigned)r);
+    if (r != ERROR_SUCCESS)
+    {
+        XMPDeleteTitlePlaylist(list);
+        return;
+    }
+    if (g_guidePlaylist)
+        XMPDeleteTitlePlaylist(g_guidePlaylist);    // (the one before, no longer playing)
+    g_guidePlaylist = list;
+}
+
+// The song row's number ("btnSong3" -> 3; -1 if it isn't one).
+int SongRow(LPCWSTR id)
+{
+    return !wcsncmp(id, L"btnSong", 7) && id[7] >= L'0' && id[7] < L'0' + kSongRows && !id[8] ? id[7] - L'0' : -1;
+}
+
+// The rows as they stand: the songs from g_songTop, or why there are none.
+void MusicScreen(HXUIOBJ scene)
+{
+    int n = g_songsState == 2 ? (int)g_songs.size() : 0;
+    if (g_songTop > n - kSongRows)
+        g_songTop = n - kSongRows;
+    if (g_songTop < 0)
+        g_songTop = 0;
+    static WCHAR ids[kSongRows][16];
+    LPCWSTR above = L"btnMusicShuffle";
+    for (int i = 0; i < kSongRows; i++)
+    {
+        _snwprintf_s(ids[i], ARRAYSIZE(ids[i]), _TRUNCATE, L"btnSong%d", i);
+        HXUIOBJ row = Child(scene, ids[i]);
+        if (!row)
+            continue;
+        bool song = g_songTop + i < n;
+        bool note = !song && i == 0;            // (a line saying why the list is empty)
+        XuiElementSetShow(row, song || note);
+        XuiControlSetEnable(row, song);
+        if (song)
+        {
+            const musiclib::Song& s = g_songs[g_songTop + i];
+            WCHAR text[96];
+            if (s.artist.empty())
+                wcsncpy_s(text, ARRAYSIZE(text), s.title.c_str(), _TRUNCATE);
+            else
+                _snwprintf_s(text, ARRAYSIZE(text), _TRUNCATE, L"%s - %s", s.title.c_str(), s.artist.c_str());
+            XuiControlSetText(row, text);
+            SetNav(row, L"NavUp", above);
+            SetNav(Child(scene, above), L"NavDown", ids[i]);
+            above = ids[i];
+        }
+        else if (note)
+            XuiControlSetText(row, g_songsState == 2 ? L"No Music on the Hard Drive" : L"Looking for Music...");
+    }
+    SetNav(Child(scene, above), L"NavDown", L"");
+    ShowChild(scene, L"btnMusicAll", n > 0);
+    ShowChild(scene, L"btnMusicShuffle", n > 0);
+}
+
+// Down on the last song row (or up on the first) with more songs past it: the
+// list moves a song under the focus, as a list scrolls. True if it did.
+bool MusicKey(HXUIOBJ obj, DWORD key)
+{
+    int row = SongRow(Id(obj).c_str());
+    int n = g_songsState == 2 ? (int)g_songs.size() : 0;
+    bool down = key == VK_PAD_DPAD_DOWN || key == VK_PAD_LTHUMB_DOWN;
+    bool up = key == VK_PAD_DPAD_UP || key == VK_PAD_LTHUMB_UP;
+    if (down && row == kSongRows - 1 && g_songTop + kSongRows < n)
+        g_songTop++;
+    else if (up && row == 0 && g_songTop > 0)
+        g_songTop--;
+    else
+        return false;
+    MusicScreen(Parent(obj));
+    return true;
+}
+
+// A press on the screen: true if it was one of its rows.
+bool MusicPress(LPCWSTR id)
+{
+    int row = SongRow(id);
+    if (row >= 0)
+        PlaySongs((size_t)(g_songTop + row), false);
+    else if (!wcscmp(id, L"btnMusicAll"))
+        PlaySongs(0, false);
+    else if (!wcscmp(id, L"btnMusicShuffle"))
+        PlaySongs((size_t)-1, true);
+    else
+        return false;
+    if (g_playerMenu)
+        PlayerRefresh(g_playerMenu);
+    return true;
+}
+
 // --- The main menu's mini player (scnMusic: 1888's MiniMediaPlayer) ----------------
 // tools/guide1888.py builds it idle (1888's look with nothing playing: "Select
 // Music", the five controls greyed). With the console's player playing (Media
@@ -2720,6 +2963,11 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     }
     // Keys and presses in the Guide, with where they land (the exit box's
     // Yes did nothing: no A reached the box).
+    if (m == XM_KEYDOWN && MusicKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
+    {
+        msg->bHandled = TRUE;               // (Select Music's list moved a song)
+        return S_OK;
+    }
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
@@ -2865,6 +3113,15 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
              !wcscmp(raw, L"btnAllOn")))
             PluginsScreen(Parent(src));
     }
+    // A row of Select Music focused: the songs as they are now.
+    if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SET_FOCUS)
+    {
+        LPCWSTR raw = NULL;
+        HXUIOBJ src = ((XUINotify*)msg->pvData)->hObjSource;
+        if (src && SUCCEEDED(((GetIdFn)p_GetId)(src, &raw)) && raw &&
+            (SongRow(raw) >= 0 || !wcscmp(raw, L"btnMusicAll") || !wcscmp(raw, L"btnMusicShuffle")))
+            MusicScreen(Parent(src));
+    }
     // A game's achievements focused: its title kept for the details screen.
     if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SET_FOCUS && Child(obj, L"labGameTitle"))
         AchievementsSeen(obj);
@@ -2989,6 +3246,28 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
                 Log("1888 Guide: Edit Gamer Profile: Done (%s), closing", back ? "back" : "no back button");
                 msg->bHandled = TRUE;
             }
+            else if (first && n->dwNotify == XN_PRESS &&
+                     ((id == L"btnSignInLive" && Id(obj) == L"sceneMainMenu") || id == L"addLiveButton"))
+            {
+                // Join Xbox Live (the main menu's, the Profile screen's): 1888's
+                // own Xbox Live page (hud#InfoUpsellLive.xur), as 1888's Guide
+                // showed it. 17559's code here restarted the dashboard.
+                Open(src, L"InfoUpsellLive.xur");
+                msg->bHandled = TRUE;
+            }
+            else if (first && n->dwNotify == XN_PRESS && id == L"btnJoinLive" && Id(obj) == L"scnInfoUpsellLive")
+            {
+                JoinServicePressed();
+                msg->bHandled = TRUE;
+            }
+            else if (first && n->dwNotify == XN_PRESS && id == L"btnPlaylist")
+            {
+                g_songTop = 0;
+                Open(src, L"Music.xur");        // the mini player's Select Music
+                msg->bHandled = TRUE;
+            }
+            else if (first && n->dwNotify == XN_PRESS && Id(obj) == L"scnSelectMusic" && MusicPress(id.c_str()))
+                msg->bHandled = TRUE;
             else if (first && n->dwNotify == XN_PRESS && id == L"btnRecorder")
             {
                 Open(src, L"Recorder.xur");     // Personal Settings > Screen Recorder

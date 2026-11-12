@@ -584,6 +584,49 @@ def plugins_screen(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+# --- Select Music (SlopGuide's: Guide1888.inc MusicScreen) -------------------------
+# The mini player's "Select Music": the hard drive's songs, played by the
+# console's own player. 1888's Options screen with its rows: Play All, Shuffle
+# All, then SONG_ROWS songs that SlopGuide fills and scrolls.
+SONG_ROWS = 7
+
+
+def music_screen(scenes, shared):
+    r, root = read(os.path.join(scenes, "hud#Options.xur"))
+    scene = root["children"][0]
+    keep, button = [], None
+    for c in scene["children"]:
+        i = c["props"].get("Id")
+        if i in ("btnA", "btnB"):
+            keep.append(c)
+        elif i == "labelHeading":
+            c["props"]["Text"] = "Select Music"
+            keep.append(c)
+        elif i == "btnOnlineStatus":
+            button = c
+    rows = [("btnMusicAll", "Play All"), ("btnMusicShuffle", "Shuffle All")]
+    rows += [("btnSong%d" % n, "") for n in range(SONG_ROWS)]
+    for n, (rid, text) in enumerate(rows):
+        b = copy.deepcopy(button)
+        b["props"].update(Id=rid, Text=text, Position=("V", 144.0, 150.0 + 45.0 * n, 0.0))
+        b["props"].pop("NavUp", None)
+        b["props"].pop("NavDown", None)
+        if n:
+            b["props"]["NavUp"] = rows[n - 1][0]
+        if n + 1 < len(rows):
+            b["props"]["NavDown"] = rows[n + 1][0]
+        keep.append(b)
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnSelectMusic"
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: SlopGuide runs it)
+    scene["props"]["DefaultFocus"] = "btnMusicAll"
+    adapt(root, False)
+    own_legend(root, False)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 # --- Trainer (SlopGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
 # Start + Back in a game opens the Guide on this screen: 1888's
 # Notifications screen's own parts (its heading, its tick box, its line of
@@ -1452,15 +1495,23 @@ def build(scenes, modules, art=None):
         if n.lower().endswith(".png") and "\\" not in n:
             files.append((n, data))
     # deviceselector's own icons (1888's: the hard drive and the memory unit)
+    # The console's code shows a USB drive with the memory unit's icon (1888 had
+    # no USB storage), much like the hard drive's: under that name, 1888's own
+    # USB icon (dash.xex's dashcomm, ico_96x_USB.png, System > Memory's).
+    usb = None
+    dashcomm = os.path.join(modules, "dash", "dashcomm.bin")
+    if os.path.exists(dashcomm):
+        usb = dict((n.lower(), d) for n, d in package_files(dashcomm)).get("ico_96x_usb.png")
     for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
         if n.lower().endswith(".png") and "\\" not in n:
-            files.append((n, data))
+            files.append((n, usb if usb and n.lower() == "ico_64x_mu_black.png" else data))
     for name in sorted(os.listdir(scenes)):
         if name.startswith("hud#") and name.endswith(".xur"):
             files.append((name[4:], screen(scenes, name[4:], shared)))
     files.append(("Recorder.xur", recorder_screen(scenes, shared)))
     files.append(("Streaming.xur", streaming_screen(scenes, shared)))
     files.append(("Plugins.xur", plugins_screen(scenes, shared)))
+    files.append(("Music.xur", music_screen(scenes, shared)))
     files.append(("Trainer.xur", trainer_screen(scenes, shared)))
     # The recorder panel's icons (tools/recorder_icons.py, kept in plugin/art).
     art = art or os.path.join(HERE, "..", "plugin", "art")

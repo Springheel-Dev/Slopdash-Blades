@@ -329,6 +329,8 @@ volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (Blade
 // SlopDash's reader for a profile's settings files (the achievements' unlock
 // dates: Guide1888.inc AchDateFill).
 #include "core/xdbf.cpp"
+// SlopDash's music tag reader (Select Music: Guide1888.inc FindSongs).
+#include "core/musiclib.cpp"
 #include "Guide1888.inc"
 
 DWORD Rebuild1888(PVOID)
@@ -412,6 +414,10 @@ DWORD WINAPI Starter1888(LPVOID)
     }
     Log("Blades (launch) Guide: starting (log at %08X)", (unsigned)(DWORD)g_log);
     RunTask((PVOID)Rebuild1888);
+    // Select Music's songs, once the dashboard has settled (the drive left to
+    // it while it starts): here, as plugin threads stop while the Guide is open.
+    Sleep(20000);
+    g1888::FindSongs();
     return 0;
 }
 
@@ -1049,6 +1055,12 @@ void Install()
     RtlInitAnsiString(&picsDevice, "\\Device\\Harddisk0\\Partition1\\SlopDash");
     Log("SlopDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
     CreateDirectoryA("SlopDashPics:\\GamerPictures", NULL);
+    // The hard drive's root, for Select Music's songs (and the console's player
+    // to open them by: SlopMusic:\Music\...).
+    KSTRING musicLink, musicDevice;
+    RtlInitAnsiString(&musicLink, "\\System??\\SlopMusic:");
+    RtlInitAnsiString(&musicDevice, "\\Device\\Harddisk0\\Partition1");
+    Log("SlopMusic: %08X", (unsigned)ObCreateSymbolicLink(&musicLink, &musicDevice));
     // (0.88-0.98 linked the USB stick's root too, for its GamerPictures: listed
     // from the notification thread, the stick hung it. Guide1888.inc kPicDirs.)
 
