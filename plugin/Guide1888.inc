@@ -410,9 +410,26 @@ void StoreBackground(LPCWSTR png, const DWORD* colour)
 }
 
 // --- screens ---------------------------------------------------------------------
+void OpenOver(HXUIOBJ scene, LPCWSTR file);
+
 void Open(HXUIOBJ from, LPCWSTR file)
 {
-    HXUIOBJ scene = Parent(from);       // the list's screen
+    OpenOver(Parent(from), file);       // the list's screen
+}
+
+// The screen `obj` is part of (its nearest ancestor with that id), or NULL.
+HXUIOBJ Ancestor(HXUIOBJ obj, LPCWSTR id)
+{
+    for (HXUIOBJ o = obj; o; o = Parent(o))
+        if (Id(o) == id)
+            return o;
+    return NULL;
+}
+
+// A screen opened from `scene` (a button nested deeper - the mini player's,
+// a button group's - would open it inside that part, not over the screen).
+void OpenOver(HXUIOBJ scene, LPCWSTR file)
+{
     PVOID created = NULL;
     if (FAILED(((SceneCreateExFn)kSceneCreateEx)(k1888Base, file, NULL, 0, 0, &created)) || !created)
         return;
@@ -2968,6 +2985,25 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
         msg->bHandled = TRUE;               // (Select Music's list moved a song)
         return S_OK;
     }
+    // A on the Xbox Live page's Join: SlopGuide's, before 17559's page code
+    // (which went on to restart the dashboard) sees it.
+    if (m == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A && Id(obj) == L"btnJoinLive")
+    {
+        JoinServicePressed();
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    // A on Join Xbox Live (the main menu's; the Profile screen's): 1888's page,
+    // opened here. 17559's buttons take A themselves (no press reaches the
+    // filter) and went on to restart the dashboard.
+    if (m == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A &&
+        (Id(obj) == L"btnSignInLive" || Id(obj) == L"addLiveButton"))
+    {
+        HXUIOBJ screen = Ancestor(obj, L"sceneMainMenu");
+        OpenOver(screen ? screen : Ancestor(obj, L"gamerCardScene"), L"InfoUpsellLive.xur");
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
@@ -3252,7 +3288,8 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
                 // Join Xbox Live (the main menu's, the Profile screen's): 1888's
                 // own Xbox Live page (hud#InfoUpsellLive.xur), as 1888's Guide
                 // showed it. 17559's code here restarted the dashboard.
-                Open(src, L"InfoUpsellLive.xur");
+                HXUIOBJ screen = Ancestor(src, L"sceneMainMenu");
+                OpenOver(screen ? screen : Ancestor(src, L"gamerCardScene"), L"InfoUpsellLive.xur");
                 msg->bHandled = TRUE;
             }
             else if (first && n->dwNotify == XN_PRESS && id == L"btnJoinLive" && Id(obj) == L"scnInfoUpsellLive")
@@ -3263,7 +3300,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
             else if (first && n->dwNotify == XN_PRESS && id == L"btnPlaylist")
             {
                 g_songTop = 0;
-                Open(src, L"Music.xur");        // the mini player's Select Music
+                OpenOver(Ancestor(src, L"sceneMainMenu"), L"Music.xur");    // the mini player's Select Music
                 msg->bHandled = TRUE;
             }
             else if (first && n->dwNotify == XN_PRESS && Id(obj) == L"scnSelectMusic" && MusicPress(id.c_str()))

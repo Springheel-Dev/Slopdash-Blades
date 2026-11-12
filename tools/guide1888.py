@@ -1495,16 +1495,17 @@ def build(scenes, modules, art=None):
         if n.lower().endswith(".png") and "\\" not in n:
             files.append((n, data))
     # deviceselector's own icons (1888's: the hard drive and the memory unit)
-    # The console's code shows a USB drive with the memory unit's icon (1888 had
-    # no USB storage), much like the hard drive's: under that name, 1888's own
-    # USB icon (dash.xex's dashcomm, ico_96x_USB.png, System > Memory's).
-    usb = None
+    for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
+        if n.lower().endswith(".png") and "\\" not in n:
+            files.append((n, data))
+    # 1888's USB icon (dash.xex's dashcomm, as System > Memory shows it): the
+    # console's selector shows a USB drive with its own stick, much like
+    # 1888's hard drive; SlopGuide points it here (SlopGuide.cpp DsUsbIcon).
     dashcomm = os.path.join(modules, "dash", "dashcomm.bin")
     if os.path.exists(dashcomm):
         usb = dict((n.lower(), d) for n, d in package_files(dashcomm)).get("ico_96x_usb.png")
-    for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
-        if n.lower().endswith(".png") and "\\" not in n:
-            files.append((n, usb if usb and n.lower() == "ico_64x_mu_black.png" else data))
+        if usb:
+            files.append(("ico_96x_USB.png", usb))
     for name in sorted(os.listdir(scenes)):
         if name.startswith("hud#") and name.endswith(".xur"):
             files.append((name[4:], screen(scenes, name[4:], shared)))

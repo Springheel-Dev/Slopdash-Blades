@@ -736,6 +736,41 @@ void Vk1888Pages()
     Log("keyboard pages: 1888's (protection %X)", (unsigned)prot);
 }
 
+// --- The device selector's USB icon (17559 deviceselector.xex) -----------------
+// 17559's selector shows a USB drive with its own picture, by a full locator
+// ("section://@2,media#ico_96x_USB.png": a USB stick, much like 1888's hard
+// drive beside it); its hard drive by a plain name, so from 1888's selector
+// package (ico_64x_HD_black.png). The locator, in the module, becomes the
+// plain name of 1888's own USB icon (dashcomm's ico_96x_USB.png, in
+// blades1888.xzp: tools/guide1888.py), each time the selector is made.
+void DsUsbIcon()
+{
+    static const WCHAR kTheirs[] = L"section://@2,media#ico_96x_USB.png";
+    static const WCHAR kOurs[] = L"ico_96x_USB.png";
+    HANDLE h = NULL;
+    if (!NT_OK(XexGetModuleHandle("deviceselector.xex", &h)) || !h)
+        return;
+    const KLDR_ENTRY* e = (const KLDR_ENTRY*)h;
+    BYTE* base = (BYTE*)e->ImageBase;
+    DWORD size = e->SizeOfNtImage;
+    for (DWORD at = 0; at + sizeof(kTheirs) <= size; at += 2)
+    {
+        if (memcmp(base + at, kTheirs, sizeof(kTheirs)))
+            continue;
+        DWORD prot = MmQueryAddressProtect(base + at), code = MmQueryAddressProtect((PVOID)kCallSite);
+        if (!(prot & 0xCC) && prot != code && prot != PAGE_READONLY)
+        {
+            Log("device selector: USB icon at %08X, protection %X: left as it is", (unsigned)(DWORD)(base + at),
+                (unsigned)prot);
+            return;
+        }
+        memset(base + at, 0, sizeof(kTheirs));
+        memcpy(base + at, kOurs, sizeof(kOurs));
+        Log("device selector: USB icon 1888's (%08X)", (unsigned)(DWORD)(base + at));
+        return;
+    }
+}
+
 bool AnyoneSignedIn()
 {
     for (DWORD i = 0; i < 4; i++)
@@ -843,6 +878,14 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             mine = L"notify.xur";           // every notification, games included
         else if (own && !_wcsicmp(file, L"#GamerCard.xur"))
             mine = L"GamerCard.xur";        // 17559's code fills 1888's card
+        // Join Xbox Live (17559's Connect to Live code opens its own page, from
+        // its hud: "section://@0,hud#strings.xus" | "InfoUpsellLive.xur"): 1888's
+        // page of the same name. Its Join button is SlopGuide's (Guide1888.inc).
+        else if (base && !wcsncmp(base, L"section://@0,hud#", 17) && !_wcsicmp(path, L"InfoUpsellLive.xur"))
+        {
+            mine = L"InfoUpsellLive.xur";
+            screen = true;
+        }
         else if (base && !wcscmp(base, L"section://@0,hud#") && !wcscmp(path, L"GuideMain.xur"))
         {
             mine = AnyoneSignedIn() ? L"MainMenuSignedIn.xur" : L"MainMenuSignedOut.xur";
@@ -880,7 +923,10 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             screen = true;
             LPCWSTR name = file ? file + 1 : path;
             if (!_wcsicmp(name, L"DeviceSelector.xur"))
+            {
+                DsUsbIcon();
                 mine = L"DS_DeviceSelector.xur";
+            }
             else if (!_wcsicmp(name, L"DeviceFull.xur"))
                 mine = L"DS_DeviceFull.xur";
         }
