@@ -50,6 +50,17 @@ bool SetCustomGameName(unsigned titleId, const std::wstring& name);   // "" goes
 // The library rescans when it next shows (after a rename or a delete too).
 void MarkLibraryChanged();
 
+// How the open library sorts its games (each library on its own; favourites
+// first whatever the order): "name" (the default), "played" (the game played
+// last first), "added" (the newest on the drive first), "type" (Xbox 360,
+// Xbox Live Arcade, Original Xbox, the rest).
+std::string LibrarySort();
+bool SetLibrarySort(const std::string& id);
+// When a game was last started (launcher.cpp), by its library key
+// (categories::GameKey); 0 if never.
+void NotePlayed(const std::string& key);
+unsigned long long LastPlayed(const std::string& key);
+
 // The category (LB/RB) the open library last showed, "" for the whole library.
 std::string LibraryCategoryChoice();
 bool SetLibraryCategoryChoice(const std::string& id);

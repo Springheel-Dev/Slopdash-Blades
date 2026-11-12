@@ -68,6 +68,32 @@ bool SetScoped(const char* key, const std::string& value)
 
 }  // namespace
 
+std::string LibrarySort()
+{
+    std::string s = GetSetting(ScopedKey("library.sort").c_str());
+    return s == "played" || s == "added" || s == "type" ? s : "name";
+}
+
+bool SetLibrarySort(const std::string& id)
+{
+    return SetSetting(ScopedKey("library.sort").c_str(), id == "name" ? "" : id);
+}
+
+void NotePlayed(const std::string& key)
+{
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    char b[24];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%08X%08X", (unsigned)now.dwHighDateTime, (unsigned)now.dwLowDateTime);
+    SetSetting(("played." + key).c_str(), b);
+}
+
+unsigned long long LastPlayed(const std::string& key)
+{
+    std::string v = GetSetting(("played." + key).c_str());
+    return v.empty() ? 0 : _strtoui64(v.c_str(), NULL, 16);
+}
+
 std::string LibraryCategoryChoice()
 {
     return GetSetting(ScopedKey("library.shown").c_str());
