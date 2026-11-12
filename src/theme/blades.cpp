@@ -391,6 +391,7 @@ const wchar_t* KindText(library::Kind k)
 }
 
 bool ViewKey(HXUIOBJ list, DWORD key);     // library_views.inc
+bool LetterKey(HXUIOBJ list, DWORD key);   // (LT / RT: the letter before / after)
 bool LibraryCategoryKey(HXUIOBJ from, DWORD key);   // (below)
 
 HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -403,6 +404,11 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         TakeLibraryReplaced(shown);             // (a new list counts afresh)
     }
     if (msg->dwMessage == XM_KEYDOWN && LibraryCategoryKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
+    {
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    if (msg->dwMessage == XM_KEYDOWN && LetterKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
     {
         msg->bHandled = TRUE;
         return S_OK;
@@ -970,6 +976,13 @@ HRESULT TitleSelectorProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*
         else if (TakeLibraryChanged())
         {
             Log("library: scan paths changed; searching again");
+            RefreshLibrary(obj);
+        }
+        else if (!BackgroundScanBusy() && TakeRefreshRequest())
+        {
+            // 360Sync changed covers, icons or names from the PC: as Refresh (BACK).
+            if (HXUIOBJ totals = Descendant(obj, L"lblTotals"))
+                XuiControlSetText(totals, L"Refreshing...");
             RefreshLibrary(obj);
         }
         else if (categories::Generation() != g_categoriesSeen)
@@ -2228,6 +2241,13 @@ HRESULT OpenStoreShelf(HXUIOBJ from, int shelf)
     if (shelf < 0 || shelf >= store::kShelfCount)
         return E_INVALIDARG;
     return OpenListScreen(from, new storeui::ShelfScreen((store::Shelf)shelf));
+}
+
+HRESULT OpenStoreItem(HXUIOBJ from, int shelf, const wchar_t* title)
+{
+    if (shelf < 0 || shelf >= store::kShelfCount)
+        return E_INVALIDARG;
+    return OpenListScreen(from, new storeui::ShelfScreen((store::Shelf)shelf, title));
 }
 
 HRESULT OpenStoreDownloads(HXUIOBJ from)

@@ -329,6 +329,8 @@ volatile LONG g_vkFull = 0;         // the blade is Full for the keyboard (Blade
 // SlopDash's reader for a profile's settings files (the achievements' unlock
 // dates: Guide1888.inc AchDateFill).
 #include "core/xdbf.cpp"
+// SlopDash's music tag reader (Select Music: Guide1888.inc FindSongs).
+#include "core/musiclib.cpp"
 #include "Guide1888.inc"
 
 DWORD Rebuild1888(PVOID)
@@ -412,6 +414,10 @@ DWORD WINAPI Starter1888(LPVOID)
     }
     Log("Blades (launch) Guide: starting (log at %08X)", (unsigned)(DWORD)g_log);
     RunTask((PVOID)Rebuild1888);
+    // Select Music's songs, once the dashboard has settled (the drive left to
+    // it while it starts): here, as plugin threads stop while the Guide is open.
+    Sleep(20000);
+    g1888::FindSongs();
     return 0;
 }
 
@@ -730,6 +736,46 @@ void Vk1888Pages()
     Log("keyboard pages: 1888's (protection %X)", (unsigned)prot);
 }
 
+// --- The device selector's USB icon (17559 deviceselector.xex) -----------------
+// 17559's selector shows a USB drive with its own picture, by a full locator
+// ("section://@2,media#ico_96x_USB.png": a USB stick, much like 1888's hard
+// drive beside it); its hard drive by a plain name, so from 1888's selector
+// package (ico_64x_HD_black.png). The locator, in the module, becomes the
+// plain name of 1888's own USB icon (dashcomm's ico_96x_USB.png, in
+// blades1888.xzp: tools/guide1888.py), each time the selector is made.
+void DsUsbIcon()
+{
+    static const WCHAR kTheirs[] = L"section://@2,media#ico_96x_USB.png";
+    static const WCHAR kOurs[] = L"ico_96x_USB.png";
+    HANDLE h = NULL;
+    if (!NT_OK(XexGetModuleHandle("deviceselector.xex", &h)) || !h)
+        return;
+    const KLDR_ENTRY* e = (const KLDR_ENTRY*)h;
+    BYTE* base = (BYTE*)e->ImageBase;
+    // (the loader entry's size isn't the whole image - 0.x found nothing at
+    // +9068 - so page by page, while the pages are there; at most 1 MB)
+    DWORD size = 0;
+    while (size < 0x100000 && MmQueryAddressProtect(base + size))
+        size += 0x1000;
+    for (DWORD at = 0; at + sizeof(kTheirs) <= size; at += 2)
+    {
+        if (memcmp(base + at, kTheirs, sizeof(kTheirs)))
+            continue;
+        DWORD prot = MmQueryAddressProtect(base + at), code = MmQueryAddressProtect((PVOID)kCallSite);
+        if (!(prot & 0xCC) && prot != code && prot != PAGE_READONLY)
+        {
+            Log("device selector: USB icon at %08X, protection %X: left as it is", (unsigned)(DWORD)(base + at),
+                (unsigned)prot);
+            return;
+        }
+        memset(base + at, 0, sizeof(kTheirs));
+        memcpy(base + at, kOurs, sizeof(kOurs));
+        Log("device selector: USB icon 1888's (%08X)", (unsigned)(DWORD)(base + at));
+        return;
+    }
+    Log("device selector: no 17559 USB icon in %X bytes (1888's already, or not 17559's)", (unsigned)size);
+}
+
 bool AnyoneSignedIn()
 {
     for (DWORD i = 0; i < 4; i++)
@@ -837,6 +883,14 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             mine = L"notify.xur";           // every notification, games included
         else if (own && !_wcsicmp(file, L"#GamerCard.xur"))
             mine = L"GamerCard.xur";        // 17559's code fills 1888's card
+        // Join Xbox Live (17559's Connect to Live code opens its own page, from
+        // its hud: "section://@0,hud#strings.xus" | "InfoUpsellLive.xur"): 1888's
+        // page of the same name. Its Join button is SlopGuide's (Guide1888.inc).
+        else if (base && !wcsncmp(base, L"section://@0,hud#", 17) && !_wcsicmp(path, L"InfoUpsellLive.xur"))
+        {
+            mine = L"InfoUpsellLive.xur";
+            screen = true;
+        }
         else if (base && !wcscmp(base, L"section://@0,hud#") && !wcscmp(path, L"GuideMain.xur"))
         {
             mine = AnyoneSignedIn() ? L"MainMenuSignedIn.xur" : L"MainMenuSignedOut.xur";
@@ -874,7 +928,10 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
             screen = true;
             LPCWSTR name = file ? file + 1 : path;
             if (!_wcsicmp(name, L"DeviceSelector.xur"))
+            {
+                DsUsbIcon();
                 mine = L"DS_DeviceSelector.xur";
+            }
             else if (!_wcsicmp(name, L"DeviceFull.xur"))
                 mine = L"DS_DeviceFull.xur";
         }
@@ -929,7 +986,7 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         // Gamer Profile, Edit Gamer Profile and its gamer picture screens. In
         // the Half blade their gamer card was cut off.
         bool full = keyboard || (mine && (!wcscmp(mine, L"CP_Congratulations.xur") ||
-                                          !wcsncmp(mine, L"GP_", 3)));
+                                          !wcsncmp(mine, L"GP_", 3) || !wcscmp(mine, L"InfoUpsellLive.xur")));
         // Create Profile's AddXboxLive comes and goes between two Full screens
         // (the keyboard and Save Gamer Profile; Customize and Edit Gamer
         // Profile): the blade stays as it is, not Half for a moment.
@@ -1049,6 +1106,12 @@ void Install()
     RtlInitAnsiString(&picsDevice, "\\Device\\Harddisk0\\Partition1\\SlopDash");
     Log("SlopDashPics: %08X", (unsigned)ObCreateSymbolicLink(&picsLink, &picsDevice));
     CreateDirectoryA("SlopDashPics:\\GamerPictures", NULL);
+    // The hard drive's root, for Select Music's songs (and the console's player
+    // to open them by: SlopMusic:\Music\...).
+    KSTRING musicLink, musicDevice;
+    RtlInitAnsiString(&musicLink, "\\System??\\SlopMusic:");
+    RtlInitAnsiString(&musicDevice, "\\Device\\Harddisk0\\Partition1");
+    Log("SlopMusic: %08X", (unsigned)ObCreateSymbolicLink(&musicLink, &musicDevice));
     // (0.88-0.98 linked the USB stick's root too, for its GamerPictures: listed
     // from the notification thread, the stick hung it. Guide1888.inc kPicDirs.)
 

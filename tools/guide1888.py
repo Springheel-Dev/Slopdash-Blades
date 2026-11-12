@@ -584,6 +584,49 @@ def plugins_screen(scenes, shared):
     return xur5to8.Converter(r).convert(root)
 
 
+# --- Select Music (SlopGuide's: Guide1888.inc MusicScreen) -------------------------
+# The mini player's "Select Music": the hard drive's songs, played by the
+# console's own player. 1888's Options screen with its rows: Play All, Shuffle
+# All, then SONG_ROWS songs that SlopGuide fills and scrolls.
+SONG_ROWS = 7
+
+
+def music_screen(scenes, shared):
+    r, root = read(os.path.join(scenes, "hud#Options.xur"))
+    scene = root["children"][0]
+    keep, button = [], None
+    for c in scene["children"]:
+        i = c["props"].get("Id")
+        if i in ("btnA", "btnB"):
+            keep.append(c)
+        elif i == "labelHeading":
+            c["props"]["Text"] = "Select Music"
+            keep.append(c)
+        elif i == "btnOnlineStatus":
+            button = c
+    rows = [("btnMusicAll", "Play All"), ("btnMusicShuffle", "Shuffle All")]
+    rows += [("btnSong%d" % n, "") for n in range(SONG_ROWS)]
+    for n, (rid, text) in enumerate(rows):
+        b = copy.deepcopy(button)
+        b["props"].update(Id=rid, Text=text, Position=("V", 144.0, 150.0 + 45.0 * n, 0.0))
+        b["props"].pop("NavUp", None)
+        b["props"].pop("NavDown", None)
+        if n:
+            b["props"]["NavUp"] = rows[n - 1][0]
+        if n + 1 < len(rows):
+            b["props"]["NavDown"] = rows[n + 1][0]
+        keep.append(b)
+    scene["children"] = keep
+    scene["props"]["Id"] = "scnSelectMusic"
+    scene["props"].pop("ClassOverride", None)       # (no 17559 class: SlopGuide runs it)
+    scene["props"]["DefaultFocus"] = "btnMusicAll"
+    adapt(root, False)
+    own_legend(root, False)
+    local_paths(root, shared)
+    guidens.point(r, root, SKIN_NAMES)
+    return xur5to8.Converter(r).convert(root)
+
+
 # --- Trainer (SlopGuide's: Trainers.inc, Guide1888.inc TrainerScreen) -------------
 # Start + Back in a game opens the Guide on this screen: 1888's
 # Notifications screen's own parts (its heading, its tick box, its line of
@@ -1034,6 +1077,11 @@ GAMERCARD_ROWS = {
                             ("viewReputationButton", "View Rep"), ("gamerPreferencesButton", "Game Defaults"),
                             ("signInPreferencesButton", "Sign-in Preferences"),
                             ("accountSecurityButton", "Account Security"), ("fitnessButton", "Manage Exercise Info"))}
+# 17559's own rows, with nothing like them in 1888 (its gamer card opened Edit
+# Gamer Profile: gp#808's rows are Gamer Picture, Motto, Gamer Zone, Gamertag,
+# Privacy Settings): hidden at the user's word, 2026-11-11.
+GAMERCARD_17559_ONLY = {"gamerPreferencesButton", "signInPreferencesButton", "fitnessButton",
+                        "accountSecurityButton", "viewReputationButton"}
 
 
 def gamercard_scene(root):
@@ -1055,7 +1103,11 @@ def gamercard_scene(root):
     for old, new in groups.items():
         g = find_id(root, old)
         template = g["children"][0]
-        rows = GAMERCARD_ROWS[new]
+        # 17559's code looks every button up, so all are made; those 1888 had
+        # nothing like (GAMERCARD_17559_ONLY) are hidden, disabled and out of
+        # the up / down chain, the rest close up.
+        rows = [r for r in GAMERCARD_ROWS[new] if r[0] not in GAMERCARD_17559_ONLY]
+        hidden = [r for r in GAMERCARD_ROWS[new] if r[0] in GAMERCARD_17559_ONLY]
         kids = []
         for n, (rid, text) in enumerate(rows):
             b = copy.deepcopy(template)
@@ -1066,6 +1118,12 @@ def gamercard_scene(root):
                 b["props"]["NavUp"] = rows[n - 1][0]
             if n + 1 < len(rows):
                 b["props"]["NavDown"] = rows[n + 1][0]
+            kids.append(b)
+        for rid, text in hidden:
+            b = copy.deepcopy(template)
+            b["props"].update(Id=rid, Text=text, Position=("V", 0.0, 0.0, 0.0), Show=False, Enabled=False)
+            b["props"].pop("NavUp", None)
+            b["props"].pop("NavDown", None)
             kids.append(b)
         g["children"] = kids
         g["props"].update(Id=new, Height=45.0 * len(rows) + 2.0, DefaultFocus="viewGamesButton")
@@ -1440,12 +1498,21 @@ def build(scenes, modules, art=None):
     for n, data in package_files(os.path.join(modules, "deviceselector", "media.bin")):
         if n.lower().endswith(".png") and "\\" not in n:
             files.append((n, data))
+    # 1888's USB icon (dash.xex's dashcomm, as System > Memory shows it): the
+    # console's selector shows a USB drive with its own stick, much like
+    # 1888's hard drive; SlopGuide points it here (SlopGuide.cpp DsUsbIcon).
+    dashcomm = os.path.join(modules, "dash", "dashcomm.bin")
+    if os.path.exists(dashcomm):
+        usb = dict((n.lower(), d) for n, d in package_files(dashcomm)).get("ico_96x_usb.png")
+        if usb:
+            files.append(("ico_96x_USB.png", usb))
     for name in sorted(os.listdir(scenes)):
         if name.startswith("hud#") and name.endswith(".xur"):
             files.append((name[4:], screen(scenes, name[4:], shared)))
     files.append(("Recorder.xur", recorder_screen(scenes, shared)))
     files.append(("Streaming.xur", streaming_screen(scenes, shared)))
     files.append(("Plugins.xur", plugins_screen(scenes, shared)))
+    files.append(("Music.xur", music_screen(scenes, shared)))
     files.append(("Trainer.xur", trainer_screen(scenes, shared)))
     # The recorder panel's icons (tools/recorder_icons.py, kept in plugin/art).
     art = art or os.path.join(HERE, "..", "plugin", "art")

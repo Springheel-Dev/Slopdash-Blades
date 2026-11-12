@@ -205,6 +205,10 @@ class Build:
         for m in GUIDE_MODULES:
             for name, blob in self.packages(self.data("1888", m + ".xex")).items():
                 self.write(os.path.join(mods, m, name + ".bin"), blob)
+        # dash.xex's shared package alone (its USB icon, for the device selector).
+        dashcomm = self.packages(self.data("1888", "dash.xex")).get("dashcomm")
+        if dashcomm is not None:
+            self.write(os.path.join(mods, "dash", "dashcomm.bin"), dashcomm)
 
     def marketplace(self):
         import marketplace5
