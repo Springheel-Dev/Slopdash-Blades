@@ -1502,6 +1502,66 @@ void ApplyView(HXUIOBJ scene)
     ViewSelect(sel < 0 ? 0 : sel, sel < 0 ? 0 : sel);
 }
 
+// --- Jump by letter: LT / RT in every view --------------------------------------
+// A game's letter: the first letter or digit of its name, capital; a digit
+// or anything else is '#'.
+wchar_t GameLetter(const library::Game& g)
+{
+    for (size_t i = 0; i < g.name.size(); i++)
+    {
+        wchar_t c = g.name[i];
+        if (iswalpha(c))
+            return towupper(c);
+        if (iswdigit(c))
+            return L'#';
+    }
+    return L'#';
+}
+
+// RT: the first game of the next letter. LT: the first of this letter, or of
+// the one before when already there. (The favourites come first, by name:
+// their letters are runs of their own.) True if the key was LT or RT.
+bool LetterKey(HXUIOBJ list, DWORD key)
+{
+    if (key != VK_PAD_LTRIGGER && key != VK_PAD_RTRIGGER)
+        return false;
+    const std::vector<library::Game>& games = Games();
+    int n = (int)games.size();
+    int cur = XuiListGetCurSel(list, NULL);
+    if (n == 0 || cur < 0 || cur >= n)
+        return true;
+    int next = cur;
+    wchar_t here = GameLetter(games[cur]);
+    if (key == VK_PAD_RTRIGGER)
+    {
+        while (next < n && GameLetter(games[next]) == here)
+            next++;
+        if (next >= n)
+            next = cur;                         // (the last letter: stays)
+    }
+    else
+    {
+        int start = cur;
+        while (start > 0 && GameLetter(games[start - 1]) == here)
+            start--;
+        next = start;
+        if (start == cur && start > 0)
+        {
+            wchar_t before = GameLetter(games[start - 1]);
+            next = start - 1;
+            while (next > 0 && GameLetter(games[next - 1]) == before)
+                next--;
+        }
+    }
+    if (next == cur)
+        return true;
+    XuiListSetCurSel(list, next);
+    if (!IsListView(g_lv.id))
+        ViewSelect(next, cur);                  // (the views on the invisible list draw it)
+    Log("library: letter %C (%d -> %d)", GameLetter(games[next]), cur, next);
+    return true;
+}
+
 // The pad on the invisible list: moves along it. True if the key was taken.
 bool ViewKey(HXUIOBJ list, DWORD key)
 {

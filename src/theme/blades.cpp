@@ -391,6 +391,7 @@ const wchar_t* KindText(library::Kind k)
 }
 
 bool ViewKey(HXUIOBJ list, DWORD key);     // library_views.inc
+bool LetterKey(HXUIOBJ list, DWORD key);   // (LT / RT: the letter before / after)
 bool LibraryCategoryKey(HXUIOBJ from, DWORD key);   // (below)
 
 HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
@@ -403,6 +404,11 @@ HRESULT TitleListProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, co
         TakeLibraryReplaced(shown);             // (a new list counts afresh)
     }
     if (msg->dwMessage == XM_KEYDOWN && LibraryCategoryKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
+    {
+        msg->bHandled = TRUE;
+        return S_OK;
+    }
+    if (msg->dwMessage == XM_KEYDOWN && LetterKey(obj, ((XUIMessageInput*)msg->pvData)->dwKeyCode))
     {
         msg->bHandled = TRUE;
         return S_OK;
