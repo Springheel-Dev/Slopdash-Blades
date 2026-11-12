@@ -36,6 +36,7 @@
 #include <string>
 
 void RunTask(PVOID fn);     // SlopGuide.cpp: runs fn as a xam task, on the Guide's side
+void BladeFull(bool full);  // SlopGuide.cpp: the blade Full (1888's 855-wide screens) or Half
 
 namespace g1888 {
 
@@ -2434,7 +2435,13 @@ void PlayerRefresh(HXUIOBJ menu)
     if (!player)
         return;
     XMP_STATE state = XMP_STATE_IDLE;
-    bool on = XMPGetStatus(&state) == ERROR_SUCCESS && state != XMP_STATE_IDLE;
+    DWORD got = XMPGetStatus(&state);
+    bool on = got == ERROR_SUCCESS && state != XMP_STATE_IDLE;
+    static DWORD lastGot = 0xFFFFFFFF, lastState = 0xFFFFFFFF;
+    if (got != lastGot || (DWORD)state != lastState)
+        Log("1888 Guide: player status %u, state %u", (unsigned)got, (unsigned)state);
+    lastGot = got;
+    lastState = (DWORD)state;
     WCHAR line[96] = L"Select Music";
     if (on)
     {
@@ -2995,15 +3002,21 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     }
     // A on Join Xbox Live (the main menu's; the Profile screen's): 1888's page,
     // opened here. 17559's buttons take A themselves (no press reaches the
-    // filter) and went on to restart the dashboard.
+    // filter) and went on to restart the dashboard. The page is one of 1888's
+    // Full screens (its four lines to the right): the blade opens to Full for
+    // it, and goes back to Half with B.
     if (m == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_A &&
         (Id(obj) == L"btnSignInLive" || Id(obj) == L"addLiveButton"))
     {
         HXUIOBJ screen = Ancestor(obj, L"sceneMainMenu");
         OpenOver(screen ? screen : Ancestor(obj, L"gamerCardScene"), L"InfoUpsellLive.xur");
+        ::BladeFull(true);
         msg->bHandled = TRUE;
         return S_OK;
     }
+    if (m == XM_KEYDOWN && ((XUIMessageInput*)msg->pvData)->dwKeyCode == VK_PAD_B &&
+        Ancestor(obj, L"scnInfoUpsellLive"))
+        ::BladeFull(false);                 // (B goes on: back to the screen it came from)
     if (m == XM_KEYDOWN)
     {
         DWORD k = ((XUIMessageInput*)msg->pvData)->dwKeyCode;

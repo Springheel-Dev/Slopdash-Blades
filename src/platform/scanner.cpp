@@ -440,6 +440,15 @@ void ApplyScope()
                 g_games.push_back(g_all[i]);
                 g_allIndex.push_back(i);
             }
+    // A category left with nothing in it (its last favourite removed, its
+    // titles gone): the whole library again, and remembered so (LB / RB only
+    // offers categories with titles in them). Not while nothing's scanned yet.
+    if (!g_category.empty() && g_games.empty() && !g_all.empty())
+    {
+        g_category.clear();
+        SetLibraryCategoryChoice("");
+        ApplyScope();
+    }
 }
 
 // --- Pictures from elsewhere ------------------------------------
@@ -965,14 +974,7 @@ void ReapplyLibraryCategory()
     categories::Category c;
     if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
         g_category.clear();
-    ApplyScope();
-    // A category emptied (its last favourite removed): the whole library again,
-    // as LB / RB only offers categories with titles in them.
-    if (!g_category.empty() && g_games.empty())
-    {
-        g_category.clear();
-        ApplyScope();
-    }
+    ApplyScope();       // (an emptied category: the whole library, there)
 }
 
 const std::vector<library::Game>& AllGames()

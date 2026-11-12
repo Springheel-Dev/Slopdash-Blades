@@ -981,7 +981,7 @@ HRESULT SlopSceneCreate(LPCWSTR base, LPCWSTR path, PVOID init, PVOID* scene)
         // Gamer Profile, Edit Gamer Profile and its gamer picture screens. In
         // the Half blade their gamer card was cut off.
         bool full = keyboard || (mine && (!wcscmp(mine, L"CP_Congratulations.xur") ||
-                                          !wcsncmp(mine, L"GP_", 3)));
+                                          !wcsncmp(mine, L"GP_", 3) || !wcscmp(mine, L"InfoUpsellLive.xur")));
         // Create Profile's AddXboxLive comes and goes between two Full screens
         // (the keyboard and Save Gamer Profile; Customize and Edit Gamer
         // Profile): the blade stays as it is, not Half for a moment.
