@@ -2275,14 +2275,19 @@ void SongWalk(const std::string& dir, int depth, std::vector<musiclib::Song>& ou
 }
 
 // On the starter thread, once (the Guide closed).
-void FindSongs()
+// again: looked for once more, as Select Music opens (songs put on the drive
+// since show up). Only once the first look is done (state 2): the starter
+// thread's and this never run together, and nothing reads the list meanwhile
+// (Select Music opens after this, on the same thread).
+void FindSongs(bool again = false)
 {
-    if (InterlockedCompareExchange(&g_songsState, 1, 0) != 0)
+    if (InterlockedCompareExchange(&g_songsState, 1, again ? 2 : 0) != (again ? 2 : 0))
         return;
     DWORD t0 = GetTickCount();
     std::vector<musiclib::Song> found;
     SongWalk("SlopMusic:", 4, found);
     std::vector<size_t> order = musiclib::ByTitle(found);
+    g_songs.clear();
     for (size_t i = 0; i < order.size(); i++)
         g_songs.push_back(found[order[i]]);
     InterlockedExchange(&g_songsState, 2);
@@ -3333,6 +3338,7 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
             else if (first && n->dwNotify == XN_PRESS && id == L"btnPlaylist")
             {
                 g_songTop = 0;
+                FindSongs(true);                // (the drive looked at again: new songs show)
                 OpenOver(Ancestor(src, L"sceneMainMenu"), L"Music.xur");    // the mini player's Select Music
                 msg->bHandled = TRUE;
             }
