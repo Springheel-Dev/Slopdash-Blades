@@ -1136,6 +1136,9 @@ private:
 };
 
 // --- Library Settings (Games Library > Y) ---------------------------------------
+HRESULT OpenCategories(HXUIOBJ from);       // category_screens.inc
+HRESULT OpenHiddenTitles(HXUIOBJ from);
+
 class LibrarySettingsScreen : public ListScreen
 {
 public:
@@ -1152,18 +1155,27 @@ public:
         items.clear();
         items.push_back(L"Scan Paths");
         items.push_back(L"Library View");
+        items.push_back(L"Categories");
+        items.push_back(L"Hidden Titles");
     }
     std::wstring About(int i)
     {
-        return i == 0 ? L"Choose the folders the library searches for games."
-                      : L"Choose how the library shows your games.";
+        return i == 0   ? L"Choose the folders the library searches for games."
+               : i == 1 ? L"Choose how the library shows your games."
+               : i == 2 ? L"Group your titles: Xbox Live Arcade, Original Xbox, Kinect, Emulators, or your own. "
+                          L"LB and RB switch between them in the library."
+                        : L"Choose titles to keep out of the library. Their files aren't changed.";
     }
     void Press(HXUIOBJ scene, int i)
     {
         if (i == 0)
             OpenListScreen(scene, new ScanPathsScreen());
-        else
+        else if (i == 1)
             OpenListScreen(scene, new LibraryViewScreen());
+        else if (i == 2)
+            OpenCategories(scene);
+        else
+            OpenHiddenTitles(scene);
     }
 };
 
@@ -1173,6 +1185,7 @@ HRESULT OpenLibrarySettings(HXUIOBJ from)
 }
 
 #include "theme/game_menu.inc"
+#include "theme/category_screens.inc"
 #include "theme/store_screens.inc"
 #include "theme/ra_screen.inc"
 #include "theme/services_screen.inc"

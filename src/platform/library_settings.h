@@ -49,3 +49,7 @@ bool SetCustomGameName(unsigned titleId, const std::wstring& name);   // "" goes
 
 // The library rescans when it next shows (after a rename or a delete too).
 void MarkLibraryChanged();
+
+// The category (LB/RB) the open library last showed, "" for the whole library.
+std::string LibraryCategoryChoice();
+bool SetLibraryCategoryChoice(const std::string& id);

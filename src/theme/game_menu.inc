@@ -123,6 +123,9 @@ struct ContentItem
     std::string drive, rel;     // "hdd:"; "<XUID>\<TID>\<type>\<file>"
     ULONGLONG size;
     bool off;
+    bool cache;                 // a title update in a drive's Cache folder (CacheTitleUpdates)
+    bool otherRelease;          // ... made for another release of the game (another media ID)
+    int number;                 // ... its number (-1 unknown)
 };
 
 void FindContentIn(unsigned tid, const char* type, bool off, std::vector<ContentItem>& out)
@@ -147,6 +150,8 @@ void FindContentIn(unsigned tid, const char* type, bool off, std::vector<Content
                 c.rel = sub + "\\" + files[f].name;
                 c.size = files[f].size;
                 c.off = off;
+                c.cache = c.otherRelease = false;
+                c.number = -1;
                 c.name = PackageName(c.path);
                 if (c.name.empty())
                     c.name = Widen(files[f].name);
@@ -487,11 +492,48 @@ public:
     {
         static const char* const kTypes[] = { "00000001", "00000002", "000B0000" };
         m_items = FindContent(m_tid, kTypes[m_kind], m_kind != kSavesKind);
+        // Title updates the console downloaded for a disc game sit in a
+        // drive's Cache folder, not Content (Burnout Paradise's, Halo 3's).
+        if (m_kind == kUpdatesKind)
+        {
+            std::vector<CacheTitleUpdate> cached = CacheTitleUpdates(m_tid);
+            unsigned media = cached.empty() ? 0 : trainers::VersionOf(m_tid).mediaId;
+            for (size_t i = 0; i < cached.size(); i++)
+            {
+                ContentItem c;
+                c.path = cached[i].path;
+                c.drive = c.path.substr(0, 4);
+                c.size = cached[i].size;
+                c.off = false;
+                c.cache = true;
+                c.otherRelease = media && cached[i].mediaId != media;
+                c.number = cached[i].number;
+                c.name = PackageName(c.path);
+                if (c.name.empty())
+                    c.name = L"Title Update";
+                c.owner = L"every profile";
+                m_items.push_back(c);
+            }
+        }
         items.clear();
         for (size_t i = 0; i < m_items.size(); i++)
-            items.push_back(m_kind == kSavesKind
-                                ? m_items[i].name + (m_items[i].drive == "usb:" ? L"  (USB)" : L"  (HDD)")
-                                : m_items[i].name + (m_items[i].off ? L"  (Off)" : L"  (On)"));
+        {
+            const ContentItem& c = m_items[i];
+            if (c.cache)
+            {
+                // (the package's own name repeats the game's: the number alone, the full name in About)
+                wchar_t b[80];
+                if (c.number >= 0)
+                    _snwprintf_s(b, 80, _TRUNCATE, L"Title Update #%d  (Cache%s)", c.number,
+                                 c.otherRelease ? L", Other Release" : L"");
+                else
+                    _snwprintf_s(b, 80, _TRUNCATE, L"Title Update  (Cache%s)", c.otherRelease ? L", Other Release" : L"");
+                items.push_back(b);
+            }
+            else
+                items.push_back(m_kind == kSavesKind ? c.name + (c.drive == "usb:" ? L"  (USB)" : L"  (HDD)")
+                                                     : c.name + (c.off ? L"  (Off)" : L"  (On)"));
+        }
         if (items.empty())
             items.push_back(m_kind == kSavesKind ? L"No saved games for this game"
                             : m_kind == kDlcKind ? L"No downloadable content for this game"
@@ -501,11 +543,15 @@ public:
     {
         if (i < 0 || i >= (int)m_items.size())
             return m_kind == kUpdatesKind ? L"Title updates go in Content\\0000000000000000\\" + Widen(TitleHex(m_tid)) +
-                                                L"\\000B0000 on the hard drive or USB stick."
+                                                L"\\000B0000, or the Cache folder, on the hard drive or USB stick."
                                           : L"";
         const ContentItem& c = m_items[i];
         std::wstring s = c.name + L"\r\n" + SizeText(c.size) + L", for " + c.owner + L"\r\n";
-        if (m_kind != kSavesKind)
+        if (c.cache)
+            s += c.otherRelease ? L"In the Cache folder, for another release of the game: the console won't use it "
+                                  L"with yours.\r\n"
+                                : L"In the Cache folder: the console applies it when the game starts.\r\n";
+        else if (m_kind != kSavesKind)
             s += c.off ? L"Off: the game doesn't see it. A: switch it on.\r\n" : L"On. A: switch it off.\r\n";
         return s + L"\r\n" + Widen(c.path);
     }
@@ -513,6 +559,11 @@ public:
     {
         if (m_kind == kSavesKind || i < 0 || i >= (int)m_items.size())
             return;
+        if (m_items[i].cache)
+        {
+            SetStatus(scene, L"Cannot Switch Off. Cache Update");
+            return;
+        }
         bool ok = SwitchContent(m_items[i]);
         g_generation++;
         SetStatus(scene, !ok ? L"It couldn't be moved (in use?)."
@@ -1350,16 +1401,100 @@ std::string GameFolder(const library::Game& g)
 }
 
 // --- Game Settings: rename, delete -------------------------------------------------------
+// --- Game Settings > Emulator Version (Original Xbox games) ---------------------------
+// Which version of the console's Original Xbox emulator (xefu) this game uses:
+// the console-wide one, or its own (platform/xefu.h, shared with XefuSwitch).
+// Put in place when the game launches (launcher.cpp).
+class EmulatorVersionScreen : public ListScreen
+{
+public:
+    EmulatorVersionScreen(unsigned tid, const std::wstring& name) : m_tid(tid), m_name(name), m_ready(false)
+    {
+        // The originals backed up first (once): the versions are read from the backup.
+        std::string why;
+        m_ready = xefu::Mount() && xefu::Check(why) == xefu::kReady && xefu::EnsureBackup(why);
+        m_why = Widen(why);
+    }
+    const wchar_t* Header() { return L"Emulator Version"; }
+    const wchar_t* CurrentHeading() { return L"This Game Uses"; }
+    std::wstring Current()
+    {
+        std::string c = xefu::GameChoice(m_tid);
+        return c.empty() ? L"Console-wide version" : Widen(c.substr(0, c.size() - 4));
+    }
+    void Rebuild()
+    {
+        m_versions.clear();
+        items.clear();
+        if (!m_ready)
+        {
+            items.push_back(L"Not Available");
+            return;
+        }
+        m_versions.push_back("");
+        std::vector<std::string> v = xefu::Versions();
+        m_versions.insert(m_versions.end(), v.begin(), v.end());
+        for (size_t i = 0; i < m_versions.size(); i++)
+            items.push_back(m_versions[i].empty() ? L"Console-Wide Version"
+                                                  : Widen(m_versions[i].substr(0, m_versions[i].size() - 4)));
+    }
+    bool Tickboxes() { return m_ready; }
+    int Ticked(int i)
+    {
+        if (i < 0 || i >= (int)m_versions.size())
+            return -1;
+        return m_versions[i] == xefu::GameChoice(m_tid) ? 1 : 0;
+    }
+    std::wstring About(int i)
+    {
+        if (!m_ready)
+            return (m_why.empty() ? std::wstring(L"The console's backward compatibility pack (its Compatibility "
+                                                  L"folder) isn't there.")
+                                  : m_why) +
+                   L"\r\n\r\nOriginal Xbox games run under the console's emulator, which comes in several "
+                   L"versions.";
+        if (i <= 0)
+            return L"The game uses whichever version the whole console is set to (XefuSwitch sets that).";
+        return L"The game always uses " + items[i] + L". SlopDash puts it in place when it launches the game, "
+                                                    L"and the console-wide version back after.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (!m_ready || i < 0 || i >= (int)m_versions.size())
+            return;
+        xefu::SetGameChoice(m_tid, m_versions[i]);
+        Log("xefu: %08X -> %s", m_tid, m_versions[i].empty() ? "console-wide" : m_versions[i].c_str());
+        g_generation++;
+        SetStatus(scene, m_name + L" uses " + (i ? items[i] : std::wstring(L"the console-wide version")) + L".");
+    }
+
+private:
+    unsigned m_tid;
+    std::wstring m_name, m_why;
+    bool m_ready;
+    std::vector<std::string> m_versions;
+};
+
 class GameSettingsScreen : public ListScreen
 {
 public:
     GameSettingsScreen(unsigned tid, const std::wstring& name, const std::string& path, const std::string& folder,
-                       bool executable)
+                       bool executable, bool original = false)
         : m_tid(tid), m_name(name), m_path(path), m_folder(folder), m_executable(executable), m_typing(false),
-          m_deleted(false)
+          m_deleted(false), m_asking(false), m_original(original)
     {
         memset(&m_ov, 0, sizeof(m_ov));
+        memset(&m_boxOv, 0, sizeof(m_boxOv));
+        memset(&m_box, 0, sizeof(m_box));
         m_text[0] = 0;
+    }
+    ~GameSettingsScreen()
+    {
+        // The box (or keyboard) writes its answer here: closed with the screen, so it can't after.
+        if (m_asking && !XHasOverlappedIoCompleted(&m_boxOv))
+            XCancelOverlapped(&m_boxOv);
+        if (m_typing && !XHasOverlappedIoCompleted(&m_ov))
+            XCancelOverlapped(&m_ov);
     }
     const wchar_t* Header() { return L"Game Settings"; }
     const wchar_t* CurrentHeading() { return L"Name"; }
@@ -1369,16 +1504,24 @@ public:
         items.clear();
         items.push_back(L"Rename");
         items.push_back(L"Restore Original Name");
+        items.push_back(categories::IsHidden(Game()) ? L"Show Game" : L"Hide Game");
         items.push_back(L"Delete Game");
+        if (m_original)
+            items.push_back(L"Emulator Version");
     }
     std::wstring About(int i)
     {
+        if (i == 4)
+            return L"Choose which version of the console's Original Xbox emulator this game runs under.";
         if (i == 0)
             return L"Give the game the name the library shows. Its files aren't changed.";
         if (i == 1)
             return L"Show the game's own name again.";
+        if (i == 2)
+            return L"Keep the game out of the library without deleting it. Library Settings > Hidden Titles "
+                   L"shows it again.";
         return L"Delete the game from the drive, for good:\r\n" + Widen(m_executable ? m_folder : m_path) +
-               L"\r\n\r\nPress A twice to delete.";
+               L"\r\n\r\nYou'll be asked to confirm.";
     }
     void Press(HXUIOBJ scene, int i)
     {
@@ -1400,24 +1543,51 @@ public:
         }
         else if (i == 2)
         {
-            if (!m_confirm.Ask(i))
-            {
-                SetStatus(scene, L"Press A again to delete " + m_name + L" for good.");
-                return;
-            }
-            bool ok = Delete();
-            Log("delete game %08X: %s", m_tid, ok ? "ok" : "FAILED");
-            if (ok)
-            {
-                m_deleted = true;
-                MarkLibraryChanged();
-                g_generation++;
-            }
-            SetStatus(scene, ok ? m_name + L" deleted. The library will update." : L"It couldn't all be deleted.");
+            bool hide = !categories::IsHidden(Game());
+            categories::SetHidden(Game(), hide);
+            Log("game %08X %s", m_tid, hide ? "hidden" : "shown");
+            g_generation++;
+            SetStatus(scene, hide ? L"Hidden. Library Settings > Hidden Titles shows it again."
+                                  : L"Shown in the library again.");
+        }
+        else if (i == 4 && m_original)
+            OpenListScreen(scene, new EmulatorVersionScreen(m_tid, m_name));
+        else if (i == 3 && !m_asking)
+        {
+            // Are you sure? (the console's own Yes / No box, No highlighted)
+            static LPCWSTR buttons[] = { L"Yes", L"No" };
+            m_boxText = L"Are you sure you want to delete " + m_name +
+                        L"? Its files will be removed from the drive. This can't be undone.";
+            memset(&m_boxOv, 0, sizeof(m_boxOv));
+            memset(&m_box, 0, sizeof(m_box));
+            int user = SignedInUser();
+            DWORD r = XShowMessageBoxUI(user >= 0 ? user : 0, L"Delete Game", m_boxText.c_str(), 2, buttons, 1,
+                                        XMB_WARNINGICON, &m_box, &m_boxOv);
+            m_asking = r == ERROR_IO_PENDING || r == ERROR_SUCCESS;
+            if (!m_asking)
+                SetStatus(scene, L"Cannot Ask. Not Deleted");
         }
     }
     void Tick(HXUIOBJ scene)
     {
+        if (m_asking && XHasOverlappedIoCompleted(&m_boxOv))
+        {
+            m_asking = false;
+            if (XGetOverlappedExtendedError(&m_boxOv) == ERROR_SUCCESS && m_box.dwButtonPressed == 0)
+            {
+                bool ok = Delete();
+                Log("delete game %08X: %s", m_tid, ok ? "ok" : "FAILED");
+                if (ok)
+                {
+                    m_deleted = true;
+                    MarkLibraryChanged();
+                    g_generation++;
+                }
+                SetStatus(scene, ok ? m_name + L" deleted. The library will update." : L"It couldn't all be deleted.");
+            }
+            else
+                SetStatus(scene, L"Not deleted.");
+        }
         if (!m_typing || !XHasOverlappedIoCompleted(&m_ov))
             return;
         m_typing = false;
@@ -1431,6 +1601,13 @@ public:
     }
 
 private:
+    library::Game Game() const
+    {
+        library::Game g;
+        g.titleId = m_tid;
+        g.path = m_path;
+        return g;
+    }
     bool Delete()
     {
         if (m_executable)
@@ -1452,10 +1629,11 @@ private:
     unsigned m_tid;
     std::wstring m_name;
     std::string m_path, m_folder;
-    bool m_executable, m_typing, m_deleted;
-    XOVERLAPPED m_ov;
+    bool m_executable, m_typing, m_deleted, m_asking, m_original;
+    XOVERLAPPED m_ov, m_boxOv;
+    MESSAGEBOX_RESULT m_box;
+    std::wstring m_boxText;
     wchar_t m_text[64];
-    Confirm m_confirm;
 };
 
 // --- The menu ----------------------------------------------------------------------
@@ -1463,7 +1641,8 @@ class GameMenuScreen : public ListScreen
 {
 public:
     // The menu's entries (an app or emulator has no achievements, saves...).
-    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings, kUpdates };
+    enum Action { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kTrainers, kFiles, kSettings, kUpdates,
+                  kFavourite };
 
     GameMenuScreen(int game) : m_game(game)
     {
@@ -1474,18 +1653,20 @@ public:
         m_path = g.path;
         m_folder = GameFolder(g);
         m_place = g.place;
+        m_original = g.kind == library::kXboxOriginal;
         m_executable = m_path.size() > 4 && (!_stricmp(m_path.c_str() + m_path.size() - 4, ".xex") ||
                                              !_stricmp(m_path.c_str() + m_path.size() - 4, ".xbe"));
         if (m_place == kPlaceGames)
         {
-            static const Action kGame[] = { kLaunch, kAchievements, kScreenshots, kSaves, kContent, kUpdates, kTrainers,
-                                            kFiles, kSettings };
-            m_actions.assign(kGame, kGame + 9);
+            static const Action kGame[] = { kLaunch, kFavourite, kAchievements, kScreenshots, kSaves, kContent,
+                                            kUpdates, kTrainers, kFiles, kSettings };
+            m_actions.assign(kGame, kGame + 10);
         }
         else
         {
             // (renaming goes by title ID, which homebrew shares: only with one of its own)
             m_actions.push_back(kLaunch);
+            m_actions.push_back(kFavourite);
             m_actions.push_back(kFiles);
             if (m_tid)
                 m_actions.push_back(kSettings);
@@ -1502,9 +1683,11 @@ public:
         items.clear();
         static const wchar_t* const kItems[] = { L"Launch Game", L"Achievements", L"Screenshots", L"Saved Games",
                                                  L"Downloadable Content", L"Trainers", L"File Manager",
-                                                 L"Game Settings", L"Title Updates" };
+                                                 L"Game Settings", L"Title Updates", NULL };
         for (size_t i = 0; i < m_actions.size(); i++)
-            items.push_back(m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
+            items.push_back(m_actions[i] == kFavourite
+                                ? (categories::IsFavourite(Entry()) ? L"Remove from Favourites" : L"Add to Favourites")
+                            : m_place != kPlaceGames && m_actions[i] == kLaunch     ? L"Launch"
                             : m_place != kPlaceGames && m_actions[i] == kSettings ? L"Settings"
                                                                                    : kItems[m_actions[i]]);
     }
@@ -1514,10 +1697,12 @@ public:
             L"Start the game.", L"The signed-in profile's achievements for this game.",
             L"Screenshots taken in this game.", L"This game's saved games, for each profile.",
             L"Add-ons for this game: switch them on or off.", L"Trainers for this game: the one that starts with it, and its cheats.",
-            L"Browse the game's files.", L"Rename the game, or delete it.",
-            L"This game's title updates: switch them on or off." };
+            L"Browse the game's files.", L"Rename the game, hide it, or delete it.",
+            L"This game's title updates, in Content or the Cache folder." };
         if (i < 0 || i >= (int)m_actions.size())
             return L"";
+        if (m_actions[i] == kFavourite)
+            return L"Favourites come first in the library.";
         if (m_place != kPlaceGames)
         {
             const wchar_t* what = m_place == kPlaceApps ? L"application" : L"emulator";
@@ -1563,6 +1748,15 @@ public:
                 LaunchGame(games[at]);
             return;
         }
+        if (m_actions[i] == kFavourite)
+        {
+            bool fav = !categories::IsFavourite(Entry());
+            categories::SetFavourite(Entry(), fav);
+            Log("game %08X %s favourites", m_tid, fav ? "added to" : "removed from");
+            g_generation++;
+            SetStatus(scene, fav ? L"Added to Favourites." : L"Removed from Favourites.");
+            return;
+        }
         ListScreen* next = NULL;
         switch (m_actions[i])
         {
@@ -1573,7 +1767,9 @@ public:
         case kUpdates: next = new ContentScreen(m_tid, kUpdatesKind); break;
         case kTrainers: next = new TrainersScreen(m_tid); break;
         case kFiles: next = new FilesScreen(m_folder); break;
-        case kSettings: next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable); break;
+        case kSettings:
+            next = new GameSettingsScreen(m_tid, m_name, m_path, m_folder, m_executable, m_original);
+            break;
         default: break;
         }
         if (next)
@@ -1581,12 +1777,20 @@ public:
     }
 
 private:
+    // This entry, as the categories know it (its title ID and location).
+    library::Game Entry() const
+    {
+        library::Game g;
+        g.titleId = m_tid;
+        g.path = m_path;
+        return g;
+    }
     int m_game;
     unsigned m_tid;
     int m_place;
     std::wstring m_name, m_kind;
     std::string m_path, m_folder;
-    bool m_executable;
+    bool m_executable, m_original;
     std::vector<Action> m_actions;
     std::vector<HXUIOBJ> m_preview;
 };

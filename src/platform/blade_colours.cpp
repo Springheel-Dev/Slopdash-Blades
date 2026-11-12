@@ -243,6 +243,7 @@ void RestartForBladeColours()
 {
     Log("blade colours: restarting to show them");
     LogFlush();
+    SoundsSettled();
     XLaunchNewImage("game:\\SlopDash.xex", 0);
 }
 

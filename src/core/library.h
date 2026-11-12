@@ -38,8 +38,9 @@ struct Game
     std::string art;                // with no icon: a JPEG found beside it (the scanner's PictureBeside)
     std::string path;               // what launches it (package / default.xex / default.xbe)
     int place;                      // where it was found (the scanner's Place: games, apps, emulators)
+    unsigned char disc;             // its disc number in a set (1, 2...; 0 not known). Scan only, not kept.
 
-    Game() : kind(kUnknown), titleId(0), contentType(0), place(0) {}
+    Game() : kind(kUnknown), titleId(0), contentType(0), place(0), disc(0) {}
 };
 
 // Any STFS package's header (a saved game's, content type 1): its type, title

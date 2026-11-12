@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "platform/log.h"
+#include "platform/resources.h"
 #include "platform/settings.h"
 
 namespace {
@@ -205,6 +206,7 @@ bool SwitchTheme(const std::string& id)
         return false;
     Log("themes: switching to %s", id.c_str());
     LogFlush();
+    SoundsSettled();
     XLaunchNewImage("game:\\SlopDash.xex", 0);
     return false;                       // only reached if the relaunch failed
 }

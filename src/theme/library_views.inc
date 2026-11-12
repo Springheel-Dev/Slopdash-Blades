@@ -982,12 +982,12 @@ void BuildLaunch(HXUIOBJ scene)
         PrefetchStart(jobs, g_lv.sel >= 0 ? g_lv.sel : 0);
     }
     LaunchStep("built");
-    // The screen's header: "Select a Game" while it's this view.
-    if (HXUIOBJ head = Child(scene, L"labTitle"))
+    // The screen's header: "Select a Game" while it's this view (or the
+    // category's name, LB/RB).
+    if (Child(scene, L"labTitle"))
     {
-        LPCWSTR now = XuiControlGetText(head);
-        g_launch.header = now ? now : L"";
-        XuiControlSetText(head, L"Select a Game");
+        g_launch.header = L"set";
+        ShowLibraryHeader(scene, true);
     }
 }
 
@@ -1217,8 +1217,7 @@ bool LaunchAnimate(float k)
 void ClearLaunch()
 {
     if (g_launch.header.size() && g_lv.scene)
-        if (HXUIOBJ head = Child(g_lv.scene, L"labTitle"))
-            XuiControlSetText(head, g_launch.header.c_str());
+        ShowLibraryHeader(g_lv.scene, false);
     g_launch.header.clear();
     g_launch.rows.clear();
     g_launch.contentBox.clear();
@@ -1503,6 +1502,66 @@ void ApplyView(HXUIOBJ scene)
     ViewSelect(sel < 0 ? 0 : sel, sel < 0 ? 0 : sel);
 }
 
+// --- Jump by letter: LT / RT in every view --------------------------------------
+// A game's letter: the first letter or digit of its name, capital; a digit
+// or anything else is '#'.
+wchar_t GameLetter(const library::Game& g)
+{
+    for (size_t i = 0; i < g.name.size(); i++)
+    {
+        wchar_t c = g.name[i];
+        if (iswalpha(c))
+            return towupper(c);
+        if (iswdigit(c))
+            return L'#';
+    }
+    return L'#';
+}
+
+// RT: the first game of the next letter. LT: the first of this letter, or of
+// the one before when already there. (The favourites come first, by name:
+// their letters are runs of their own.) True if the key was LT or RT.
+bool LetterKey(HXUIOBJ list, DWORD key)
+{
+    if (key != VK_PAD_LTRIGGER && key != VK_PAD_RTRIGGER)
+        return false;
+    const std::vector<library::Game>& games = Games();
+    int n = (int)games.size();
+    int cur = XuiListGetCurSel(list, NULL);
+    if (n == 0 || cur < 0 || cur >= n)
+        return true;
+    int next = cur;
+    wchar_t here = GameLetter(games[cur]);
+    if (key == VK_PAD_RTRIGGER)
+    {
+        while (next < n && GameLetter(games[next]) == here)
+            next++;
+        if (next >= n)
+            next = cur;                         // (the last letter: stays)
+    }
+    else
+    {
+        int start = cur;
+        while (start > 0 && GameLetter(games[start - 1]) == here)
+            start--;
+        next = start;
+        if (start == cur && start > 0)
+        {
+            wchar_t before = GameLetter(games[start - 1]);
+            next = start - 1;
+            while (next > 0 && GameLetter(games[next - 1]) == before)
+                next--;
+        }
+    }
+    if (next == cur)
+        return true;
+    XuiListSetCurSel(list, next);
+    if (!IsListView(g_lv.id))
+        ViewSelect(next, cur);                  // (the views on the invisible list draw it)
+    Log("library: letter %C (%d -> %d)", GameLetter(games[next]), cur, next);
+    return true;
+}
+
 // The pad on the invisible list: moves along it. True if the key was taken.
 bool ViewKey(HXUIOBJ list, DWORD key)
 {
@@ -1576,6 +1635,27 @@ bool g_filterOn = false;
 
 HRESULT APIENTRY LibraryKeyFilter(HXUIOBJ obj, XUIMessage* msg)
 {
+    // LT / RT, every view: the letter before / after. The focused row (or the
+    // list itself) paged with them before the list's own code saw them.
+    if (msg->dwMessage == XM_KEYDOWN && g_lv.scene)
+    {
+        DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;
+        HXUIOBJ list = key == VK_PAD_LTRIGGER || key == VK_PAD_RTRIGGER ? Descendant(g_lv.scene, L"listTitles") : NULL;
+        bool inList = false;
+        for (HXUIOBJ o = obj; list && o && !inList; XuiElementGetParent(o, &o))
+            inList = o == list;
+        if (inList)
+        {
+            static DWORD last = 0;
+            if (GetTickCount() - last > 120)    // (once a press, if it arrives twice)
+            {
+                last = GetTickCount();
+                LetterKey(list, key);
+            }
+            msg->bHandled = TRUE;
+            return S_OK;
+        }
+    }
     if (msg->dwMessage == XM_KEYDOWN && g_lv.scene && (IsGrid(g_lv.id) || g_lv.id == "launch"))
     {
         DWORD key = ((XUIMessageInput*)msg->pvData)->dwKeyCode;

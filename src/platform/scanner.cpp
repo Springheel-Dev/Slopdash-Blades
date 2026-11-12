@@ -8,8 +8,10 @@
 
 #include "core/catalog.h"
 #include "core/god.h"
+#include "platform/categories.h"
 #include "platform/fetcher.h"
 #include "platform/log.h"
+#include "platform/xefu.h"
 
 namespace {
 
@@ -17,6 +19,8 @@ std::vector<library::Game> g_all;      // everything the scan found
 std::vector<library::Game> g_games;    // what the library shows now (its scope)
 std::vector<size_t> g_allIndex;        // each of those, in g_all
 LibraryScope g_scope = kScopeAll;
+std::string g_category;                // the library's category (LB/RB), "" for its scope
+bool g_scopeChosen = false;            // (a library opened since start-up)
 
 // The walk's own state, one walk at a time (start-up and X Refresh on the UI
 // thread, a plugged-in drive's on a thread of its own): what it has found so
@@ -28,7 +32,8 @@ struct WalkLockInit
 } g_walkLockInit;
 std::vector<library::Game>* g_found = NULL;
 int g_place = kPlaceGames;          // where the walk is (Add marks each entry with it)
-std::set<unsigned> g_seen;          // title IDs already listed (multi-disc GOD, copies)
+std::map<unsigned, std::set<unsigned> > g_seen;     // title ID -> the discs of it listed
+std::set<std::string> g_seenPaths;  // (scan paths inside each other: a file once)
 
 // A drive plugged in or out: the scan made again on a thread of its own, and
 // taken on by the UI thread (TakeBackgroundScan).
@@ -141,13 +146,23 @@ void GodIcon(const std::string& header, library::Game& g)
 void Add(library::Game& g, const std::string& path)
 {
     g.place = g_place;
-    // Games: one entry per title ID (multi-disc GOD installs, copies). Homebrew
-    // without a title ID (360sweeper...) is listed by its path.
+    std::string lower = path;
+    for (size_t i = 0; i < lower.size(); i++)
+        lower[i] = (char)tolower((unsigned char)lower[i]);
+    if (!g_seenPaths.insert(lower).second)
+        return;
+    // Games: a multi-disc install's other discs (the same title ID, another
+    // disc number) are one entry with its first. The same disc again is
+    // another copy of the game (a developer's builds, HDD and USB): listed
+    // too, as "<name> (Copy 2)" (NameCopies). Homebrew without a title ID
+    // (360sweeper...) is listed by its path.
     if (g_place == kPlaceGames && g.titleId)
     {
-        if (g_seen.count(g.titleId))
+        unsigned disc = g.disc ? g.disc : 1;
+        std::set<unsigned>& discs = g_seen[g.titleId];
+        if (!discs.empty() && !discs.count(disc))
             return;
-        g_seen.insert(g.titleId);
+        discs.insert(disc);
     }
     if (g.kind != library::kArcade && g.contentType == 0 && (g.name.empty() || g.name.size() == 8))
     {
@@ -354,6 +369,39 @@ void Walk(const std::string& dir, int depth, bool stfsFolder)
         Walk(dir + "\\" + subdirs[i], depth - 1, IsStfsFolder(subdirs[i].c_str()));
 }
 
+// Copies of a game (the same title ID found more than once: Add): the first by
+// path keeps its name, the others are "<name> (Copy 2)", "(Copy 3)"... in path
+// order, so a copy keeps its number from scan to scan. A name's old suffix
+// goes first (RenameGames gives the official name back to some, not all).
+void NameCopies(std::vector<library::Game>& games)
+{
+    std::map<unsigned, std::vector<size_t> > byTitle;
+    for (size_t i = 0; i < games.size(); i++)
+    {
+        std::wstring& n = games[i].name;
+        size_t at = n.rfind(L" (Copy ");
+        if (at != std::wstring::npos && at > 0 && n[n.size() - 1] == L')')
+            n.erase(at);
+        if (games[i].place == kPlaceGames && games[i].titleId)
+            byTitle[games[i].titleId].push_back(i);
+    }
+    for (std::map<unsigned, std::vector<size_t> >::iterator it = byTitle.begin(); it != byTitle.end(); ++it)
+    {
+        std::vector<size_t>& at = it->second;
+        if (at.size() < 2)
+            continue;
+        for (size_t a = 1; a < at.size(); a++)      // (a few copies: insertion sort by path)
+            for (size_t b = a; b > 0 && _stricmp(games[at[b]].path.c_str(), games[at[b - 1]].path.c_str()) < 0; b--)
+                std::swap(at[b], at[b - 1]);
+        for (size_t k = 1; k < at.size(); k++)
+        {
+            wchar_t suffix[24];
+            _snwprintf_s(suffix, 24, _TRUNCATE, L" (Copy %u)", (unsigned)(k + 1));
+            games[at[k]].name += suffix;
+        }
+    }
+}
+
 bool ByName(const library::Game& a, const library::Game& b)
 {
     return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
@@ -374,12 +422,33 @@ void ApplyScope()
 {
     g_games.clear();
     g_allIndex.clear();
-    for (size_t i = 0; i < g_all.size(); i++)
-        if (InScope(g_all[i]))
-        {
-            g_games.push_back(g_all[i]);
-            g_allIndex.push_back(i);
-        }
+    // A category (LB/RB in the library) picks from the whole library, whatever
+    // the scope it was opened in.
+    std::vector<std::string> members;
+    if (!g_category.empty())
+        members = categories::Members(g_category);
+    // Hidden titles (Game Settings > Hide Game) are in no library.
+    std::vector<std::string> hidden = categories::Members(categories::kHidden);
+    // Favourites first (each part still by name), then the rest.
+    std::vector<std::string> favourites = categories::Members(categories::kFavourites);
+    for (int pass = favourites.empty() ? 1 : 0; pass < 2; pass++)
+        for (size_t i = 0; i < g_all.size(); i++)
+            if ((g_category.empty() ? InScope(g_all[i]) : categories::Matches(g_category, g_all[i], members)) &&
+                !(hidden.size() && categories::Matches(categories::kHidden, g_all[i], hidden)) &&
+                (favourites.empty() || categories::Matches(categories::kFavourites, g_all[i], favourites) == (pass == 0)))
+            {
+                g_games.push_back(g_all[i]);
+                g_allIndex.push_back(i);
+            }
+    // A category left with nothing in it (its last favourite removed, its
+    // titles gone): the whole library again, and remembered so (LB / RB only
+    // offers categories with titles in them). Not while nothing's scanned yet.
+    if (!g_category.empty() && g_games.empty() && !g_all.empty())
+    {
+        g_category.clear();
+        SetLibraryCategoryChoice("");
+        ApplyScope();
+    }
 }
 
 // --- Pictures from elsewhere ------------------------------------
@@ -644,6 +713,7 @@ void WalkAll(std::vector<library::Game>& found)
     DWORD t0 = GetTickCount();
     g_found = &found;
     g_seen.clear();
+    g_seenPaths.clear();
     // Games Library > Y > Scan Paths (default: the content and Games folders, HDD and USB).
     std::vector<std::string> roots = ScanPaths();
     for (size_t i = 0; i < roots.size(); i++)
@@ -668,6 +738,7 @@ void WalkAll(std::vector<library::Game>& found)
     for (size_t i = 0; i < found.size(); i++)
         if (found[i].icon.empty() && !PictureBeside(found[i]))
             TileElsewhere(found[i]);
+    NameCopies(found);
     std::sort(found.begin(), found.end(), ByName);
     Log("library: %u games in %u ms", (unsigned)found.size(), (unsigned)(GetTickCount() - t0));
     for (size_t i = 0; i < found.size(); i++)
@@ -705,6 +776,10 @@ void ScanLibrary()
 
 void StartupLibrary()
 {
+    // An Original Xbox game launched with its own emulator version (launcher.cpp):
+    // the console-wide one back in place now the dashboard is running again.
+    if (xefu::Mount())
+        xefu::RestoreAfterLaunch();
     std::vector<library::Game> found;
     DWORD t0 = GetTickCount();
     if (!LoadLibraryCache(found))
@@ -802,6 +877,7 @@ std::vector<size_t> RenameGames(const std::vector<std::wstring>& names)
         }
     if (!renamed)
         return from;
+    NameCopies(g_all);
     ByNameAt by = { &g_all };
     std::stable_sort(from.begin(), from.end(), by);
     std::vector<library::Game> sorted;
@@ -828,11 +904,77 @@ void SetLibraryScope(LibraryScope scope)
             StartFetcher();
         scanned = StartBackgroundScan() || BackgroundScanBusy();
     }
-    if (scope == g_scope)
+    if (scope == g_scope && g_scopeChosen)
         return;
     g_scope = scope;
+    g_scopeChosen = true;
+    // The category last chosen in this library, while it still exists and is shown.
+    g_category = LibraryCategoryChoice();
+    categories::Category c;
+    if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
+        g_category.clear();
     ApplyScope();
-    Log("library: scope %d, %u of %u games", (int)scope, (unsigned)g_games.size(), (unsigned)g_all.size());
+    Log("library: scope %d, category '%s', %u of %u games", (int)scope, g_category.c_str(),
+        (unsigned)g_games.size(), (unsigned)g_all.size());
+}
+
+std::vector<CacheTitleUpdate> CacheTitleUpdates(unsigned titleId)
+{
+    std::vector<CacheTitleUpdate> out;
+    static const char* const kDrives[] = { "hdd:", "usb:" };
+    for (int d = 0; d < 2; d++)
+    {
+        std::string cache = std::string(kDrives[d]) + "\\Cache";
+        WIN32_FIND_DATAA fd;
+        HANDLE f = FindFirstFileA((cache + "\\TU_*").c_str(), &fd);
+        if (f == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+            std::string path = cache + "\\" + fd.cFileName;
+            HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+            if (h == INVALID_HANDLE_VALUE)
+                continue;
+            unsigned char head[0x1000];
+            DWORD got = 0;
+            BOOL ok = ReadFile(h, head, sizeof(head), &got, NULL);
+            CloseHandle(h);
+            library::TitleUpdate u;
+            if (!ok || !library::ReadTitleUpdate(head, got, u) || u.titleId != titleId)
+                continue;
+            CacheTitleUpdate c;
+            c.path = path;
+            c.mediaId = u.mediaId;
+            c.number = u.number;
+            c.size = ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            out.push_back(c);
+        } while (FindNextFileA(f, &fd));
+        FindClose(f);
+    }
+    return out;
+}
+
+void SetLibraryCategory(const std::string& id)
+{
+    g_category = id;
+    SetLibraryCategoryChoice(id);
+    ApplyScope();
+    Log("library: category '%s', %u of %u games", id.c_str(), (unsigned)g_games.size(), (unsigned)g_all.size());
+}
+
+std::string CurrentLibraryCategory()
+{
+    return g_category;
+}
+
+void ReapplyLibraryCategory()
+{
+    categories::Category c;
+    if (!g_category.empty() && (!categories::Find(g_category, c) || !c.shown))
+        g_category.clear();
+    ApplyScope();       // (an emptied category: the whole library, there)
 }
 
 const std::vector<library::Game>& AllGames()

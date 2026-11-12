@@ -44,6 +44,8 @@ HRESULT OpenFileManager(HXUIOBJ from, const char* root);
 // The homebrew store's screens (theme/store_screens.inc): a shelf (the
 // Marketplace hub's tiles, store::Shelf order), Active Downloads, Add Repo.
 HRESULT OpenStoreShelf(HXUIOBJ from, int shelf);
+// A shelf with one of its items (by title) highlighted: the featured banner's.
+HRESULT OpenStoreItem(HXUIOBJ from, int shelf, const wchar_t* title);
 HRESULT OpenStoreDownloads(HXUIOBJ from);
 HRESULT OpenStoreRepos(HXUIOBJ from);
 // RetroAchievements' sign-in and account (theme/ra_screen.inc).

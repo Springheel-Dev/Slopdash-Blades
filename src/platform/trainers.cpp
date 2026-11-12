@@ -159,30 +159,17 @@ int ActiveTitleUpdate(unsigned titleId, unsigned mediaId)
     // set and Aurora's downloads keep): each one's header says its game,
     // release and number ("... Title Update #3"). Only those for this game's
     // own release count (another release's would never be applied).
-    for (int d = 0; d < 2; d++)
+    std::vector<CacheTitleUpdate> cached = CacheTitleUpdates(titleId);
+    for (size_t i = 0; i < cached.size(); i++)
     {
-        std::string cache = std::string(kDrives[d]) + "\\Cache";
-        WIN32_FIND_DATAA tu;
-        HANDLE t = FindFirstFileA((cache + "\\TU_*").c_str(), &tu);
-        if (t == INVALID_HANDLE_VALUE)
+        const CacheTitleUpdate& u = cached[i];
+        if (mediaId && u.mediaId != mediaId)
             continue;
-        do
-        {
-            if (tu.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                continue;
-            std::vector<unsigned char> head;
-            library::TitleUpdate u;
-            std::string path = cache + "\\" + tu.cFileName;
-            if (!ReadHead(path, 0x1000, head) || !library::ReadTitleUpdate(&head[0], head.size(), u) ||
-                u.titleId != titleId || (mediaId && u.mediaId != mediaId))
-                continue;
-            if (u.number < 0)
-                unknown = true;
-            else if (u.number > best)
-                best = u.number;
-            Log("trainers: cache title update %s: %08X media %08X #%d", path.c_str(), u.titleId, u.mediaId, u.number);
-        } while (FindNextFileA(t, &tu));
-        FindClose(t);
+        if (u.number < 0)
+            unknown = true;
+        else if (u.number > best)
+            best = u.number;
+        Log("trainers: cache title update %s: media %08X #%d", u.path.c_str(), u.mediaId, u.number);
     }
     return best == 0 && unknown ? -1 : best;
 }

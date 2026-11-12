@@ -27,6 +27,7 @@
 #include "platform/profiles.h"
 #include "platform/scanner.h"
 #include "platform/settings.h"
+#include "platform/store.h"
 #include "platform/themes.h"
 #include "platform/xconfig.h"
 #include "theme/blades.h"
@@ -4702,43 +4703,190 @@ bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg)
     return false;
 }
 
-// The Marketplace hub's banner (scnBanner, 345 x 219, top right; empty since
-// the slideshow moved out): one fixed picture, from the slideshow's tiles - 21.jpg, Dead Rising's
-// "Demo available now in Marketplace". Fitted as the slideshow's were.
+// The Marketplace hub's banner (scnBanner, 345 x 219, top right): a featured
+// item from the store, changing every kSlideHold. 1888's own banner button
+// (its skin's btn_AdBanner: a picture in 1888's Metapane frame with its white
+// focus glow, the Xbox Live blade's ad banner) over the box, with the item's
+// name, shelf and description on it; A opens its shelf with it highlighted.
+// Reached up from Manage Repos. With no repo ticked (or nothing read yet):
+// the slideshow's 21.jpg picture as before, and A opens Manage Repos.
+const DWORD kFeatureTimer = 0x46454154;         // "FEAT"
+const DWORD kFeatureTick = 500;
+const store::Shelf kFeaturedShelves[] = { store::kGames, store::kApps, store::kEmulators, store::kOther };
+const wchar_t* const kFeaturedPicture = L"file://hdd:/SlopDash/Themes/blades1888/slideshow/21.jpg";
+
+struct FeaturedItem
+{
+    store::Shelf shelf;
+    std::wstring title, line, about;
+};
+
+struct Featured
+{
+    HXUIOBJ hub, button, head, title, line, about;
+    std::vector<FeaturedItem> items;
+    size_t at;                      // items[at] is showing
+    unsigned seen;                  // store::Generation() the list was made at
+    DWORD since;                    // when it was shown
+    bool picture;                   // the fallback picture is showing
+    Featured() : hub(NULL), button(NULL), head(NULL), title(NULL), line(NULL), about(NULL), at(0), seen(0), since(0),
+                 picture(false) {}
+};
+Featured g_featured;
+
+HXUIOBJ FeaturedLabel(HXUIOBJ parent, LPCWSTR visual, float x, float y, float w, float h)
+{
+    HXUIOBJ l = NULL;
+    if (FAILED(XuiCreateObject(L"XuiLabel", &l)) || !l)
+        return NULL;
+    SetStringProperty(l, L"Visual", visual);
+    D3DXVECTOR3 at(x, y, 0);
+    XuiElementSetPosition(l, &at);
+    XuiElementSetBounds(l, w, h);
+    XuiElementAddChild(parent, l);
+    return l;
+}
+
+// The store's items worth showing: installable ones not on the console yet,
+// else any. Shuffled.
+void FeaturedCollect()
+{
+    Featured& f = g_featured;
+    std::vector<FeaturedItem> fresh, rest;
+    for (size_t s = 0; s < ARRAYSIZE(kFeaturedShelves); s++)
+    {
+        store::ShelfState st = store::GetShelf(kFeaturedShelves[s]);
+        for (size_t i = 0; i < st.items.size(); i++)
+        {
+            const store::Item& it = st.items[i];
+            FeaturedItem fi;
+            fi.shelf = kFeaturedShelves[s];
+            fi.title = it.title;
+            fi.line = store::ShelfName(fi.shelf);
+            if (!it.version.empty())
+                fi.line += L"  |  " + it.version;
+            if (!it.author.empty())
+                fi.line += L"  |  " + it.author;
+            fi.about = it.description;
+            if (fi.about.size() > 150)
+            {
+                size_t cut = fi.about.find_last_of(L' ', 150);
+                fi.about = fi.about.substr(0, cut == std::wstring::npos || cut < 75 ? 150 : cut) + L"...";
+            }
+            (it.blocked.empty() && it.installed == store::kNotInstalled ? fresh : rest).push_back(fi);
+        }
+    }
+    std::vector<FeaturedItem>& pick = fresh.empty() ? rest : fresh;
+    for (size_t i = pick.size(); i > 1; i--)
+        std::swap(pick[i - 1], pick[rand() % i]);
+    f.items.swap(pick);
+    f.at = 0;
+    f.seen = store::Generation();
+}
+
+void FeaturedShow()
+{
+    Featured& f = g_featured;
+    if (!f.button)
+        return;
+    bool any = !f.items.empty();
+    if (any != !f.picture || !f.since)
+    {
+        // (the picture fills the frame alone; the item's text sits on 1888's bare frame)
+        SetStringProperty(f.button, L"ImagePath", any ? L"" : kFeaturedPicture);
+        f.picture = !any;
+    }
+    const FeaturedItem* it = any ? &f.items[f.at % f.items.size()] : NULL;
+    XuiControlSetText(f.head, it ? L"Featured" : L"");
+    XuiControlSetText(f.title, it ? it->title.c_str() : L"");
+    XuiControlSetText(f.line, it ? it->line.c_str() : L"");
+    XuiControlSetText(f.about, it ? it->about.c_str() : L"");
+    f.since = GetTickCount();
+}
+
 void ShowHubBanner(HXUIOBJ hub)
 {
     HXUIOBJ box = Child(hub, L"scnBanner");
-    if (!box || Child(box, L"rdBanner"))
+    if (!box || Child(hub, L"rdFeatured"))
         return;
-    std::string file = ThemeFolder("blades1888") + "\\slideshow\\21.jpg";
-    DWORD attrs = GetFileAttributesA(file.c_str());
-    if (attrs == (DWORD)-1 || (attrs & FILE_ATTRIBUTE_DIRECTORY))
-    {
-        Log("1888 marketplace: no banner picture (%s)", file.c_str());
+    HXUIOBJ b = NULL;
+    if (FAILED(XuiCreateObject(L"XuiNavButton", &b)) || !b)
         return;
-    }
     float w = 0, h = 0;
     XuiElementGetBounds(box, &w, &h);
-    float sw = w - 2 * kSlideInset, sh = sw * 213.0f / 339.0f;
-    if (sh > h - 2 * kSlideInset)
+    D3DXVECTOR3 at(0, 0, 0);
+    XuiElementGetPosition(box, &at);
+    SetStringProperty(b, L"Id", L"rdFeatured");
+    SetStringProperty(b, L"Visual", L"btn_AdBanner");
+    XuiElementSetBounds(b, w, h);
+    XuiElementSetPosition(b, &at);
+    XuiElementAddChild(hub, b);
+    XuiElementSetShow(box, FALSE);              // (the button has 1888's frame of its own)
+    SetStringProperty(b, L"NavDown", L"btnAddRepo");
+    SetStringProperty(b, L"NavLeft", L"btnTile0");
+    if (HXUIOBJ repos = Child(hub, L"btnAddRepo"))
+        SetStringProperty(repos, L"NavUp", L"rdFeatured");
+    const float m = 16.0f;
+    g_featured = Featured();
+    Featured& f = g_featured;
+    f.hub = hub;
+    f.button = b;
+    f.head = FeaturedLabel(b, L"Label_BodySmall", m, 12, w - 2 * m, 24);
+    f.title = FeaturedLabel(b, L"Label_MetaHead_1line", m, 38, w - 2 * m, 40);
+    f.line = FeaturedLabel(b, L"Label_BodySmall", m, 80, w - 2 * m, 24);
+    f.about = FeaturedLabel(b, L"Label_BodySmall", m, 108, w - 2 * m, h - 108 - m);
+    srand(GetTickCount());
+    for (size_t s = 0; s < ARRAYSIZE(kFeaturedShelves); s++)
+        store::LoadShelf(kFeaturedShelves[s]);  // (read once a run; nothing with no repo ticked)
+    FeaturedCollect();
+    FeaturedShow();
+    XuiSetTimer(hub, kFeatureTimer, kFeatureTick);
+    Log("1888 marketplace: featured banner, %u items", (unsigned)f.items.size());
+}
+
+// The hub's feature timer: new items read, or the next one due. True if it was that timer.
+bool FeaturedMessage(HXUIOBJ obj, XUIMessage* msg)
+{
+    if (msg->dwMessage == XM_DESTROY && obj == g_featured.hub)
     {
-        sh = h - 2 * kSlideInset;
-        sw = sh * 339.0f / 213.0f;
+        XuiKillTimer(obj, kFeatureTimer);
+        g_featured = Featured();
+        return false;
     }
-    HXUIOBJ img = NULL;
-    if (FAILED(XuiCreateObject(L"XuiImage", &img)) || !img)
-        return;
-    SetStringProperty(img, L"Id", L"rdBanner");
-    SetUint(img, L"SizeMode", 0x10);                    // fit, keeping its shape
-    D3DXVECTOR3 at((w - sw) / 2, (h - sh) / 2, 0);
-    XuiElementSetBounds(img, sw, sh);
-    XuiElementSetPosition(img, &at);
-    XuiElementAddChild(box, img);
-    XuiImageElementSetImagePath(img, L"file://hdd:/SlopDash/Themes/blades1888/slideshow/21.jpg");
+    if (msg->dwMessage != XM_TIMER || ((XUIMessageTimer*)msg->pvData)->nId != kFeatureTimer)
+        return false;
+    Featured& f = g_featured;
+    if (obj != f.hub)
+        XuiKillTimer(obj, kFeatureTimer);
+    else if (store::Generation() != f.seen)
+    {
+        size_t before = f.items.size();
+        FeaturedCollect();
+        if (f.items.size() != before)
+            FeaturedShow();
+    }
+    else if (f.items.size() > 1 && GetTickCount() - f.since >= kSlideHold)
+    {
+        f.at = (f.at + 1) % f.items.size();
+        FeaturedShow();
+    }
+    msg->bHandled = TRUE;
+    return true;
+}
+
+HRESULT FeaturedPress(HXUIOBJ from)
+{
+    const Featured& f = g_featured;
+    if (f.items.empty())
+        return OpenStoreRepos(from);
+    const FeaturedItem& it = f.items[f.at % f.items.size()];
+    return OpenStoreItem(from, it.shelf, it.title.c_str());
 }
 
 HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
+    if (FeaturedMessage(obj, msg))
+        return S_OK;
     if (msg->dwMessage == XM_INIT)
         XuiSetTimer(obj, kHubTimer, 20);
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kHubSoundTimer)
@@ -4770,6 +4918,8 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
             hr = OpenStoreDownloads(n->hObjSource);
         else if (pressed == L"btnAddRepo")
             hr = OpenStoreRepos(n->hObjSource);
+        else if (pressed == L"rdFeatured")
+            hr = FeaturedPress(n->hObjSource);
         else if (!pressed.compare(0, 7, L"btnTile"))
             hr = OpenStoreShelf(n->hObjSource, _wtoi(pressed.c_str() + 7));
         if (hr != S_FALSE)

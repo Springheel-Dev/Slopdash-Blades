@@ -48,6 +48,26 @@ enum Place { kPlaceGames, kPlaceApps, kPlaceEmulators };
 void SetLibraryScope(LibraryScope scope);
 LibraryScope CurrentLibraryScope();
 
+// A category (platform/categories.h) narrowing the library, cycled with LB/RB:
+// "" shows the scope. Remembered for each scope.
+void SetLibraryCategory(const std::string& id);
+std::string CurrentLibraryCategory();
+// After categories were edited: the list made again (the category dropped if it's gone or hidden).
+void ReapplyLibraryCategory();
+
+// Title updates in a drive's Cache folder (hdd:\Cache\TU_..., usb:\Cache\TU_...):
+// where the console keeps the ones it downloads for disc games, beside those in
+// Content\<XUID>\<TID>\000B0000. Each one's header says its game, the release
+// it's for (media ID) and its number (-1 if its name has no "#<n>").
+struct CacheTitleUpdate
+{
+    std::string path;
+    unsigned mediaId;
+    int number;
+    unsigned long long size;
+};
+std::vector<CacheTitleUpdate> CacheTitleUpdates(unsigned titleId);
+
 // Everything the scan found, whatever the scope (the fetcher works on these),
 // and where a game of Games() is in it ((size_t)-1 if out of range).
 const std::vector<library::Game>& AllGames();

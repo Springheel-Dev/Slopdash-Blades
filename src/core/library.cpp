@@ -113,6 +113,7 @@ bool ReadStfs(const u8* data, size_t size, Game& out)
     if (!IsGameContentType(out.contentType))
         return false;
     out.titleId = Be32(data + 0x360);
+    out.disc = data[0x366];                 // (the execution info at 0x354: its disc number)
     out.kind = out.contentType == 0xD0000 ? kArcade : out.contentType == 0x5000 ? kXboxOriginal : kXbox360;
     if (size >= 0x1711)
     {
@@ -372,7 +373,11 @@ bool ReadXex(const u8* data, size_t size, Game& out)
     {
         unsigned key = Be32(data + 24 + i * 8), value = Be32(data + 28 + i * 8);
         if (key == 0x40006 && value + 0x10 <= size)
+        {
             out.titleId = Be32(data + value + 0xC);
+            if (value + 0x14 <= size)
+                out.disc = data[value + 0x12];
+        }
     }
     xex::Image img;
     std::string err;

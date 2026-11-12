@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "platform/log.h"
+#include "platform/resources.h"
 
 extern "C" {
 LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
@@ -155,6 +156,7 @@ void Restart()
 {
     Log("console: restarting");
     LogFlush();
+    SoundsSettled();
     HalReturnToFirmware(1);
 }
 
@@ -162,6 +164,7 @@ void TurnOff()
 {
     Log("console: turning off");
     LogFlush();
+    SoundsSettled();
     HalReturnToFirmware(5);
 }
 
@@ -169,6 +172,7 @@ void RestartDashboard()
 {
     Log("console: restarting SlopDash");
     LogFlush();
+    SoundsSettled();
     XLaunchNewImage("game:\\SlopDash.xex", 0);
 }
 
