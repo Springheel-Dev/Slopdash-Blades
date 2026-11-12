@@ -44,10 +44,16 @@ void LaunchGame(const library::Game& g)
     if (g.path.empty())
         return;
     SoundsSettled();                        // (leaving on purpose: not a start that died)
-    // The Xbox LIVE blade shows the game played last.
+    // The Xbox LIVE blade shows the game played last; the Games blade's Play
+    // row starts it again (its location: the very copy, homebrew without a
+    // title ID too; its name, UTF-8, for the row before the library is read).
     char tid[12];
     _snprintf_s(tid, sizeof(tid), _TRUNCATE, "%08X", g.titleId);
     SetSetting("recent.title", tid);
+    SetSetting("recent.path", g.path);
+    char name[256] = { 0 };
+    WideCharToMultiByte(CP_UTF8, 0, g.name.c_str(), -1, name, sizeof(name), NULL, NULL);
+    SetSetting("recent.name", name);
     // The trainer chosen for it (game menu > Trainers), loaded first: it waits
     // in the background for the game. If it can't be, the game starts anyway
     // (as Aurora does).
