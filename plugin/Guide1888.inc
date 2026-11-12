@@ -2415,8 +2415,9 @@ bool MusicPress(LPCWSTR id)
         PlaySongs((size_t)-1, true);
     else
         return false;
-    if (g_playerMenu)
-        PlayerRefresh(g_playerMenu);
+    // (the main menu's player shows the song when the menu has the focus
+    // again: its handle, kept from before Select Music opened, wasn't safe to
+    // write through from here - the console froze once just after, 2026-11-12)
     return true;
 }
 
@@ -2431,6 +2432,8 @@ DWORD g_playerTick = 0;
 
 void PlayerRefresh(HXUIOBJ menu)
 {
+    if (!menu || Id(menu) != L"sceneMainMenu")
+        return;                         // (only the main menu, while it's there)
     HXUIOBJ player = Child(menu, L"scnMusic");
     if (!player)
         return;
