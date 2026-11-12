@@ -55,6 +55,7 @@ static bool g_launch = false;
 // --- kernel exports the XDK headers don't declare ---------------------------
 typedef struct { USHORT Length, MaximumLength; PCHAR Buffer; } KSTRING;
 extern "C" LONG ObCreateSymbolicLink(KSTRING* link, KSTRING* device);
+extern "C" LONG ObDeleteSymbolicLink(KSTRING* link);
 extern "C" VOID RtlInitAnsiString(KSTRING* dest, const char* src);
 extern "C" LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
 extern "C" LONG XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);
@@ -1413,10 +1414,29 @@ static void BootStep(const char* step)
     g_bootLast = now;
 }
 
+// One SlopDash, one folder: whichever copy runs (XeDash from the stick at
+// power-on, Hdd:\SlopDash\SlopDash.xex after a game or a restart, a test
+// build), game:\ is the hard drive's SlopDash folder, so its settings, cache,
+// logs, favourites and Guide files are the same for all of them. Done before
+// anything is read or logged (the log opens game:\SlopDash.log). Its result
+// is logged once the log is open.
+static LONG g_gameRemapped = -1;            // ObCreateSymbolicLink's result (0: game: is the hard drive's)
+
+static void UseHddFolder()
+{
+    KSTRING l, d;
+    RtlInitAnsiString(&l, "\\??\\game:");
+    RtlInitAnsiString(&d, "\\Device\\Harddisk0\\Partition1\\SlopDash");
+    ObDeleteSymbolicLink(&l);               // (whichever folder the image came from)
+    g_gameRemapped = ObCreateSymbolicLink(&l, &d);
+}
+
 int __cdecl main()
 {
     SetUnhandledExceptionFilter(CrashFilter);
+    UseHddFolder();
     Log("=== SlopDash 0.0.111 (Blades test) ===");
+    Log("game: is the hard drive's SlopDash folder: %08X", (unsigned)g_gameRemapped);
     BootStep("start");
     Mount("hdd:", "\\Device\\Harddisk0\\Partition1");
     Mount("flash:", "\\Device\\Flash");
