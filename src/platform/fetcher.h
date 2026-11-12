@@ -39,6 +39,12 @@ bool GameDetails(size_t game, catalog::Details& out);
 // or "slopdash://wrapcover/<key>" for a case wrap not cropped yet.
 std::wstring CoverLocator(size_t game);
 
+// True once, when something on the PC asked for the library to be refreshed:
+// 360Sync's plugin leaves game:\cache\refresh after it changes pictures or
+// names (taken here, so it's deleted). The library polls it (blades.cpp) and
+// refreshes as its Refresh (BACK) does, which shows changed pictures too.
+bool TakeRefreshRequest();
+
 // The game's screenshot (the catalog's first), if one is cached:
 // "file://game:/cache/<key>/shot.jpg" ("" none). The Launch view shows it.
 std::wstring ShotLocator(size_t game);

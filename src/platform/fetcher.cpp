@@ -503,6 +503,16 @@ std::wstring CoverLocator(size_t game)
     return L"";
 }
 
+bool TakeRefreshRequest()
+{
+    static const char kMarker[] = "game:\\cache\\refresh";
+    if (GetFileAttributesA(kMarker) == (DWORD)-1)      // (none: INVALID_FILE_ATTRIBUTES, not in the XDK)
+        return false;
+    DeleteFileA(kMarker);
+    Log("library: refresh asked for from the PC (cache\\refresh)");
+    return true;
+}
+
 bool IsWrapCoverLocator(LPCWSTR name)
 {
     return name && !wcsncmp(name, kWrapPrefix, ARRAYSIZE(kWrapPrefix) - 1);
