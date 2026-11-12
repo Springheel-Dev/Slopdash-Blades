@@ -14,6 +14,14 @@ volatile LONG g_lastResult = 0;
 
 bool Resolve(const std::string& host, IN_ADDR& out)
 {
+    // An address already (10.10.0.69: a PC on the local network): as it is,
+    // not through DNS, which failed for it.
+    unsigned long literal = inet_addr(host.c_str());
+    if (literal != INADDR_NONE)
+    {
+        out.s_addr = literal;
+        return true;
+    }
     XNDNS* dns = NULL;
     WSAEVENT ev = WSACreateEvent();
     int r = XNetDnsLookup(host.c_str(), ev, &dns);
