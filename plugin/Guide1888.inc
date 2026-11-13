@@ -994,6 +994,23 @@ bool ZoneListNotify(XUINotify* n, XUIMessage* msg)
 // 90103240, sharedres://ico_32x_Zone_*.png): 1888's own in its place, on the
 // way in. Known by the path alone (the message goes to the list's outer,
 // which needn't be named zoneList).
+// The device selector's USB drive: 17559's own stick picture, by a locator its
+// deviceselector.xex builds at run time (so SlopGuide.cpp's DsUsbIcon can't
+// patch it beforehand): as the list sets it, 1888's USB icon (dashcomm's
+// ico_96x_USB.png, in our package: tools/guide1888.py) in its place.
+void DeviceIconSwap(XUIMessage* msg)
+{
+    XUIMessageSetSourceImage* d = (XUIMessageSetSourceImage*)msg->pvData;
+    if (!d || !d->szPath || _wcsicmp(d->szPath, L"section://@2,media#ico_96x_USB.png"))
+        return;
+    static const WCHAR kOurs[] = L"file://SlopGuide:/blades1888.xzp#ico_96x_USB.png";
+    d->szPath = kOurs;
+    static bool logged = false;
+    if (!logged)
+        Log("1888 Guide: device selector's USB icon 1888's (row %d)", d->iItem);
+    logged = true;
+}
+
 void ZoneIconSwap(XUIMessage* msg)
 {
     XUIMessageSetSourceImage* d = (XUIMessageSetSourceImage*)msg->pvData;
@@ -3203,7 +3220,10 @@ HRESULT APIENTRY FilterBody(HXUIOBJ obj, XUIMessage* msg)
     if (m == XM_NOTIFY && ((XUINotify*)msg->pvData)->dwNotify == XN_SET_FOCUS)
         RecorderSeen((XUINotify*)msg->pvData);
     if (m == XM_SET_SOURCE_IMAGE)
+    {
         ZoneIconSwap(msg);
+        DeviceIconSwap(msg);
+    }
     if (m == XM_GET_ITEMCOUNT || m == XM_GET_SOURCE_TEXT || m == XM_GET_SOURCE_IMAGE || m == XM_GET_CURSEL)
     {
         // (every list asks these while it draws: the name compared in place,
