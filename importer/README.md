@@ -71,7 +71,7 @@ Names, folders and zips don't matter: files are recognised by their contents. Le
 
    ![On the stick](../docs/images/importer-6-usb.png)
 
-6. **Start your console.**
+6. **Start your console.** On its first start SlopDash copies the theme and Guide files from the stick to the hard drive (`Hdd:\SlopDash`), where it keeps everything: settings, cache, favourites. Running the importer again later updates them the same way; your settings are kept.
 
 *Screenshots: personal folders are hidden, and the "USB stick" here is a test copy shown as `E:`.*
 
