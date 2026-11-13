@@ -12,6 +12,11 @@ bool NetStartup();
 bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::string& error);
 void NetClose(unsigned socket);
 
+// The name looked up alone (DNS, or an address as it is): its address as
+// dotted text, or false. For the network test, which shows DNS apart from
+// the connection itself.
+bool NetResolve(const std::string& host, std::string& address);
+
 // The outcome of the most recent request: 0 none yet, 1 succeeded, -1 failed.
 int LastRequestResult();
 
