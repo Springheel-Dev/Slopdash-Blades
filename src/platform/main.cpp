@@ -291,6 +291,7 @@ static bool Mount(const char* drive, const char* device)
     KSTRING l, d;
     RtlInitAnsiString(&l, link);
     RtlInitAnsiString(&d, device);
+    ObDeleteSymbolicLink(&l);               // (hdd: and usb: are linked already: InstallToHdd)
     LONG status = ObCreateSymbolicLink(&l, &d);
     Log("mount %s -> %s: %08X", drive, device, (unsigned)status);
     return status >= 0;
@@ -1587,14 +1588,85 @@ static void BootStep(const char* step)
 // anything is read or logged (the log opens game:\SlopDash.log). Its result
 // is logged once the log is open.
 static LONG g_gameRemapped = -1;            // ObCreateSymbolicLink's result (0: game: is the hard drive's)
+static int g_installed = 0;                 // files the install below copied to the hard drive
+
+// A drive name, linked again (it may be linked already: a relaunch, XeDash).
+static LONG Relink(const char* drive, const char* device)
+{
+    char link[32];
+    _snprintf_s(link, sizeof(link), _TRUNCATE, "\\??\\%s", drive);
+    KSTRING l, d;
+    RtlInitAnsiString(&l, link);
+    RtlInitAnsiString(&d, device);
+    ObDeleteSymbolicLink(&l);
+    return ObCreateSymbolicLink(&l, &d);
+}
+
+// --- The stick's install, on the hard drive --------------------------------------
+// The SlopDash Importer can only write to the USB stick (Apps\SlopDash:
+// SlopDash.xex, SlopGuide.xex, Themes, Guide...), but SlopDash keeps everything
+// in the hard drive's folder (UseHddFolder). Before game: moves there, what an
+// install has that the hard drive hasn't, or has older, is copied over: the
+// theme packs, the Guide's packages, the program itself (Restart and theme
+// switches start game:\SlopDash.xex). A SlopDash.ini only when the hard drive
+// has none: the user's settings are never replaced. Sources: the image's own
+// folder (game: still) and the importer's Usb:\Apps\SlopDash.
+static void CopyNewer(const std::string& from, const std::string& to, bool onlyIfMissing)
+{
+    WIN32_FILE_ATTRIBUTE_DATA a, b;
+    if (!GetFileAttributesExA(from.c_str(), GetFileExInfoStandard, &a) || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return;
+    if (GetFileAttributesExA(to.c_str(), GetFileExInfoStandard, &b) &&
+        (onlyIfMissing || CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime) <= 0))
+        return;
+    if (CopyFileA(from.c_str(), to.c_str(), FALSE))
+        g_installed++;
+}
+
+static void CopyFolderNewer(const std::string& from, const std::string& to, int depth)
+{
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((from + "\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    CreateDirectoryA(to.c_str(), NULL);
+    do
+    {
+        std::string name = fd.cFileName;
+        if (name == "." || name == "..")
+            continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            if (depth > 0)
+                CopyFolderNewer(from + "\\" + name, to + "\\" + name, depth - 1);
+        }
+        else
+            CopyNewer(from + "\\" + name, to + "\\" + name, false);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+static void InstallToHdd()
+{
+    Relink("hdd:", "\\Device\\Harddisk0\\Partition1");
+    Relink("usb:", "\\Device\\Mass0");
+    CreateDirectoryA("hdd:\\SlopDash", NULL);
+    static const char* const kSources[] = { "game:", "usb:\\Apps\\SlopDash" };
+    for (size_t i = 0; i < sizeof(kSources) / sizeof(kSources[0]); i++)
+    {
+        std::string src = kSources[i];
+        CopyFolderNewer(src + "\\Themes", "hdd:\\SlopDash\\Themes", 2);
+        CopyFolderNewer(src + "\\Guide", "hdd:\\SlopDash\\Guide", 2);
+        CopyNewer(src + "\\SlopDash.xex", "hdd:\\SlopDash\\SlopDash.xex", false);
+        CopyNewer(src + "\\xui_schema.txt", "hdd:\\SlopDash\\xui_schema.txt", false);
+        CopyNewer(src + "\\SlopDash.ini", "hdd:\\SlopDash\\SlopDash.ini", true);
+    }
+}
 
 static void UseHddFolder()
 {
-    KSTRING l, d;
-    RtlInitAnsiString(&l, "\\??\\game:");
-    RtlInitAnsiString(&d, "\\Device\\Harddisk0\\Partition1\\SlopDash");
-    ObDeleteSymbolicLink(&l);               // (whichever folder the image came from)
-    g_gameRemapped = ObCreateSymbolicLink(&l, &d);
+    InstallToHdd();                         // (while game: is still the image's own folder)
+    g_gameRemapped = Relink("game:", "\\Device\\Harddisk0\\Partition1\\SlopDash");
 }
 
 int __cdecl main()
@@ -1602,7 +1674,8 @@ int __cdecl main()
     SetUnhandledExceptionFilter(CrashFilter);
     UseHddFolder();
     Log("=== SlopDash 0.0.111 (Blades test) ===");
-    Log("game: is the hard drive's SlopDash folder: %08X", (unsigned)g_gameRemapped);
+    Log("game: is the hard drive's SlopDash folder: %08X (%d files installed from the stick)",
+        (unsigned)g_gameRemapped, g_installed);
     BootStep("start");
     Mount("hdd:", "\\Device\\Harddisk0\\Partition1");
     Mount("flash:", "\\Device\\Flash");
