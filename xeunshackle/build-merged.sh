@@ -92,7 +92,7 @@ SLOP=(src/platform/main.cpp src/platform/log.cpp src/platform/stand_ins.cpp src/
       src/platform/xconfig.cpp src/platform/themes.cpp src/platform/settings.cpp
       src/platform/library_settings.cpp src/platform/categories.cpp src/platform/xefu.cpp src/platform/blade_colours.cpp src/platform/music.cpp
       src/core/musiclib.cpp src/platform/videos.cpp src/platform/movie.cpp src/platform/storage.cpp
-      src/platform/shotcache.cpp)
+      src/platform/shotcache.cpp src/core/spotify.cpp)
 sobjs=()
 for src in "${SLOP[@]}"; do
     obj="$OUT/obj/slop_$(basename "${src%.*}").obj"
