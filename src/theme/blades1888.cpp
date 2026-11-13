@@ -1333,6 +1333,31 @@ const DWORD kOpenGameTimer = 0x4F475431;        // "OGT1": the Xbox theme's game
 const DWORD kRefocusTimer = 0x52464F43;         // "RFOC"
 HXUIOBJ g_root = NULL;          // dashmain.xur's RootScene
 
+// --- Backgrounds -----------------------------------------------------------------
+// Each blade's picture slot (Picture_blade0..4, 1888's Wallpaper control: an
+// image presenter the size of the blade, 1120 x 770): the user's picture for
+// that blade (System > Themes > X > Backgrounds), or none, as 1888 had with
+// no theme picture. The blades' timelines move and show the slots.
+void ApplyBackgrounds()
+{
+    if (!g_root)
+        return;
+    int set = 0;
+    for (int j = 0; j < BladeBackgroundBlades(); j++)
+    {
+        wchar_t id[20];
+        _snwprintf_s(id, 20, _TRUNCATE, L"Picture_blade%d", j);
+        HXUIOBJ slot = Find(g_root, id);
+        if (!slot)
+            continue;
+        std::wstring path = BladeBackgroundPath(j);
+        XuiControlSetImagePath(slot, path.empty() ? NULL : path.c_str());
+        set += !path.empty();
+    }
+    Log("1888 backgrounds: %d set", set);
+}
+
+
 // A screen opened from the blades shows once they've opened round it. It
 // was drawn at once, at its full size, while the blades still met in the
 // middle (the level timer plays <n>Open up to 100 ms later, after the
@@ -3039,6 +3064,7 @@ public:
             // BootOOBE is the first-run setup).
             XuiKillTimer(m_hObj, kBootTimer);
             UseM6Visuals();
+            ApplyBackgrounds();
             // As dash.xex chooses (920A5800): the console's retail flags (XConfig
             // user setting 12). 0x40 clear: the first-run setup (BootOOBE);
             // otherwise, started for no particular reason (as SlopDash is),
@@ -5270,6 +5296,11 @@ void Blades1888Back()
 void RefreshGamerCards1888()
 {
     launch::RefreshCards();
+}
+
+void RefreshBladeBackgrounds1888()
+{
+    launch::ApplyBackgrounds();
 }
 
 // A screen opened from one already open over the blades (a game's menu from
