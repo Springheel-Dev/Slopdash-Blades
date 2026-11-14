@@ -74,6 +74,18 @@ bool NetStartup()
     return g_ok;
 }
 
+bool NetResolve(const std::string& host, std::string& address)
+{
+    IN_ADDR a;
+    if (!NetStartup() || !Resolve(host, a))
+        return false;
+    char b[20];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%u.%u.%u.%u", a.S_un.S_un_b.s_b1, a.S_un.S_un_b.s_b2,
+                a.S_un.S_un_b.s_b3, a.S_un.S_un_b.s_b4);
+    address = b;
+    return true;
+}
+
 bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::string& error)
 {
     if (!NetStartup())

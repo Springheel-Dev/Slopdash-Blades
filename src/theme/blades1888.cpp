@@ -1333,6 +1333,31 @@ const DWORD kOpenGameTimer = 0x4F475431;        // "OGT1": the Xbox theme's game
 const DWORD kRefocusTimer = 0x52464F43;         // "RFOC"
 HXUIOBJ g_root = NULL;          // dashmain.xur's RootScene
 
+// --- Backgrounds -----------------------------------------------------------------
+// Each blade's picture slot (Picture_blade0..4, 1888's Wallpaper control: an
+// image presenter the size of the blade, 1120 x 770): the user's picture for
+// that blade (System > Themes > X > Backgrounds), or none, as 1888 had with
+// no theme picture. The blades' timelines move and show the slots.
+void ApplyBackgrounds()
+{
+    if (!g_root)
+        return;
+    int set = 0;
+    for (int j = 0; j < BladeBackgroundBlades(); j++)
+    {
+        wchar_t id[20];
+        _snwprintf_s(id, 20, _TRUNCATE, L"Picture_blade%d", j);
+        HXUIOBJ slot = Find(g_root, id);
+        if (!slot)
+            continue;
+        std::wstring path = BladeBackgroundPath(j);
+        XuiControlSetImagePath(slot, path.empty() ? NULL : path.c_str());
+        set += !path.empty();
+    }
+    Log("1888 backgrounds: %d set", set);
+}
+
+
 // A screen opened from the blades shows once they've opened round it. It
 // was drawn at once, at its full size, while the blades still met in the
 // middle (the level timer plays <n>Open up to 100 ms later, after the
@@ -2118,6 +2143,8 @@ std::wstring RecentGameName()
 }
 
 // Its copy (by location, else by title ID) started again.
+void SayBox(const wchar_t* title, const wchar_t* text);     // (below: the console's message box)
+
 void ResumeLastGame()
 {
     std::string path = GetSetting("recent.path"), v = GetSetting("recent.title");
@@ -2233,6 +2260,9 @@ void MediaBladeSetup(HXUIOBJ content)
     XuiControlSetText(apps, L"Applications");
     SetStringProperty(apps, L"ImagePath", L"ico_32x_Folder.png");
     SetStringProperty(apps, L"PressPath", kLibraryScene);
+    // Media Center: no Media Center PC is ever there to connect to. Its press
+    // says so (ContentProc), as System > Computers does, not an empty screen.
+    SetStringProperty(mcx, L"PressPath", L"");
     if (HXUIOBJ pictures = Child(content, L"navPictures"))
         XuiControlSetText(pictures, L"Media");
     if (HXUIOBJ video = Child(content, L"navVideo"))
@@ -2608,6 +2638,11 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
         else if (ElementId(source) == L"navGames" && !HudOpen())
         {
             ResumeLastGame();                   // (Play <the game played last>)
+            msg->bHandled = TRUE;
+        }
+        else if (ElementId(source) == L"navMCX" && !HudOpen())
+        {
+            SayBox(L"Media Center", L"Cannot Connect. Not Supported");
             msg->bHandled = TRUE;
         }
         else if (ElementId(source) == L"navCreateProfile" && !HudOpen())
@@ -3029,6 +3064,7 @@ public:
             // BootOOBE is the first-run setup).
             XuiKillTimer(m_hObj, kBootTimer);
             UseM6Visuals();
+            ApplyBackgrounds();
             // As dash.xex chooses (920A5800): the console's retail flags (XConfig
             // user setting 12). 0x40 clear: the first-run setup (BootOOBE);
             // otherwise, started for no particular reason (as SlopDash is),
@@ -3591,18 +3627,24 @@ std::wstring NetworkDetails()
 // ICMP and NAT were Xbox Live's own checks: "Not Run" (1888's words).
 volatile LONG g_netTest = 0;            // 0 idle, 1 running, 2 done
 volatile LONG g_dnsOk = 0, g_webOk = 0;
+wchar_t g_webWhy[64] = L"";             // why the internet row failed (shown under the rows)
 
 DWORD WINAPI NetTestThread(LPVOID)
 {
-    unsigned sock = 0;
-    std::string err;
-    g_dnsOk = NetStartup() && NetConnect("consolemods.org", 443, sock, err) ? 1 : 0;
-    if (g_dnsOk)
-        NetClose(sock);
+    std::string err, address;
+    // DNS on its own (0.0.x counted a whole connection as DNS: with the
+    // connection failing, a working DNS showed as failed too).
+    g_dnsOk = NetStartup() && NetResolve("consolemods.org", address) ? 1 : 0;
     std::vector<unsigned char> body;
     int status = 0;
     g_webOk = g_dnsOk && HttpsGet("https://consolemods.org/wiki/images/0/0a/ConsoleModsRepo.ini", body, status, err,
                                   64 * 1024) ? 1 : 0;
+    g_webWhy[0] = 0;
+    if (!g_webOk && g_dnsOk)
+    {
+        std::wstring w(err.begin(), err.end());
+        _snwprintf_s(g_webWhy, ARRAYSIZE(g_webWhy), _TRUNCATE, L"Internet: %s", w.c_str());
+    }
     Log("network test: dns %d, internet %d (%d)%s%s", (int)g_dnsOk, (int)g_webOk, status, err.empty() ? "" : " ",
         err.c_str());
     g_netTest = 2;
@@ -3658,7 +3700,7 @@ void FillNetTest(HXUIOBJ obj)
     TestRow(obj, 5, -1);
     TestRow(obj, 6, done ? (g_webOk ? 1 : 0) : -2, done && g_webOk ? L"Connected" : NULL);
     TestRow(obj, 7, -1);
-    SetText(obj, L"labNatType", L"");
+    SetText(obj, L"labNatType", done ? g_webWhy : L"");
 }
 
 const DWORD kNetTestTimer = 0x4E544531;     // "NTE1"
@@ -5254,6 +5296,11 @@ void Blades1888Back()
 void RefreshGamerCards1888()
 {
     launch::RefreshCards();
+}
+
+void RefreshBladeBackgrounds1888()
+{
+    launch::ApplyBackgrounds();
 }
 
 // A screen opened from one already open over the blades (a game's menu from

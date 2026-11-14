@@ -689,6 +689,106 @@ public:
     }
 };
 
+// --- Backgrounds (Customize > Backgrounds): each blade's picture ------------------
+// Pictures from Hdd:\SlopDash\Backgrounds (PNG, JPG, BMP, DDS; 1120 x 770 fills
+// the blade). Shows at once.
+class BladeBackgroundScreen : public ListScreen
+{
+public:
+    explicit BladeBackgroundScreen(int blade) : m_blade(blade)
+    {
+        m_header = std::wstring(BladeBackgroundBladeName(blade)) + L" Background";
+    }
+    const wchar_t* Header() { return m_header.c_str(); }
+    const wchar_t* CurrentHeading() { return L"Background"; }
+    std::wstring Current()
+    {
+        std::wstring now = BladeBackground(m_blade);
+        return now.empty() ? L"None" : now;
+    }
+    void Rebuild()
+    {
+        m_files = BladeBackgroundFiles();
+        std::wstring now = BladeBackground(m_blade);
+        items.clear();
+        items.push_back(std::wstring(L"None") + (now.empty() ? L"  (Selected)" : L""));
+        for (size_t i = 0; i < m_files.size(); i++)
+            items.push_back(m_files[i] + (!_wcsicmp(m_files[i].c_str(), now.c_str()) ? L"  (Selected)" : L""));
+    }
+    int Initial()
+    {
+        std::wstring now = BladeBackground(m_blade);
+        for (size_t i = 0; i < m_files.size(); i++)
+            if (!_wcsicmp(m_files[i].c_str(), now.c_str()))
+                return (int)i + 1;
+        return 0;
+    }
+    std::wstring About(int i)
+    {
+        if (i == 0)
+            return m_files.empty() ? L"No pictures. Add PNG or JPG files to Hdd:\\SlopDash\\Backgrounds."
+                                   : L"No picture: the blade's colour.";
+        return L"1120 x 770 fills the blade.\r\n\r\nX: use it on every blade.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        std::wstring file = i <= 0 || i > (int)m_files.size() ? L"" : m_files[i - 1];
+        SetBladeBackground(m_blade, file);
+        RefreshBladeBackgrounds1888();
+        g_generation++;
+        SetStatus(scene, std::wstring(BladeBackgroundBladeName(m_blade)) + L": " + (file.empty() ? L"None" : file) + L".");
+    }
+    const wchar_t* XLabel() { return L"All Blades"; }
+    void X(HXUIOBJ scene, int i)
+    {
+        std::wstring file = i <= 0 || i > (int)m_files.size() ? L"" : m_files[i - 1];
+        for (int b = 0; b < BladeBackgroundBlades(); b++)
+            SetBladeBackground(b, file);
+        RefreshBladeBackgrounds1888();
+        g_generation++;
+        SetStatus(scene, std::wstring(L"All blades: ") + (file.empty() ? L"None" : file) + L".");
+    }
+
+private:
+    int m_blade;
+    std::wstring m_header;
+    std::vector<std::wstring> m_files;
+};
+
+class BladeBackgroundsScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Backgrounds"; }
+    const wchar_t* CurrentHeading() { return L"Theme"; }
+    std::wstring Current() { return L"Blades Homebrew"; }
+    void Rebuild()
+    {
+        items.clear();
+        for (int b = 0; b < BladeBackgroundBlades(); b++)
+        {
+            std::wstring now = BladeBackground(b);
+            items.push_back(std::wstring(BladeBackgroundBladeName(b)) + L": " + (now.empty() ? L"None" : now));
+        }
+    }
+    std::wstring About(int)
+    {
+        return L"A picture behind the blade's content, from Hdd:\\SlopDash\\Backgrounds.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        OpenListScreen(scene, new BladeBackgroundScreen(i));
+    }
+    const wchar_t* XLabel() { return L"Clear All"; }
+    void X(HXUIOBJ scene, int)
+    {
+        for (int b = 0; b < BladeBackgroundBlades(); b++)
+            SetBladeBackground(b, L"");
+        RefreshBladeBackgrounds1888();
+        g_generation++;
+        SetStatus(scene, L"No backgrounds.");
+    }
+};
+
 // --- Customize (System > Themes > X on Blades Homebrew) ---------------------------
 class BladesCustomizeScreen : public ListScreen
 {
@@ -702,11 +802,14 @@ public:
         items.push_back(L"Colours");
         items.push_back(L"Presets");
         items.push_back(std::wstring(L"Gamer Card: ") + GamerCardStyleName(GamerCardStyle()));
+        items.push_back(L"Backgrounds");
     }
     std::wstring About(int i)
     {
         if (i == 0)
             return L"Each blade's colour, the frames and the background.";
+        if (i == 3)
+            return L"A picture on each blade, from Hdd:\\SlopDash\\Backgrounds.";
         return i == 1 ? L"A whole look in one choice: Dark Mode." : L"Xbox Live Gold, Silver, or the offline card.";
     }
     void Press(HXUIOBJ scene, int i)
@@ -715,8 +818,10 @@ public:
             OpenListScreen(scene, new BladeColoursScreen());
         else if (i == 1)
             OpenListScreen(scene, new BladePresetsScreen());
-        else
+        else if (i == 2)
             OpenListScreen(scene, new GamerCardStyleScreen());
+        else
+            OpenListScreen(scene, new BladeBackgroundsScreen());
     }
 };
 

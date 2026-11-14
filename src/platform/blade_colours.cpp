@@ -338,3 +338,89 @@ bool TrimChanged()
 {
     return ProfileTrim() != g_trimLoaded;
 }
+
+// --- Backgrounds -----------------------------------------------------------------
+namespace {
+const wchar_t* const kBackgroundBlades[] = { L"Marketplace", L"Xbox Live", L"Games", L"Media", L"System" };
+const int kBackgroundBladeCount = 5;
+
+std::string Narrow(const std::wstring& w)
+{
+    std::string s;
+    for (size_t i = 0; i < w.size(); i++)
+        s += w[i] < 128 ? (char)w[i] : '_';
+    return s;
+}
+
+bool PictureName(const char* name)
+{
+    const char* dot = strrchr(name, '.');
+    return dot && (!_stricmp(dot, ".png") || !_stricmp(dot, ".jpg") || !_stricmp(dot, ".jpeg") ||
+                   !_stricmp(dot, ".bmp") || !_stricmp(dot, ".dds"));
+}
+}
+
+int BladeBackgroundBlades()
+{
+    return kBackgroundBladeCount;
+}
+
+const wchar_t* BladeBackgroundBladeName(int blade)
+{
+    return blade >= 0 && blade < kBackgroundBladeCount ? kBackgroundBlades[blade] : L"";
+}
+
+std::vector<std::wstring> BladeBackgroundFiles()
+{
+    std::vector<std::wstring> files;
+    CreateDirectoryA("game:\\Backgrounds", NULL);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA("game:\\Backgrounds\\*", &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return files;
+    do
+    {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && PictureName(fd.cFileName))
+        {
+            std::wstring w;
+            for (const char* c = fd.cFileName; *c; c++)
+                w += (wchar_t)(unsigned char)*c;
+            files.push_back(w);
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    for (size_t i = 1; i < files.size(); i++)        // by name
+        for (size_t j = i; j > 0 && _wcsicmp(files[j].c_str(), files[j - 1].c_str()) < 0; j--)
+            files[j].swap(files[j - 1]);
+    return files;
+}
+
+std::wstring BladeBackground(int blade)
+{
+    if (blade < 0 || blade >= kBackgroundBladeCount)
+        return L"";
+    char key[40];
+    _snprintf_s(key, sizeof(key), _TRUNCATE, "blades1888.background.%d", blade);
+    std::string v = GetSetting(key);
+    return std::wstring(v.begin(), v.end());
+}
+
+bool SetBladeBackground(int blade, const std::wstring& file)
+{
+    if (blade < 0 || blade >= kBackgroundBladeCount)
+        return false;
+    char key[40];
+    _snprintf_s(key, sizeof(key), _TRUNCATE, "blades1888.background.%d", blade);
+    return SetSetting(key, Narrow(file));
+}
+
+std::wstring BladeBackgroundPath(int blade)
+{
+    std::wstring f = BladeBackground(blade);
+    if (f.empty())
+        return L"";
+    DWORD at = GetFileAttributesA(("game:\\Backgrounds\\" + Narrow(f)).c_str());
+    if (at == (DWORD)-1)
+        return L"";                                  // gone from the folder: none
+    return L"file://game:/Backgrounds/" + f;
+}

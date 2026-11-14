@@ -34,3 +34,6 @@ void Blades1888ScreensOpened(HXUIOBJ first, HXUIOBJ second, HXUIOBJ focus);
 // The Guide closed: the gamer cards' picture, gamerscore and zone filled again
 // from what the Guide read from the profile (it may have changed them there).
 void RefreshGamerCards1888();
+
+// Each blade's background picture set again (Customize > Backgrounds).
+void RefreshBladeBackgrounds1888();

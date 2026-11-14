@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 // The parts that can be coloured, in the order the Themes screen lists them.
 int BladeColourParts();
@@ -49,3 +50,15 @@ void LoadTrim();
 // A trim chosen or a profile signed in: true when the trim to show differs
 // from the one loaded (it shows after SlopDash restarts).
 bool TrimChanged();
+
+// Each blade's background picture (Customize > Backgrounds): a PNG, JPG, BMP
+// or DDS in game:\Backgrounds (Hdd:\SlopDash\Backgrounds), drawn in the
+// blade's own picture slot (1888's Wallpaper, Picture_blade0..4: 1888's
+// themes had one per blade). Blades 0 Marketplace .. 4 System; "" none.
+int BladeBackgroundBlades();
+const wchar_t* BladeBackgroundBladeName(int blade);
+std::vector<std::wstring> BladeBackgroundFiles();
+std::wstring BladeBackground(int blade);
+bool SetBladeBackground(int blade, const std::wstring& file);
+// The picture's path for XUI ("file://game:/Backgrounds/<file>"), "" none.
+std::wstring BladeBackgroundPath(int blade);
