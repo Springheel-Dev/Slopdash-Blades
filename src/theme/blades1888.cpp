@@ -2466,6 +2466,13 @@ void LayoutRowGroup(HXUIOBJ content, int blade, int group, HXUIOBJ& first, HXUIO
         if (!items[i].hide)
             shown.push_back(items[i].e);
     }
+    // (the hidden ones take the places left over, at the bottom: the places
+    // stay one each for the next layout; a hidden one left where it was
+    // shared its place with the row moved there, and the last place was lost)
+    size_t spare = shown.size();
+    for (size_t i = 0; i < items.size(); i++)
+        if (items[i].hide && spare < ys.size())
+            MoveRowTo(content, items[i].e, ys[spare++]);
     for (size_t i = 0; i < shown.size(); i++)
     {
         MoveRowTo(content, shown[i], ys[i]);
