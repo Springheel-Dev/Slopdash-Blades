@@ -789,6 +789,169 @@ public:
     }
 };
 
+// --- Blade Rows (Customize > Blade Rows): each blade's rows ------------------------
+// A ticks a row (shown) or unticks it (hidden); X picks up a list row, and X
+// or A on another list row puts it in that row's place; Y resets the blade.
+// The gamer card, Open Tray, the banners and the Marketplace's tiles keep
+// their places. Shows at once.
+class BladeRowListScreen : public ListScreen
+{
+public:
+    explicit BladeRowListScreen(int blade) : m_blade(blade), m_carry(-1), m_after(0)
+    {
+        m_header = std::wstring(BladeBackgroundBladeName(blade)) + L" Rows";
+    }
+    const wchar_t* Header() { return m_header.c_str(); }
+    const wchar_t* CurrentHeading() { return L"Blade"; }
+    std::wstring Current() { return BladeBackgroundBladeName(m_blade); }
+    void Rebuild()
+    {
+        m_rows = BladeRowsListed(m_blade);
+        items.clear();
+        for (size_t i = 0; i < m_rows.size(); i++)
+        {
+            int r = m_rows[i];
+            std::wstring name = BladeRowName(m_blade, r);
+            if (r == m_carry)
+                name += L"  (Moving)";
+            items.push_back(name);
+        }
+    }
+    bool Tickboxes() { return true; }
+    int Ticked(int i) { return i >= 0 && i < (int)m_rows.size() ? (BladeRowHidden(m_blade, m_rows[i]) ? 0 : 1) : -1; }
+    int SelectAfter(int i) { return m_after >= 0 ? m_after : i; }
+    std::wstring About(int i)
+    {
+        if (i < 0 || i >= (int)m_rows.size())
+            return L"";
+        int r = m_rows[i];
+        if (m_carry >= 0)
+            return std::wstring(L"Moving ") + BladeRowName(m_blade, m_carry) +
+                   L".\r\n\r\nA or X on another row: put it there.";
+        if (BladeRowLocked(m_blade, r))
+            return L"Always shown: it's the way back here.\r\n\r\nX: move it.";
+        if (BladeRowGroup(m_blade, r) != 1)
+            return L"A: show or hide. Stays in its place.";
+        return L"A: show or hide.\r\nX: move it.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        if (i < 0 || i >= (int)m_rows.size())
+            return;
+        if (m_carry >= 0)
+        {
+            Drop(scene, i);
+            return;
+        }
+        int r = m_rows[i];
+        m_after = i;
+        if (BladeRowLocked(m_blade, r))
+        {
+            SetStatus(scene, std::wstring(BladeRowName(m_blade, r)) + L" stays.");
+            return;
+        }
+        bool hide = !BladeRowHidden(m_blade, r);
+        SetBladeRowHidden(m_blade, r, hide);
+        RefreshBladeRows1888();
+        g_generation++;
+        SetStatus(scene, std::wstring(BladeRowName(m_blade, r)) + (hide ? L": Hidden." : L": Shown."));
+    }
+    const wchar_t* XLabel() { return m_carry >= 0 ? L"Put Here" : L"Move"; }
+    void X(HXUIOBJ scene, int i)
+    {
+        if (i < 0 || i >= (int)m_rows.size())
+            return;
+        if (m_carry >= 0)
+        {
+            Drop(scene, i);
+            return;
+        }
+        int r = m_rows[i];
+        m_after = i;
+        if (BladeRowGroup(m_blade, r) != 1)
+        {
+            SetStatus(scene, std::wstring(BladeRowName(m_blade, r)) + L" stays in its place.");
+            return;
+        }
+        m_carry = r;
+        g_generation++;
+        SetStatus(scene, std::wstring(L"Moving ") + BladeRowName(m_blade, r) + L".");
+    }
+    const wchar_t* YLabel() { return L"Reset"; }
+    void Y(HXUIOBJ scene, int i)
+    {
+        m_carry = -1;
+        m_after = i;
+        ResetBladeRows(m_blade);
+        RefreshBladeRows1888();
+        g_generation++;
+        SetStatus(scene, L"All shown, in order.");
+    }
+
+private:
+    void Drop(HXUIOBJ scene, int i)
+    {
+        int r = m_rows[i], carried = m_carry;
+        m_carry = -1;
+        m_after = i;
+        if (r != carried && !MoveBladeRow(m_blade, carried, r))
+        {
+            g_generation++;
+            SetStatus(scene, std::wstring(BladeRowName(m_blade, r)) + L" stays in its place.");
+            return;
+        }
+        std::vector<int> now = BladeRowsListed(m_blade);
+        for (size_t k = 0; k < now.size(); k++)
+            if (now[k] == carried)
+                m_after = (int)k;
+        RefreshBladeRows1888();
+        g_generation++;
+        SetStatus(scene, std::wstring(BladeRowName(m_blade, carried)) + L": moved.");
+    }
+
+    int m_blade, m_carry, m_after;
+    std::wstring m_header;
+    std::vector<int> m_rows;
+};
+
+class BladeRowsScreen : public ListScreen
+{
+public:
+    const wchar_t* Header() { return L"Blade Rows"; }
+    const wchar_t* CurrentHeading() { return L"Theme"; }
+    std::wstring Current() { return L"Blades Homebrew"; }
+    void Rebuild()
+    {
+        items.clear();
+        for (int b = 0; b < BladeBackgroundBlades(); b++)
+        {
+            int shown = 0, n = BladeRowCount(b);
+            for (int r = 0; r < n; r++)
+                shown += !BladeRowHidden(b, r);
+            wchar_t line[64];
+            _snwprintf_s(line, 64, _TRUNCATE, L"%s: %d of %d shown", BladeBackgroundBladeName(b), shown, n);
+            items.push_back(line);
+        }
+    }
+    std::wstring About(int)
+    {
+        return L"Show, hide and move the blade's rows.";
+    }
+    void Press(HXUIOBJ scene, int i)
+    {
+        OpenListScreen(scene, new BladeRowListScreen(i));
+    }
+    const wchar_t* YLabel() { return L"Reset All"; }
+    void Y(HXUIOBJ scene, int)
+    {
+        for (int b = 0; b < BladeBackgroundBlades(); b++)
+            ResetBladeRows(b);
+        RefreshBladeRows1888();
+        g_generation++;
+        SetStatus(scene, L"Every blade: all shown, in order.");
+    }
+};
+
 // --- Customize (System > Themes > X on Blades Homebrew) ---------------------------
 class BladesCustomizeScreen : public ListScreen
 {
@@ -803,11 +966,14 @@ public:
         items.push_back(L"Presets");
         items.push_back(std::wstring(L"Gamer Card: ") + GamerCardStyleName(GamerCardStyle()));
         items.push_back(L"Backgrounds");
+        items.push_back(L"Blade Rows");
     }
     std::wstring About(int i)
     {
         if (i == 0)
             return L"Each blade's colour, the frames and the background.";
+        if (i == 4)
+            return L"Show, hide and move each blade's rows.";
         if (i == 3)
             return L"A picture on each blade, from Hdd:\\SlopDash\\Backgrounds.";
         return i == 1 ? L"A whole look in one choice: Dark Mode." : L"Xbox Live Gold, Silver, or the offline card.";
@@ -820,8 +986,10 @@ public:
             OpenListScreen(scene, new BladePresetsScreen());
         else if (i == 2)
             OpenListScreen(scene, new GamerCardStyleScreen());
-        else
+        else if (i == 3)
             OpenListScreen(scene, new BladeBackgroundsScreen());
+        else
+            OpenListScreen(scene, new BladeRowsScreen());
     }
 };
 

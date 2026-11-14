@@ -37,3 +37,6 @@ void RefreshGamerCards1888();
 
 // Each blade's background picture set again (Customize > Backgrounds).
 void RefreshBladeBackgrounds1888();
+
+// Each blade's rows laid out again (Customize > Blade Rows).
+void RefreshBladeRows1888();

@@ -577,6 +577,8 @@ const BladeContent kMarketplaceHub = { L"Marketplace", L"dashmain", L"marketplac
 const wchar_t* const kFirstFocus[] = { L"ctlGamerCard", L"fakeGamerCard", L"navGames", L"navMusic",
                                        L"btnJoinXbox", L"btnTile0", NULL };
 
+HXUIOBJ BladeRowsFirstFocus(HXUIOBJ content);     // (below: Customize > Blade Rows)
+
 class CBlade : public CXuiSceneImpl
 {
 public:
@@ -669,6 +671,13 @@ public:
 
     void FocusFirstItem(BOOL& bHandled)
     {
+        // (the user's rows: their first shown, the card or a row hidden)
+        if (HXUIOBJ first = BladeRowsFirstFocus(m_content))
+            if (SUCCEEDED(XuiElementSetFocus(first)))
+            {
+                bHandled = TRUE;
+                return;
+            }
         for (const wchar_t* const* id = kFirstFocus; m_content && *id; id++)
         {
             HXUIOBJ target = Child(m_content, *id);
@@ -2338,6 +2347,228 @@ void SystemBladeSetup(HXUIOBJ content)
     Log("1888 system blade: Themes in place of Initial Setup%s", vision ? " (6717's extras hidden)" : "");
 }
 
+// --- Blade rows (Customize > Blade Rows) -------------------------------------------
+// Each blade's parts as the user set them: rows hidden, and the list rows in
+// the user's order, taking the rows' own places top down (a hidden one's
+// place goes to the next; the gap is at the bottom), up / down following
+// them. The gamer card, Open Tray and the banners keep their places; the
+// Marketplace's tiles close up. Laid out once the blade's own setup is done,
+// and again when the setting changes (RefreshBladeRows1888).
+HXUIOBJ g_rowContent[5] = { 0 };
+std::set<HXUIOBJ> g_rowHidden[5];           // what this hid (shown again when unticked)
+
+HXUIOBJ RowElement(HXUIOBJ content, int blade, int row)
+{
+    HXUIOBJ e = Find(content, BladeRowId(blade, row));
+    if (!e && BladeRowAltId(blade, row))
+        e = Find(content, BladeRowAltId(blade, row));
+    return e;
+}
+
+// A part this lays out: there, and shown (or hidden by this). One the blade
+// hides itself (Play <game> with none played) stays out of it.
+bool RowCandidate(int blade, HXUIOBJ e)
+{
+    return e && (XuiElementIsShown(e) || g_rowHidden[blade].count(e));
+}
+
+// The Marketplace tile's own icon and highlight (marketplace5.py's
+// rdTileIcon<n> / rdTileHi<n>) go with it.
+void RowCompanions(HXUIOBJ content, HXUIOBJ e, HXUIOBJ out[2])
+{
+    out[0] = out[1] = NULL;
+    std::wstring id = ElementId(e);
+    if (id.compare(0, 7, L"btnTile") != 0)
+        return;
+    out[0] = Find(content, (L"rdTileIcon" + id.substr(7)).c_str());
+    out[1] = Find(content, (L"rdTileHi" + id.substr(7)).c_str());
+}
+
+void ShowRow(HXUIOBJ content, int blade, HXUIOBJ e, bool show)
+{
+    HXUIOBJ comp[2];
+    RowCompanions(content, e, comp);
+    if (!show && XuiElementIsShown(e))
+    {
+        XuiElementSetShow(e, FALSE);
+        XuiControlSetEnable(e, FALSE);
+        g_rowHidden[blade].insert(e);
+        if (comp[0])
+            XuiElementSetShow(comp[0], FALSE);
+    }
+    else if (show && g_rowHidden[blade].count(e))
+    {
+        XuiElementSetShow(e, TRUE);
+        XuiControlSetEnable(e, TRUE);
+        g_rowHidden[blade].erase(e);
+        if (comp[0])
+            XuiElementSetShow(comp[0], TRUE);
+    }
+}
+
+void MoveRowTo(HXUIOBJ content, HXUIOBJ e, float y)
+{
+    D3DXVECTOR3 at(0, 0, 0);
+    XuiElementGetPosition(e, &at);
+    float dy = y - at.y;
+    at.y = y;
+    XuiElementSetPosition(e, &at);
+    HXUIOBJ comp[2];
+    RowCompanions(content, e, comp);
+    for (int i = 0; i < 2; i++)
+        if (comp[i])
+        {
+            D3DXVECTOR3 c(0, 0, 0);
+            XuiElementGetPosition(comp[i], &c);
+            c.y += dy;
+            XuiElementSetPosition(comp[i], &c);
+        }
+}
+
+HXUIOBJ ShownRow(HXUIOBJ content, int blade, const wchar_t* id)
+{
+    for (int r = 0; r < BladeRowCount(blade); r++)
+        if (!wcscmp(BladeRowId(blade, r), id))
+        {
+            HXUIOBJ e = RowElement(content, blade, r);
+            return e && XuiElementIsShown(e) ? e : NULL;
+        }
+    return NULL;
+}
+
+// One group's parts (1 list, 2 column) laid out; its first and last shown.
+void LayoutRowGroup(HXUIOBJ content, int blade, int group, HXUIOBJ& first, HXUIOBJ& last)
+{
+    struct Item { HXUIOBJ e; int rank; bool hide; };
+    std::vector<Item> items;
+    std::vector<float> ys;
+    for (int r = 0; r < BladeRowCount(blade); r++)
+    {
+        if (BladeRowGroup(blade, r) != group)
+            continue;
+        HXUIOBJ e = RowElement(content, blade, r);
+        if (!RowCandidate(blade, e))
+            continue;
+        Item it = { e, group == 1 ? BladeRowRank(blade, r) : r, BladeRowHidden(blade, r) };
+        items.push_back(it);
+        D3DXVECTOR3 at(0, 0, 0);
+        XuiElementGetPosition(e, &at);
+        ys.push_back(at.y);
+    }
+    std::sort(ys.begin(), ys.end());
+    for (size_t i = 1; i < items.size(); i++)
+        for (size_t j = i; j > 0 && items[j].rank < items[j - 1].rank; j--)
+            std::swap(items[j], items[j - 1]);
+    std::vector<HXUIOBJ> shown;
+    for (size_t i = 0; i < items.size(); i++)
+    {
+        ShowRow(content, blade, items[i].e, !items[i].hide);
+        if (!items[i].hide)
+            shown.push_back(items[i].e);
+    }
+    for (size_t i = 0; i < shown.size(); i++)
+    {
+        MoveRowTo(content, shown[i], ys[i]);
+        SetStringProperty(shown[i], L"NavUp", i ? ElementId(shown[i - 1]).c_str() : L"");
+        SetStringProperty(shown[i], L"NavDown", i + 1 < shown.size() ? ElementId(shown[i + 1]).c_str() : L"");
+    }
+    first = shown.empty() ? NULL : shown.front();
+    last = shown.empty() ? NULL : shown.back();
+}
+
+// a's down is b, b's up is a (either may be missing).
+void LinkRows(HXUIOBJ a, HXUIOBJ b)
+{
+    if (a)
+        SetStringProperty(a, L"NavDown", b ? ElementId(b).c_str() : L"");
+    if (b)
+        SetStringProperty(b, L"NavUp", a ? ElementId(a).c_str() : L"");
+}
+
+void ApplyBladeRows(HXUIOBJ content, int blade)
+{
+    if (!content || blade < 0 || blade >= 5)
+        return;
+    if (g_rowContent[blade] != content)
+        g_rowHidden[blade].clear();
+    g_rowContent[blade] = content;
+    // The fixed parts first: shown or hidden.
+    for (int r = 0; r < BladeRowCount(blade); r++)
+        if (BladeRowGroup(blade, r) == 0)
+        {
+            HXUIOBJ e = RowElement(content, blade, r);
+            if (RowCandidate(blade, e))
+                ShowRow(content, blade, e, !BladeRowHidden(blade, r));
+        }
+    HXUIOBJ first = NULL, last = NULL, tFirst = NULL, tLast = NULL;
+    LayoutRowGroup(content, blade, 1, first, last);
+    LayoutRowGroup(content, blade, 2, tFirst, tLast);
+    HXUIOBJ card = ShownRow(content, blade, L"ctlGamerCard");
+    if (!card)
+    {
+        HXUIOBJ fake = Find(content, L"fakeGamerCard");
+        card = fake && XuiElementIsShown(fake) ? fake : NULL;
+    }
+    HXUIOBJ tray = ShownRow(content, blade, L"btn_tray");
+    if (blade == 0)
+    {
+        // Tiles down to the links; the banner above the links.
+        HXUIOBJ banner = ShownRow(content, blade, L"rdFeatured");
+        if (tLast)
+            SetStringProperty(tLast, L"NavDown", first ? ElementId(first).c_str() : L"");
+        if (banner)
+            LinkRows(banner, first);
+        else if (first)
+            SetStringProperty(first, L"NavUp", L"");
+    }
+    else
+    {
+        // card, the list, (Xbox Live: its banner,) Open Tray.
+        HXUIOBJ below = blade == 1 ? ShownRow(content, blade, L"btn_AdBanner") : NULL;
+        if (!below)
+            below = tray;
+        HXUIOBJ top = card;
+        if (first)
+        {
+            LinkRows(top, first);
+            LinkRows(last, below);
+        }
+        else
+            LinkRows(top, below);
+        if (below && below != tray)
+            LinkRows(below, tray);
+    }
+    Log("1888 blade %d rows laid out", blade);
+}
+
+// What a blade's focus starts on: its first part shown (NULL: the usual).
+HXUIOBJ BladeRowsFirstFocus(HXUIOBJ content)
+{
+    for (int b = 0; b < 5; b++)
+        if (content && g_rowContent[b] == content)
+        {
+            std::vector<int> listed = BladeRowsListed(b);
+            for (size_t i = 0; i < listed.size(); i++)
+            {
+                HXUIOBJ e = RowElement(content, b, listed[i]);
+                if (e && XuiElementIsShown(e))
+                    return e;
+            }
+        }
+    return NULL;
+}
+
+// The content's going: forget it.
+void ForgetBladeRows(HXUIOBJ content)
+{
+    for (int b = 0; b < 5; b++)
+        if (g_rowContent[b] == content)
+        {
+            g_rowContent[b] = NULL;
+            g_rowHidden[b].clear();
+        }
+}
+
 void ScopeFor(const std::wstring& id)
 {
     if (id == L"navGames")
@@ -2568,6 +2799,8 @@ bool SlideshowMessage(HXUIOBJ obj, XUIMessage* msg);
 
 HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
+    if (msg->dwMessage == XM_DESTROY)
+        ForgetBladeRows(obj);
     DashMeta(obj, msg);
     if (SlideshowMessage(obj, msg))
         return S_OK;
@@ -2617,6 +2850,10 @@ HRESULT ContentProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, cons
             XuiControlSetText(Child(obj, L"btn_tray"), TrayText());
             XuiSetTimer(obj, kTrayTimer, 1000);
         }
+        int rowsBlade = Child(obj, L"navArcade") ? 2 : Child(obj, L"navMCX") ? 3 : Child(obj, L"navSystemSetUp") ? 4
+                      : (Find(obj, L"btnJoinXbox") || Find(obj, L"btnConnect")) ? 1 : -1;
+        if (rowsBlade >= 0)
+            ApplyBladeRows(obj, rowsBlade);
         msg->bHandled = TRUE;
     }
     else if (msg->dwMessage == XM_TIMER && ((XUIMessageTimer*)msg->pvData)->nId == kTrayTimer)
@@ -4983,6 +5220,8 @@ HRESULT FeaturedPress(HXUIOBJ from)
 
 HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bool*)
 {
+    if (msg->dwMessage == XM_DESTROY)
+        ForgetBladeRows(obj);
     if (FeaturedMessage(obj, msg))
         return S_OK;
     if (msg->dwMessage == XM_INIT)
@@ -4997,6 +5236,7 @@ HRESULT HubProc(HXUIOBJ obj, XUIMessage* msg, const XUIElementPropVal*, const bo
         XuiKillTimer(obj, kHubTimer);
         AddTileIcons(obj);
         ShowHubBanner(obj);
+        ApplyBladeRows(obj, 0);
         HubSoundTick(obj);
         XuiSetTimer(obj, kHubSoundTimer, kHubSoundTick);
         msg->bHandled = TRUE;
@@ -5301,6 +5541,13 @@ void RefreshGamerCards1888()
 void RefreshBladeBackgrounds1888()
 {
     launch::ApplyBackgrounds();
+}
+
+void RefreshBladeRows1888()
+{
+    for (int b = 0; b < 5; b++)
+        if (launch::g_rowContent[b])
+            launch::ApplyBladeRows(launch::g_rowContent[b], b);
 }
 
 // A screen opened from one already open over the blades (a game's menu from
