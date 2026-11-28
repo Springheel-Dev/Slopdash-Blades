@@ -59,6 +59,12 @@ extern "C" LONG ObDeleteSymbolicLink(KSTRING* link);
 extern "C" VOID RtlInitAnsiString(KSTRING* dest, const char* src);
 extern "C" LONG XexGetModuleHandle(PCHAR name, PHANDLE module);
 extern "C" LONG XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE module);
+extern "C" LONG XexLoadImageFromMemory(PVOID data, DWORD size, LPCSTR name, DWORD flags, DWORD minVer, PHANDLE module);
+extern "C" DWORD ExCreateThread(PHANDLE handle, DWORD stack, LPDWORD id, PVOID startup, LPTHREAD_START_ROUTINE start,
+                                LPVOID param, DWORD flags);
+extern "C" VOID XapiThreadStartup(VOID(__cdecl* start)(VOID*), PVOID context, DWORD exitCode);
+#define XEX_LOADIMG_TYPE_SYSTEM_DLL 0x0A    // DLL | TITLE_IMPORTS
+#define EX_CREATE_FLAG_SYSTEM 0x02
 
 // --- The plugins, once the dashboard is up -------------------------------------------
 // launch.ini needs SlopDash alone: SlopGuide (beside SlopDash.xex) is loaded
@@ -68,25 +74,185 @@ extern "C" LONG XexLoadImage(LPCSTR name, DWORD flags, DWORD minVersion, PHANDLE
 // loaded (launch.ini still listing it) is left as it is. It's a system DLL
 // (plugin/SlopGuide.xex.xml), so it stays loaded when a game starts, as when
 // DashLaunch loads it.
-DWORD WINAPI LoadPlugins(LPVOID)
+// Each XEX (module name, then the paths to try). First one that loads wins.
+// A module already in memory (DashLaunch loaded it on its title hook) is left
+// alone. The merged XeDash build has no title switch so DashLaunch's hook
+// never fires; this loads SlopGuide and launch.ini's [Plugins] itself.
+//
+// A SYSTEM_DLL load from a title thread is refused (C0000022). XeUnshackle
+// loads launch.xex from a system thread on core 4; the same here.
+struct SysLoad
+{
+    PVOID data;
+    DWORD size;
+    const char* name;
+    volatile LONG status;
+    volatile LONG done;
+};
+
+static DWORD WINAPI SysLoadThread(LPVOID p)
+{
+    SysLoad* s = (SysLoad*)p;
+    s->status = XexLoadImageFromMemory(s->data, s->size, s->name, XEX_LOADIMG_TYPE_SYSTEM_DLL, 0, NULL);
+    s->done = 1;
+    __sync();
+    return 0;
+}
+
+static LONG LoadFromSystemThread(PVOID data, DWORD size, const char* name)
+{
+    SysLoad s = { data, size, name, 0, 0 };
+    HANDLE t = NULL;
+    DWORD id = 0;
+    DWORD r = ExCreateThread(&t, 0, &id, (PVOID)XapiThreadStartup, SysLoadThread, &s, EX_CREATE_FLAG_SYSTEM);
+    if ((LONG)r < 0 || !t)
+        return (LONG)r ? (LONG)r : (LONG)0xC0000001;
+    XSetThreadProcessor(t, 4);
+    ResumeThread(t);
+    CloseHandle(t);
+    while (!s.done)
+        Sleep(50);
+    return s.status;
+}
+
+static void LoadOne(const char* name, const char* const* paths, size_t nPaths)
 {
     HANDLE module = NULL;
-    if (XexGetModuleHandle("SlopGuide.xex", &module) >= 0 && module)
+    if (XexGetModuleHandle((PCHAR)name, &module) >= 0 && module)
     {
-        Log("plugins: SlopGuide already loaded (launch.ini)");
-        return 0;
+        Log("plugins: %s already loaded", name);
+        return;
     }
-    // SlopDash's own folder (its game: link), then where SlopDash is installed.
-    static const char* const kPaths[] = { "\\Device\\Mass0\\Apps\\SlopDash\\SlopGuide.xex", "\\??\\game:\\SlopGuide.xex",
-                                          "\\Device\\Harddisk0\\Partition1\\SlopDash\\SlopGuide.xex" };
-    DWORD t0 = GetTickCount();
-    for (size_t i = 0; i < sizeof(kPaths) / sizeof(kPaths[0]); i++)
+    for (size_t i = 0; i < nPaths; i++)
     {
-        LONG s = XexLoadImage(kPaths[i], 8, 0, &module);
-        Log("plugins: SlopGuide from %s: %08X (%u ms)", kPaths[i], (unsigned)s, (unsigned)(GetTickCount() - t0));
+        DWORD t0 = GetTickCount();
+        HANDLE f = CreateFileA(paths[i], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                               FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+        if (f == INVALID_HANDLE_VALUE)
+        {
+            Log("plugins: %s open %s: %u", name, paths[i], (unsigned)GetLastError());
+            continue;
+        }
+        DWORD size = GetFileSize(f, NULL);
+        BYTE* buf = (BYTE*)XPhysicalAlloc(size, MAXULONG_PTR, 0, PAGE_READWRITE);
+        if (!buf)
+        {
+            Log("plugins: %s alloc %u: failed", name, (unsigned)size);
+            CloseHandle(f);
+            continue;
+        }
+        DWORD got = 0;
+        BOOL ok = ReadFile(f, buf, size, &got, NULL) && got == size;
+        CloseHandle(f);
+        if (!ok)
+        {
+            Log("plugins: %s read %s: %u/%u", name, paths[i], (unsigned)got, (unsigned)size);
+            XPhysicalFree(buf);
+            continue;
+        }
+        LONG s = LoadFromSystemThread(buf, size, name);
+        Log("plugins: %s from %s: %08X (%u ms, %u bytes)", name, paths[i], (unsigned)s,
+            (unsigned)(GetTickCount() - t0), (unsigned)size);
+        XPhysicalFree(buf);
         if (s >= 0)
-            return 0;
+            return;
     }
+}
+
+// launch.ini's [Plugins] plugin1-plugin5, in order, as DashLaunch would load
+// them. The stick's launch.ini first, then the hard drive's. A path's drive
+// ("Usb:", "Hdd:") is lowercased to match SlopDash's mounts.
+static void LoadLaunchIniPlugins()
+{
+    static const char* const kInis[] = { "usb:\\launch.ini", "hdd:\\launch.ini" };
+    std::string text;
+    const char* used = NULL;
+    for (size_t i = 0; i < sizeof(kInis) / sizeof(kInis[0]) && !used; i++)
+    {
+        HANDLE f = CreateFileA(kInis[i], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE)
+            continue;
+        DWORD size = GetFileSize(f, NULL), got = 0;
+        if (size != INVALID_FILE_SIZE && size < 256 * 1024)
+        {
+            text.resize(size);
+            if (size && ReadFile(f, &text[0], size, &got, NULL) && got == size)
+                used = kInis[i];
+        }
+        CloseHandle(f);
+    }
+    if (!used)
+    {
+        Log("plugins: no launch.ini on usb: or hdd:");
+        return;
+    }
+    Log("plugins: reading %s", used);
+
+    std::string entries[5];
+    bool inPlugins = false;
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+        size_t end = text.find('\n', pos);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(pos, end - pos);
+        pos = end + 1;
+        size_t semi = line.find(';');
+        if (semi != std::string::npos)
+            line.erase(semi);
+        size_t a = line.find_first_not_of(" \t\r");
+        if (a == std::string::npos)
+            continue;
+        size_t b = line.find_last_not_of(" \t\r");
+        line = line.substr(a, b - a + 1);
+        if (line[0] == '[')
+        {
+            inPlugins = !_stricmp(line.c_str(), "[Plugins]");
+            continue;
+        }
+        if (!inPlugins)
+            continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        std::string key = line.substr(0, eq), value = line.substr(eq + 1);
+        key.erase(key.find_last_not_of(" \t") + 1);
+        size_t v = value.find_first_not_of(" \t");
+        value = v == std::string::npos ? "" : value.substr(v);
+        if (key.size() == 7 && !_strnicmp(key.c_str(), "plugin", 6) && key[6] >= '1' && key[6] <= '5')
+            entries[key[6] - '1'] = value;
+    }
+
+    for (int i = 0; i < 5; i++)
+    {
+        std::string path = entries[i];
+        if (path.empty())
+            continue;
+        size_t colon = path.find(':');
+        if (colon != std::string::npos)
+            for (size_t c = 0; c < colon; c++)
+                path[c] = (char)tolower((unsigned char)path[c]);
+        size_t slash = path.find_last_of("\\/");
+        std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        const char* paths[] = { path.c_str() };
+        LoadOne(name.c_str(), paths, 1);
+    }
+}
+
+DWORD WINAPI LoadPlugins(LPVOID)
+{
+    // SlopGuide first, delayed so the dashboard's first frames draw cleanly.
+    // (Its own thread sees the FFFE07D1 title and installs the hooks straight
+    // away.)
+    Sleep(4000);
+    static const char* const kGuide[] = { "usb:\\Apps\\SlopDash\\SlopGuide.xex",
+                                          "hdd:\\SlopDash\\SlopGuide.xex",
+                                          "game:\\SlopGuide.xex" };
+    LoadOne("SlopGuide.xex", kGuide, sizeof(kGuide) / sizeof(kGuide[0]));
+
+    Sleep(2000);
+    LoadLaunchIniPlugins();
     return 0;
 }
 

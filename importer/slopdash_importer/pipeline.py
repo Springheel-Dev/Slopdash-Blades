@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import zipfile
 
 FROZEN = getattr(sys, "frozen", False)
 BUNDLE = getattr(sys, "_MEIPASS", None)
@@ -56,6 +58,15 @@ def release_dir():
 # The modules the Guide is built from, and the packages guide1888 reads from each.
 GUIDE_MODULES = ("hud", "huduiskin", "xam", "vk", "deviceselector")
 SCENE_MODULES = ("createprofile", "xam", "gamerprofile", "hud", "deviceselector", "signin", "huduiskin", "vk")
+
+# XeUnshackle (Byrom90) v1.03: the released zip is downloaded from his GitHub
+# at build time and its default.xex replaced with the merged XeDash the
+# importer carries (XeDash.xex, SlopDash's build with XeUnshackle's exploit
+# set-up linked in, no title switch on Back - about 6 s to the dashboard
+# instead of 16-25 s). The zip's SHA-256 is pinned to the release.
+XEU_URL = "https://github.com/Byrom90/XeUnshackle/releases/download/v1.03/XeUnshackle-BETA-v1_03.zip"
+XEU_SHA256 = "dfc8cbc8ed2ddb6d2f453a52ade2079d5f0d804bbd9a4635de00bcbd236f792c"
+XEU_PREFIX = "XeUnshackle-BETA-v1_03/"
 
 
 class BuildError(Exception):
@@ -148,6 +159,7 @@ class Build:
                  ("Building the five-blade tab strip", self.tab_strip),
                  ("Packing the Blades theme", self.pack_blades),
                  ("Building the 1888 Guide", self.guide),
+                 ("Fetching XeUnshackle and swapping in XeDash", self.xeunshackle),
                  ("Adding 360Sync", self.sync360),
                  ("Listing what was built", self.listing)]
         clear_workspace(self.work)
@@ -249,6 +261,54 @@ class Build:
         pkg = self.quiet(guide1888.build, os.path.join(self.work, "scenes"), os.path.join(self.work, "modules"),
                          art=art_dir())
         self.write(os.path.join(self.root, "Guide", "blades1888.xzp"), pkg)
+
+    def xeunshackle(self):
+        """XeUnshackle v1.03 downloaded from Byrom90's GitHub release and
+        extracted into the stage; its default.xex is then overwritten with
+        XeDash.xex (merged XeUnshackle + SlopDash, no title switch on Back).
+        The launch.ini is edited to send any game's exit back to SlopDash."""
+        xedash = os.path.join(self.release, "XeDash.xex")
+        if not os.path.exists(xedash):
+            self.log("    XeDash.xex not shipped with this importer: skipping the softmod setup")
+            return
+        zip_path = os.path.join(self.work, "XeUnshackle.zip")
+        if not os.path.exists(zip_path) or hashlib.sha256(open(zip_path, "rb").read()).hexdigest() != XEU_SHA256:
+            self.log("    Downloading %s..." % XEU_URL)
+            with urllib.request.urlopen(XEU_URL, timeout=60) as r, open(zip_path, "wb") as f:
+                shutil.copyfileobj(r, f)
+            got = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
+            if got != XEU_SHA256:
+                raise BuildError("the XeUnshackle zip's SHA-256 doesn't match (got %s, expected %s)" %
+                                 (got, XEU_SHA256))
+        with zipfile.ZipFile(zip_path) as z:
+            for info in z.infolist():
+                if not info.filename.startswith(XEU_PREFIX) or info.is_dir():
+                    continue
+                rel = info.filename[len(XEU_PREFIX):]
+                dst = os.path.join(self.stage, rel.replace("/", os.sep))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with z.open(info) as f, open(dst, "wb") as g:
+                    shutil.copyfileobj(f, g)
+                self.log("    %s" % rel)
+        # The merged XeDash takes the place of XeUnshackle's own default.xex.
+        xeu_default = os.path.join(self.stage, "BadUpdatePayload", "default.xex")
+        shutil.copyfile(xedash, xeu_default)
+        self.log("    BadUpdatePayload\\default.xex <- XeDash.xex (%d bytes)" % os.path.getsize(xedash))
+        # launch.ini's Default sends every game's exit back to SlopDash (not
+        # XeUnshackle: the softmod would run again on every exit).
+        ini_path = os.path.join(self.stage, "launch.ini")
+        if os.path.exists(ini_path):
+            with open(ini_path, "rb") as f:
+                ini = f.read().decode("latin-1").splitlines(keepends=True)
+            out = []
+            for line in ini:
+                if line.lstrip().lower().startswith("default"):
+                    out.append("Default = Usb:\\Apps\\SlopDash\\SlopDash.xex\n")
+                else:
+                    out.append(line)
+            with open(ini_path, "wb") as f:
+                f.write("".join(out).encode("latin-1"))
+            self.log("    launch.ini: Default -> SlopDash.xex")
 
     def listing(self):
         files = {}
