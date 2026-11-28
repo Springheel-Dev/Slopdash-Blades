@@ -338,3 +338,359 @@ bool TrimChanged()
 {
     return ProfileTrim() != g_trimLoaded;
 }
+
+// --- Backgrounds -----------------------------------------------------------------
+namespace {
+const wchar_t* const kBackgroundBlades[] = { L"Marketplace", L"Xbox Live", L"Games", L"Media", L"System" };
+const int kBackgroundBladeCount = 5;
+
+std::string Narrow(const std::wstring& w)
+{
+    std::string s;
+    for (size_t i = 0; i < w.size(); i++)
+        s += w[i] < 128 ? (char)w[i] : '_';
+    return s;
+}
+
+bool PictureName(const char* name)
+{
+    const char* dot = strrchr(name, '.');
+    return dot && (!_stricmp(dot, ".png") || !_stricmp(dot, ".jpg") || !_stricmp(dot, ".jpeg") ||
+                   !_stricmp(dot, ".bmp") || !_stricmp(dot, ".dds"));
+}
+}
+
+int BladeBackgroundBlades()
+{
+    return kBackgroundBladeCount;
+}
+
+const wchar_t* BladeBackgroundBladeName(int blade)
+{
+    return blade >= 0 && blade < kBackgroundBladeCount ? kBackgroundBlades[blade] : L"";
+}
+
+std::vector<std::wstring> BladeBackgroundFiles()
+{
+    std::vector<std::wstring> files;
+    CreateDirectoryA("game:\\Backgrounds", NULL);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA("game:\\Backgrounds\\*", &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return files;
+    do
+    {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && PictureName(fd.cFileName))
+        {
+            std::wstring w;
+            for (const char* c = fd.cFileName; *c; c++)
+                w += (wchar_t)(unsigned char)*c;
+            files.push_back(w);
+        }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    for (size_t i = 1; i < files.size(); i++)        // by name
+        for (size_t j = i; j > 0 && _wcsicmp(files[j].c_str(), files[j - 1].c_str()) < 0; j--)
+            files[j].swap(files[j - 1]);
+    return files;
+}
+
+std::wstring BladeBackground(int blade)
+{
+    if (blade < 0 || blade >= kBackgroundBladeCount)
+        return L"";
+    char key[40];
+    _snprintf_s(key, sizeof(key), _TRUNCATE, "blades1888.background.%d", blade);
+    std::string v = GetSetting(key);
+    return std::wstring(v.begin(), v.end());
+}
+
+bool SetBladeBackground(int blade, const std::wstring& file)
+{
+    if (blade < 0 || blade >= kBackgroundBladeCount)
+        return false;
+    char key[40];
+    _snprintf_s(key, sizeof(key), _TRUNCATE, "blades1888.background.%d", blade);
+    return SetSetting(key, Narrow(file));
+}
+
+std::wstring BladeBackgroundPath(int blade)
+{
+    std::wstring f = BladeBackground(blade);
+    if (f.empty())
+        return L"";
+    DWORD at = GetFileAttributesA(("game:\\Backgrounds\\" + Narrow(f)).c_str());
+    if (at == (DWORD)-1)
+        return L"";                                  // gone from the folder: none
+    return L"file://game:/Backgrounds/" + f;
+}
+
+// --- Blade rows ------------------------------------------------------------------
+namespace {
+struct RowDef
+{
+    const wchar_t* id;
+    const wchar_t* alt;
+    const wchar_t* name;
+    int group;              // 0 fixed, 1 list (moves), 2 column (closes up)
+    bool locked;
+};
+const RowDef kMarketplaceRows[] = {
+    { L"btnTile0", NULL, L"Homebrew Games", 2, false },
+    { L"btnTile1", NULL, L"Homebrew Apps", 2, false },
+    { L"btnTile2", NULL, L"Emulators", 2, false },
+    { L"btnTile4", NULL, L"SlopDash Themes", 2, false },
+    { L"btnTile5", NULL, L"Other", 2, false },
+    { L"rdFeatured", NULL, L"Featured Banner", 0, false },
+    { L"btnAddRepo", NULL, L"Manage Repos", 1, false },
+    { L"btnActiveDownloads", NULL, L"Active Downloads", 1, false },
+    { L"btnFileManager", NULL, L"File Manager", 1, false },
+};
+const RowDef kLiveRows[] = {
+    { L"ctlGamerCard", L"fakeGamerCard", L"Gamer Card", 0, false },
+    { L"btnJoinXbox", L"btnConnect", L"RetroAchievements", 1, false },
+    { L"btn_AdBanner", NULL, L"Xbox Live Banner", 0, false },
+    { L"btn_tray", NULL, L"Open Tray", 0, false },
+};
+const RowDef kGamesRows[] = {
+    { L"ctlGamerCard", L"fakeGamerCard", L"Gamer Card", 0, false },
+    { L"navCreateProfile", NULL, L"Create Gamer Profile", 1, false },
+    { L"navGames", NULL, L"Play Last Game", 1, false },
+    { L"navDemos", NULL, L"Game Library", 1, false },
+    { L"navArcade", NULL, L"Xbox Live Arcade", 1, false },
+    { L"navTrailers", NULL, L"Emulators", 1, false },
+    { L"navAchievements", NULL, L"Achievements", 1, false },
+    { L"btn_tray", NULL, L"Open Tray", 0, false },
+};
+const RowDef kMediaRows[] = {
+    { L"ctlGamerCard", L"fakeGamerCard", L"Gamer Card", 0, false },
+    { L"navApps", NULL, L"Applications", 1, false },
+    { L"navMusic", NULL, L"Music", 1, false },
+    { L"navPictures", NULL, L"Media", 1, false },
+    { L"navMCX", NULL, L"Media Center", 1, false },
+    { L"btn_tray", NULL, L"Open Tray", 0, false },
+};
+const RowDef kSystemRows[] = {
+    { L"navSettings", NULL, L"Console Settings", 1, false },
+    { L"navPControls", NULL, L"Family Settings", 1, false },
+    { L"navMemory", NULL, L"Memory", 1, false },
+    { L"navNetwork", NULL, L"Network Settings", 1, false },
+    { L"navWindowMediaConnect", NULL, L"Computers", 1, false },
+    { L"navSystemSetUp", NULL, L"Themes", 1, true },
+};
+struct BladeRows
+{
+    const RowDef* rows;
+    int count;
+};
+const BladeRows kBladeRows[] = {
+    { kMarketplaceRows, ARRAYSIZE(kMarketplaceRows) }, { kLiveRows, ARRAYSIZE(kLiveRows) },
+    { kGamesRows, ARRAYSIZE(kGamesRows) }, { kMediaRows, ARRAYSIZE(kMediaRows) },
+    { kSystemRows, ARRAYSIZE(kSystemRows) },
+};
+
+// The saved state: the list rows' order (ids) and the hidden rows (ids).
+struct RowState
+{
+    bool loaded;
+    std::vector<std::wstring> order;
+    std::vector<std::wstring> hidden;
+};
+RowState g_rowState[5];
+
+const RowDef* Def(int blade, int row)
+{
+    if (blade < 0 || blade >= 5 || row < 0 || row >= kBladeRows[blade].count)
+        return NULL;
+    return &kBladeRows[blade].rows[row];
+}
+
+void RowKey(int blade, char* key, size_t size)
+{
+    _snprintf_s(key, size, _TRUNCATE, "blades1888.rows.%d", blade);
+}
+
+// "id,id,-id,..." (a leading '-': hidden).
+RowState& Rows(int blade)
+{
+    RowState& s = g_rowState[blade];
+    if (s.loaded)
+        return s;
+    s.loaded = true;
+    char key[32];
+    RowKey(blade, key, sizeof(key));
+    std::string v = GetSetting(key);
+    size_t at = 0;
+    while (at <= v.size() && !v.empty())
+    {
+        size_t comma = v.find(',', at);
+        std::string part = v.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+        bool hide = !part.empty() && part[0] == '-';
+        std::wstring id(part.begin() + (hide ? 1 : 0), part.end());
+        if (!id.empty())
+        {
+            for (int r = 0; r < kBladeRows[blade].count; r++)
+                if (id == kBladeRows[blade].rows[r].id && kBladeRows[blade].rows[r].group == 1)
+                    s.order.push_back(id);
+            if (hide)
+                s.hidden.push_back(id);
+        }
+        if (comma == std::string::npos)
+            break;
+        at = comma + 1;
+    }
+    return s;
+}
+
+void SaveRows(int blade)
+{
+    RowState& s = Rows(blade);
+    std::string v;
+    std::vector<int> listed = BladeRowsListed(blade);
+    for (size_t i = 0; i < listed.size(); i++)
+    {
+        const RowDef* d = Def(blade, listed[i]);
+        bool hide = BladeRowHidden(blade, listed[i]);
+        if (d->group != 1 && !hide)
+            continue;
+        if (!v.empty())
+            v += ',';
+        if (hide)
+            v += '-';
+        for (const wchar_t* c = d->id; *c; c++)
+            v += (char)*c;
+    }
+    char key[32];
+    RowKey(blade, key, sizeof(key));
+    SetSetting(key, v);
+    (void)s;
+}
+
+bool Has(const std::vector<std::wstring>& list, const wchar_t* id)
+{
+    for (size_t i = 0; i < list.size(); i++)
+        if (list[i] == id)
+            return true;
+    return false;
+}
+}  // namespace
+
+int BladeRowCount(int blade)
+{
+    return blade >= 0 && blade < 5 ? kBladeRows[blade].count : 0;
+}
+
+const wchar_t* BladeRowName(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d ? d->name : L"";
+}
+
+const wchar_t* BladeRowId(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d ? d->id : L"";
+}
+
+const wchar_t* BladeRowAltId(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d ? d->alt : NULL;
+}
+
+int BladeRowGroup(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d ? d->group : 0;
+}
+
+bool BladeRowLocked(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d && d->locked;
+}
+
+bool BladeRowHidden(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    return d && !d->locked && Has(Rows(blade).hidden, d->id);
+}
+
+void SetBladeRowHidden(int blade, int row, bool hidden)
+{
+    const RowDef* d = Def(blade, row);
+    if (!d || d->locked)
+        return;
+    RowState& s = Rows(blade);
+    std::vector<std::wstring> keep;
+    for (size_t i = 0; i < s.hidden.size(); i++)
+        if (s.hidden[i] != d->id)
+            keep.push_back(s.hidden[i]);
+    if (hidden)
+        keep.push_back(d->id);
+    s.hidden.swap(keep);
+    SaveRows(blade);
+}
+
+int BladeRowRank(int blade, int row)
+{
+    const RowDef* d = Def(blade, row);
+    if (!d)
+        return 0x7FFF;
+    RowState& s = Rows(blade);
+    for (size_t i = 0; i < s.order.size(); i++)
+        if (s.order[i] == d->id)
+            return (int)i;
+    return 1000 + row;
+}
+
+std::vector<int> BladeRowsListed(int blade)
+{
+    std::vector<int> list, out;
+    int n = BladeRowCount(blade);
+    for (int r = 0; r < n; r++)
+        if (BladeRowGroup(blade, r) == 1)
+            list.push_back(r);
+    for (size_t i = 1; i < list.size(); i++)        // by rank
+        for (size_t j = i; j > 0 && BladeRowRank(blade, list[j]) < BladeRowRank(blade, list[j - 1]); j--)
+            std::swap(list[j], list[j - 1]);
+    size_t next = 0;
+    for (int r = 0; r < n; r++)
+        out.push_back(BladeRowGroup(blade, r) == 1 ? list[next++] : r);
+    return out;
+}
+
+bool MoveBladeRow(int blade, int row, int onto)
+{
+    if (BladeRowGroup(blade, row) != 1 || BladeRowGroup(blade, onto) != 1 || row == onto)
+        return false;
+    std::vector<int> listed = BladeRowsListed(blade), list;
+    for (size_t i = 0; i < listed.size(); i++)
+        if (BladeRowGroup(blade, listed[i]) == 1)
+            list.push_back(listed[i]);
+    size_t to = 0;
+    for (size_t i = 0; i < list.size(); i++)
+        if (list[i] == onto)
+            to = i;
+    std::vector<int> rest;
+    for (size_t i = 0; i < list.size(); i++)
+        if (list[i] != row)
+            rest.push_back(list[i]);
+    rest.insert(rest.begin() + (to < rest.size() ? to : rest.size()), row);
+    RowState& s = Rows(blade);
+    s.order.clear();
+    for (size_t i = 0; i < rest.size(); i++)
+        s.order.push_back(BladeRowId(blade, rest[i]));
+    SaveRows(blade);
+    return true;
+}
+
+void ResetBladeRows(int blade)
+{
+    if (blade < 0 || blade >= 5)
+        return;
+    RowState& s = Rows(blade);
+    s.order.clear();
+    s.hidden.clear();
+    SaveRows(blade);
+}

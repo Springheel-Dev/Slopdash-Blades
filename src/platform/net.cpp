@@ -14,7 +14,7 @@ volatile LONG g_lastResult = 0;
 
 bool Resolve(const std::string& host, IN_ADDR& out)
 {
-    // An address already (10.10.0.69: a PC on the local network): as it is,
+    // An address already (192.168.1.20: a PC on the local network): as it is,
     // not through DNS, which failed for it.
     unsigned long literal = inet_addr(host.c_str());
     if (literal != INADDR_NONE)
@@ -39,6 +39,21 @@ bool Resolve(const std::string& host, IN_ADDR& out)
     return ok;
 }
 
+// An insecure (plain internet) socket: the Xbox stack's own key exchange
+// skipped (SO_MARKINSECURE, 0x5801). Without it a connect to an ordinary
+// server waits for an exchange that never comes and times out with no TCP
+// sent at all (seen 2026-11-12: even a PC on the local network). Whether the
+// console took it is logged, once a session, and on every refusal.
+void MarkInsecure(SOCKET s)
+{
+    BOOL on = TRUE;
+    int r = setsockopt(s, SOL_SOCKET, 0x5801, (const char*)&on, sizeof(on));
+    static bool logged = false;
+    if (r != 0 || !logged)
+        Log("network: insecure socket %s (%d)", r == 0 ? "allowed" : "REFUSED", r == 0 ? 0 : WSAGetLastError());
+    logged = true;
+}
+
 }  // namespace
 
 bool NetStartup()
@@ -57,6 +72,18 @@ bool NetStartup()
     g_ok = r == 0 && w == 0;
     Log("network: XNetStartup %d, WSAStartup %d", r, w);
     return g_ok;
+}
+
+bool NetResolve(const std::string& host, std::string& address)
+{
+    IN_ADDR a;
+    if (!NetStartup() || !Resolve(host, a))
+        return false;
+    char b[20];
+    _snprintf_s(b, sizeof(b), _TRUNCATE, "%u.%u.%u.%u", a.S_un.S_un_b.s_b1, a.S_un.S_un_b.s_b2,
+                a.S_un.S_un_b.s_b3, a.S_un.S_un_b.s_b4);
+    address = b;
+    return true;
 }
 
 bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::string& error)
@@ -78,8 +105,7 @@ bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::str
         error = "socket failed";
         return false;
     }
-    BOOL on = TRUE;
-    setsockopt(s, SOL_SOCKET, 0x5801, (const char*)&on, sizeof(on));   // insecure (plain internet) socket
+    MarkInsecure(s);
     DWORD timeout = 15000;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeout, sizeof(timeout));
@@ -90,8 +116,11 @@ bool NetConnect(const std::string& host, int port, unsigned& socketOut, std::str
     sa.sin_addr = addr;
     if (connect(s, (sockaddr*)&sa, sizeof(sa)) != 0)
     {
+        int why = WSAGetLastError();
         closesocket(s);
-        error = "connect failed";
+        char b[48];
+        _snprintf_s(b, sizeof(b), _TRUNCATE, "connect failed (%d)", why);
+        error = b;
         return false;
     }
     socketOut = (unsigned)s;
@@ -141,8 +170,7 @@ bool HttpGet(const std::string& url, std::vector<unsigned char>& body, std::stri
         error = "socket failed";
         return false;
     }
-    BOOL on = TRUE;
-    setsockopt(s, SOL_SOCKET, 0x5801, (const char*)&on, sizeof(on));   // insecure (plain internet) socket
+    MarkInsecure(s);
     DWORD timeout = 15000;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeout, sizeof(timeout));
@@ -153,8 +181,11 @@ bool HttpGet(const std::string& url, std::vector<unsigned char>& body, std::stri
     sa.sin_addr = addr;
     if (connect(s, (sockaddr*)&sa, sizeof(sa)) != 0)
     {
+        int why = WSAGetLastError();
         closesocket(s);
-        error = "connect failed";
+        char b[48];
+        _snprintf_s(b, sizeof(b), _TRUNCATE, "connect failed (%d)", why);
+        error = b;
         Reached(false);
         return false;
     }

@@ -1,0 +1,372 @@
+<title>Blade Rows</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: two TV screens side by side (the settings screen as it will look, and the blade it changes), controls under them; stacks on a phone. */
+:root {
+  color-scheme: dark;
+  --page: #121416;
+  --panel: #1c1f22;
+  --line: #2e3337;
+  --ink: #e8ecef;
+  --muted: #9aa3aa;
+  --accent: #7bd14a;
+  --tv-font: "Titillium Web", "Segoe UI", system-ui, sans-serif;
+  --ui-font: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+html, body { height: 100%; }
+body {
+  background: var(--page); color: var(--ink); font-family: var(--ui-font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 14px; box-sizing: border-box;
+}
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); font-size: 13px; }
+.where { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+.where b { color: var(--ink); font-weight: 500; }
+
+.screens { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.col { min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.cap { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); align-self: flex-start; }
+.tv {
+  width: min(100%, calc((100vh - 190px) * 16 / 9)); aspect-ratio: 16 / 9; max-width: 100%;
+  position: relative; overflow: hidden; border-radius: 6px; background: #000;
+  box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(0,0,0,.45);
+  align-self: flex-start;
+}
+.stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; font-family: var(--tv-font); color: #1b1b1b; }
+
+.pad { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.pad button {
+  font: 500 13px var(--ui-font); color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 12px 6px 6px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+}
+.pad button:hover { border-color: #4a5257; }
+.pad button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pad .k { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--ui-font); color: #fff; }
+.kA { background: #3fa535; } .kX { background: #2f62c9; } .kB { background: #d8322b; } .kY { background: #e3b912; color: #222 !important; } .kU { background: #555c61; }
+.hint { font-size: 12px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .screens { grid-template-columns: 1fr; }
+  .tv { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- inside the TV (1280 x 720 units) ---- */
+.bg { position: absolute; inset: 0; }
+.tab { position: absolute; top: 0; bottom: 0; width: 64px; border-radius: 40px;
+  background: linear-gradient(90deg, #cfd2d4, #f4f5f6 45%, #c3c6c8); box-shadow: inset 0 0 0 2px rgba(255,255,255,.6), 0 0 8px rgba(0,0,0,.25); }
+.tab span { position: absolute; top: 130px; left: 50%; transform: translateX(-50%) rotate(90deg); transform-origin: center; white-space: nowrap;
+  font-size: 30px; color: #707478; width: 0; display: flex; justify-content: center; }
+.tab.on span { color: rgba(0,0,0,.55); }
+.panel { position: absolute; top: 0; bottom: 0; border-radius: 0 0 0 0; overflow: hidden; }
+.hdr { position: absolute; left: 0; right: 0; top: 0; height: 88px; border-radius: 0 0 40px 40px; }
+.ftr { position: absolute; left: 0; right: 0; bottom: 0; height: 122px; border-radius: 40px 40px 0 0; }
+.title { position: absolute; top: 40px; font-size: 30px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.row { position: absolute; height: 49px; display: flex; align-items: center; gap: 18px; font-size: 25px; color: #1d1d1d;
+  border-bottom: 2px solid rgba(0,0,0,.18); box-sizing: border-box; padding-left: 12px; transition: top .18s ease; }
+.row .ic { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 2px rgba(0,0,0,.15); flex: none; }
+.card { position: absolute; height: 140px; border-radius: 10px; background: linear-gradient(#f2e7a6 0 30px, #f1f3f4 30px);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.7), 0 2px 6px rgba(0,0,0,.25); font-size: 23px; transition: top .18s ease; }
+.card .pic { position: absolute; left: 14px; top: 45px; width: 78px; height: 78px; background: radial-gradient(circle at 40% 40%, #d8f27a, #6ea51c); border: 2px solid #eee; }
+.card .l { position: absolute; left: 105px; top: 38px; line-height: 31px; }
+.card .r { position: absolute; right: 14px; top: 38px; line-height: 31px; text-align: right; }
+.tray { position: absolute; height: 46px; border-radius: 23px; border: 2px solid rgba(255,255,255,.45); background: rgba(255,255,255,.12);
+  font-size: 25px; display: flex; align-items: center; padding-left: 90px; box-sizing: border-box; transition: top .18s ease; }
+.tray::before { content: ""; position: absolute; left: -10px; top: -12px; width: 70px; height: 70px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1); }
+.legend { position: absolute; bottom: 52px; font-size: 25px; color: #fff; display: flex; align-items: center; gap: 8px; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.btn { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 18px var(--ui-font); color: #fff; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 0 0 2px rgba(255,255,255,.6); }
+.desc { position: absolute; font-size: 25px; line-height: 33px; color: #1d1d1d; }
+.tile { position: absolute; height: 74px; border-radius: 8px; background: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.18));
+  box-shadow: 0 0 0 2px rgba(255,255,255,.6); font-size: 25px; display: flex; align-items: flex-end; padding: 0 0 6px 12px; box-sizing: border-box; transition: top .18s ease; }
+.banner { position: absolute; border-radius: 8px; box-shadow: 0 0 0 3px rgba(255,255,255,.6); display: grid; place-items: center; font-size: 28px; color: #fff;
+  background: repeating-linear-gradient(135deg, #3a3f44 0 18px, #2f3438 18px 36px); transition: top .18s ease; }
+.mrow { position: absolute; height: 78px; display: flex; align-items: center; gap: 22px; font-size: 25px; border-bottom: 2px solid rgba(0,0,0,.15); box-sizing: border-box; padding-left: 30px; transition: top .18s ease; }
+.mrow .ic { width: 46px; height: 46px; border-radius: 10px; background: rgba(255,255,255,.55); }
+.focus { box-shadow: 0 0 0 4px #fff, 0 0 22px 6px rgba(255,255,255,.9) !important; z-index: 2; }
+.ghost { opacity: .28; filter: grayscale(1); outline: 3px dashed rgba(0,0,0,.45); outline-offset: -3px; }
+
+/* settings screen (purple, like System > Themes) */
+.slist .it { position: absolute; left: 165px; width: 480px; height: 49px; box-sizing: border-box; border-bottom: 2px solid rgba(60,30,110,.35);
+  font-size: 25px; color: #1c1530; display: flex; align-items: center; padding: 0 14px; gap: 10px; cursor: pointer; }
+.slist .it.sel { background: linear-gradient(90deg, rgba(255,255,255,.95), rgba(255,255,255,.55) 60%, rgba(255,255,255,.15)); border-radius: 4px; }
+.slist .it .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slist .it .tick { width: 28px; height: 28px; border-radius: 5px; background: rgba(255,255,255,.7); box-shadow: inset 0 0 0 2px rgba(60,30,110,.5); display: grid; place-items: center; font: 700 22px var(--ui-font); color: #2c8a1f; flex: none; }
+.slist .it .lock { font-size: 18px; color: rgba(40,20,80,.65); flex: none; }
+.slist .it.carry { background: linear-gradient(90deg, #fff, rgba(255,255,255,.75)); box-shadow: 0 0 0 3px #2f62c9; }
+.slist .it .mv { font: 700 24px var(--ui-font); color: #2f62c9; flex: none; }
+.slist .it.off .nm { color: rgba(28,21,48,.45); }
+.pane { position: absolute; left: 665px; top: 100px; width: 475px; height: 480px; border-radius: 10px; box-shadow: inset 0 0 0 2px rgba(50,30,90,.55); background: rgba(255,255,255,.08); }
+.pane h3 { position: absolute; left: 12px; top: 6px; margin: 0; font-weight: 400; font-size: 26px; color: #1c1530; }
+.pane h4 { position: absolute; left: 12px; top: 42px; margin: 0; font-weight: 400; font-size: 24px; color: #1c1530; }
+.pane p { position: absolute; left: 10px; top: 90px; right: 12px; margin: 0; font-size: 23px; line-height: 31px; color: #1c1530; }
+.mini { position: absolute; left: 17px; bottom: 16px; width: 440px; height: 247.5px; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 2px rgba(255,255,255,.7); }
+.mini .stage { transform: scale(.34375); }
+.status { position: absolute; left: 180px; bottom: 140px; font-size: 22px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+</style>
+
+<header>
+  <h1>Blade Rows</h1>
+  <p>Mockup: tick to show or hide each entry, X to move list rows. Click the left screen's list, or use the arrow keys, Enter (A), Esc (B), X and Y.</p>
+</header>
+<div class="where">System › Themes › <b>X Customize</b> › <b>Blade Rows</b> › a blade</div>
+
+<div class="screens" style="margin-top:10px">
+  <div class="col">
+    <div class="cap">The setting (on the TV)</div>
+    <div class="tv" id="tvSet"><div class="stage" id="stSet"></div></div>
+  </div>
+  <div class="col">
+    <div class="cap">The blade it changes</div>
+    <div class="tv" id="tvBlade"><div class="stage" id="stBlade"></div></div>
+  </div>
+</div>
+
+<div class="pad">
+  <button id="bUp" type="button"><span class="k kU">▲</span>Up</button>
+  <button id="bDown" type="button"><span class="k kU">▼</span>Down</button>
+  <button id="bA" type="button"><span class="k kA">A</span><span id="aLbl">Select</span></button>
+  <button id="bB" type="button"><span class="k kB">B</span>Back</button>
+  <button id="bX" type="button"><span class="k kX">X</span><span id="xLbl">Move</span></button>
+  <button id="bY" type="button"><span class="k kY">Y</span><span id="yLbl">Show All</span></button>
+  <span class="hint">Only list rows move; the gamer card, Open Tray, tiles and banners keep their places. Themes can't be hidden.</span>
+</div>
+
+<script>
+const BLADES = [
+  { key: "mp", name: "Marketplace", tab: "marketplace", col: ["#f7a35a", "#e8672c", "#c94a1e"], kind: "mp", rows: [
+    { id: "t1", name: "Homebrew Games", type: "tile", about: "The store's homebrew games shelf." },
+    { id: "t2", name: "Homebrew Apps", type: "tile", about: "The store's apps shelf." },
+    { id: "t3", name: "Emulators", type: "tile", about: "The store's emulators shelf." },
+    { id: "t4", name: "SlopDash Themes", type: "tile", about: "Themes for SlopDash from the store." },
+    { id: "t5", name: "Other", type: "tile", about: "Everything else in the store." },
+    { id: "ban", name: "Featured Banner", type: "banner", about: "The featured store item, changing every few seconds." },
+    { id: "m1", name: "Manage Repos", type: "mrow", about: "Add or remove the store's repos." },
+    { id: "m2", name: "Active Downloads", type: "mrow", about: "Downloads in progress." },
+    { id: "m3", name: "File Manager", type: "mrow", about: "Browse the drives." } ] },
+  { key: "live", name: "Xbox Live", tab: "xbox live", col: ["#fbd17a", "#f0a53a", "#e08a22"], kind: "live", rows: [
+    { id: "card", name: "Gamer Card", type: "card", about: "Your gamertag, picture, Rep and Gamerscore." },
+    { id: "ra", name: "RetroAchievements", type: "row", about: "Sign in to RetroAchievements." },
+    { id: "ban", name: "Xbox Live Banner", type: "banner", about: "Goes to the Marketplace blade." },
+    { id: "tray", name: "Open Tray", type: "tray", about: "Opens the disc tray." } ] },
+  { key: "games", name: "Games", tab: "games", col: ["#9be36d", "#58c03a", "#3c9a26"], kind: "list", text: "Xbox Live\nGames. Tournaments.\nEntertainment. All the\nrewards. Endless possibilities.", rows: [
+    { id: "card", name: "Gamer Card", type: "card", about: "Your gamertag, picture, Rep and Gamerscore." },
+    { id: "play", name: "Play Assassin's Creed II", type: "row", about: "Starts the game you played last. Only there once you've played one." },
+    { id: "lib", name: "Game Library", type: "row", about: "Every game on your drives." },
+    { id: "xbla", name: "Xbox Live Arcade", type: "row", about: "Your Arcade games." },
+    { id: "emu", name: "Emulators", type: "row", about: "The emulators the store installed." },
+    { id: "ach", name: "Achievements", type: "row", about: "Achievements for every game played." },
+    { id: "tray", name: "Open Tray", type: "tray", about: "Opens the disc tray." } ] },
+  { key: "media", name: "Media", tab: "media", col: ["#8cc4f5", "#3e8fe0", "#2a6fc0"], kind: "list", rows: [
+    { id: "card", name: "Gamer Card", type: "card", about: "Your gamertag, picture, Rep and Gamerscore." },
+    { id: "apps", name: "Applications", type: "row", about: "Apps and homebrew in the Apps folders." },
+    { id: "music", name: "Music", type: "row", about: "Music on the hard drive." },
+    { id: "media", name: "Media", type: "row", about: "Pictures, screenshots and recordings." },
+    { id: "mcx", name: "Media Center", type: "row", about: "Says Cannot Connect. Not Supported." },
+    { id: "tray", name: "Open Tray", type: "tray", about: "Opens the disc tray." } ] },
+  { key: "sys", name: "System", tab: "system", col: ["#c4a8f2", "#9a6ee0", "#7a52c2"], kind: "list", text: "Connect your console to your\nhome network or Xbox Live.", rows: [
+    { id: "cs", name: "Console Settings", type: "row", about: "Display, audio, clock, language and more." },
+    { id: "fam", name: "Family Settings", type: "row", about: "Says Not Available." },
+    { id: "mem", name: "Memory", type: "row", about: "Drives and what's on them." },
+    { id: "net", name: "Network Settings", type: "row", about: "Test the connection, see its settings." },
+    { id: "pc", name: "Computers", type: "row", about: "Says Cannot Connect. Not Supported." },
+    { id: "themes", name: "Themes", type: "row", lock: true, about: "Always shown: it's the way back to this setting." } ] },
+];
+const CUSTOMIZE = ["Colours", "Presets", "Gamer Card: Xbox Live Gold", "Backgrounds", "Blade Rows"];
+const CUSTOMIZE_ABOUT = ["Each blade's colour, the frames and the background.", "A whole look in one choice: Dark Mode.",
+  "Xbox Live Gold, Silver, or the offline card.", "A picture on each blade, from Hdd:\\SlopDash\\Backgrounds.",
+  "Show or hide each entry on each blade."];
+
+// state: hidden[bladeKey] = Set of row ids
+const hidden = {}; BLADES.forEach(b => hidden[b.key] = new Set());
+hidden.games.add("ach");                     // an example already hidden, as asked
+let level = 1, sel = [4, 2, 0], bladeIdx = 2, status = "", carrying = false;
+const order = {}; BLADES.forEach(b => order[b.key] = b.rows.map(r => r.id));
+const ord = b => order[b.key].map(id => b.rows.find(r => r.id === id));
+const movable = r => r.type === "row" || r.type === "mrow";
+
+const el = (tag, cls, css, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (css) Object.assign(e.style, css); if (txt != null) e.textContent = txt; return e; };
+const px = n => n + "px";
+
+function shownCount(b) { return b.rows.filter(r => !hidden[b.key].has(r.id)).length; }
+
+// ---- a blade, drawn in 1280 x 720 units ----
+function drawBlade(stage, b, opts) {
+  stage.innerHTML = "";
+  const bi = BLADES.indexOf(b);
+  stage.appendChild(el("div", "bg", { background: "linear-gradient(90deg,#bfc2c4,#e9eaeb 50%,#bfc2c4)" }));
+  const L = 70 + 48 * bi, R = 1280 - 70 - 48 * (4 - bi);
+  // tabs: blades left of this one, then this one, right of it
+  for (let i = 0; i < bi; i++) { const t = el("div", "tab", { left: px(40 + 48 * i) }); t.appendChild(el("span", null, null, BLADES[i].tab)); stage.appendChild(t); }
+  for (let i = 4; i > bi; i--) { const t = el("div", "tab", { left: px(R + 8 + 48 * (i - bi - 1)) }); t.appendChild(el("span", null, null, BLADES[i].tab)); stage.appendChild(t); }
+  const p = el("div", "panel", { left: px(L), width: px(R - L), background: `radial-gradient(ellipse at 55% 45%, ${b.col[0]}, ${b.col[1]} 60%, ${b.col[2]})` });
+  p.appendChild(el("div", "hdr", { background: `linear-gradient(${b.col[2]}, ${b.col[1]})` }));
+  p.appendChild(el("div", "ftr", { background: `linear-gradient(${b.col[1]}, ${b.col[2]})` }));
+  const own = el("div", "tab on", { left: px(-6), top: px(100), bottom: px(130), background: `linear-gradient(90deg, ${b.col[1]}, ${b.col[0]})` });
+  own.appendChild(el("span", null, { top: "40px" }, b.tab)); p.appendChild(own);
+  p.appendChild(el("div", "title", { left: px(80) }, b.name));
+  const W = R - L, cx = 80;
+  const hid = hidden[b.key], focus = opts && opts.focus;
+  const vis = r => !hid.has(r.id);
+  const mark = (node, r) => { if (!vis(r)) { if (opts && opts.ghosts) node.classList.add("ghost"); else return null; } if (focus === r.id) node.classList.add("focus"); return node; };
+  const put = (node, r) => { const n = mark(node, r); if (n) p.appendChild(n); };
+
+  if (b.kind === "mp") {
+    let y = 105;
+    b.rows.filter(r => r.type === "tile").forEach(r => {
+      const show = vis(r) || (opts && opts.ghosts);
+      if (!show) return;
+      put(el("div", "tile", { left: px(cx - 50), top: px(y), width: px(390) }, r.name), r); y += 82;
+    });
+    let ry = 105;
+    const ban = b.rows.find(r => r.type === "banner");
+    if (vis(ban) || (opts && opts.ghosts)) { put(el("div", "banner", { left: px(cx + 360), top: px(ry), width: px(390), height: px(230) }, "Featured"), ban); ry += 250; }
+    ord(b).filter(r => r.type === "mrow").forEach(r => {
+      if (!vis(r) && !(opts && opts.ghosts)) return;
+      const n = el("div", "mrow", { left: px(cx + 355), top: px(ry), width: px(395) }); n.appendChild(el("span", "ic")); n.appendChild(el("span", null, null, r.name));
+      put(n, r); ry += 78;
+    });
+    const lg = el("div", "legend", { right: px(40) }); lg.append("Select "); lg.appendChild(el("span", "btn", { background: "#3fa535" }, "A")); p.appendChild(lg);
+  } else {
+    let y = 95;
+    const card = b.rows.find(r => r.type === "card");
+    if (card && (vis(card) || (opts && opts.ghosts))) {
+      const c = el("div", "card", { left: px(cx - 20), top: px(y), width: px(390) });
+      c.appendChild(el("div", "pic")); const l = el("div", "l"); l.innerHTML = "Rep<br>Gamerscore<br>Zone"; c.appendChild(l);
+      const rr = el("div", "r"); rr.innerHTML = "☆☆☆☆☆<br>485<br>None"; c.appendChild(rr);
+      put(c, card); y += 150;
+    } else y += 10;
+    ord(b).filter(r => r.type === "row").forEach(r => {
+      if (!vis(r) && !(opts && opts.ghosts)) return;
+      const n = el("div", "row", { left: px(cx - 12), top: px(y), width: px(380) }); n.appendChild(el("span", "ic")); n.appendChild(el("span", null, null, r.name));
+      put(n, r); y += 49;
+    });
+    const ban = b.rows.find(r => r.type === "banner");
+    if (ban && (vis(ban) || (opts && opts.ghosts))) put(el("div", "banner", { left: px(cx - 20), top: px(405), width: px(390), height: px(100) }, "Xbox Live"), ban);
+    const tray = b.rows.find(r => r.type === "tray");
+    if (tray && (vis(tray) || (opts && opts.ghosts))) put(el("div", "tray", { left: px(cx - 10), top: px(527), width: px(W - 200) }, "Open Tray"), tray);
+    if (b.text) { const d = el("div", "desc", { left: px(cx + 405), top: px(255), whiteSpace: "pre-line" }, b.text); p.appendChild(d); }
+    const lx = el("div", "legend", { left: px(cx - 20) }); lx.appendChild(el("span", "btn", { background: "#2f62c9" }, "X")); lx.append(" Sign Out"); p.appendChild(lx);
+    const la = el("div", "legend", { right: px(60) }); la.append("Select "); la.appendChild(el("span", "btn", { background: "#3fa535" }, "A")); p.appendChild(la);
+  }
+  stage.appendChild(p);
+}
+
+// ---- the settings screen (System > Themes > X > Customize ...) ----
+function items() {
+  if (level === 0) return CUSTOMIZE.map(n => ({ name: n }));
+  if (level === 1) return BLADES.map(b => ({ name: `${b.name}: ${shownCount(b)} of ${b.rows.length} shown` }));
+  const b = BLADES[bladeIdx];
+  return ord(b).map((r, i) => ({ name: r.name, tick: !hidden[b.key].has(r.id), lock: r.lock, fixed: !movable(r), carried: carrying && i === sel[2] }));
+}
+function header() { return level === 0 ? "Customize" : level === 1 ? "Blade Rows" : BLADES[bladeIdx].name + " Rows"; }
+
+function drawSettings() {
+  const st = document.getElementById("stSet"); st.innerHTML = "";
+  const S = BLADES[4];
+  st.appendChild(el("div", "bg", { background: "linear-gradient(90deg,#bfc2c4,#e9eaeb 50%,#bfc2c4)" }));
+  const p = el("div", "panel", { left: "70px", width: "1110px", background: `radial-gradient(ellipse at 55% 45%, ${S.col[0]}, ${S.col[1]} 60%, ${S.col[2]})` });
+  p.appendChild(el("div", "hdr", { background: `linear-gradient(${S.col[2]}, ${S.col[1]})` }));
+  p.appendChild(el("div", "ftr", { background: `linear-gradient(${S.col[1]}, ${S.col[2]})` }));
+  const own = el("div", "tab on", { left: "18px", top: "100px", bottom: "130px", background: `linear-gradient(90deg, ${S.col[1]}, ${S.col[0]})` });
+  own.appendChild(el("span", null, { top: "40px" }, "system")); p.appendChild(own);
+  st.appendChild(p);
+  st.appendChild(el("div", "title", { left: "180px" }, header()));
+
+  const list = el("div", "slist"); const its = items();
+  its.forEach((it, i) => {
+    const row = el("div", "it" + (i === sel[level] ? " sel" : "") + (it.tick === false ? " off" : ""), { top: px(105 + 49 * i) });
+    if (it.carried) { row.classList.add("carry"); row.appendChild(el("span", "mv", null, "⇅")); }
+    row.appendChild(el("span", "nm", null, it.name));
+    if (it.lock) row.appendChild(el("span", "lock", null, "Always"));
+    else if (it.fixed) row.appendChild(el("span", "lock", null, "Fixed"));
+    if (it.tick !== undefined) row.appendChild(el("span", "tick", null, it.tick ? "✓" : ""));
+    row.addEventListener("click", () => { sel[level] = i; press("A"); });
+    list.appendChild(row);
+  });
+  st.appendChild(list);
+
+  // the right-hand pane: what the highlighted item is, and the blade it changes
+  const pane = el("div", "pane"); let h3 = "", h4 = "", ptext = "", miniBlade = null, focus = null;
+  if (level === 0) { h3 = "Theme"; h4 = "Blades Homebrew"; ptext = CUSTOMIZE_ABOUT[sel[0]]; }
+  else if (level === 1) { const b = BLADES[sel[1]]; h3 = b.name; h4 = `${shownCount(b)} of ${b.rows.length} shown`; ptext = "A: choose which entries this blade shows."; miniBlade = b; }
+  else { const b = BLADES[bladeIdx], r = ord(b)[sel[2]]; h3 = r.name; h4 = (r.lock ? "Always Shown" : hidden[b.key].has(r.id) ? "Hidden" : "Shown") + (movable(r) ? "" : " · Fixed place"); ptext = carrying ? "Up / Down: move it. A or X: put it down." : r.about; miniBlade = b; focus = r.id; }
+  pane.appendChild(el("h3", null, null, h3)); pane.appendChild(el("h4", null, null, h4)); pane.appendChild(el("p", null, null, ptext));
+  if (miniBlade) { const m = el("div", "mini"); const ms = el("div", "stage"); m.appendChild(ms); pane.appendChild(m); drawBlade(ms, miniBlade, { focus }); }
+  st.appendChild(pane);
+
+  // legend
+  const ylab = level === 2 ? (carrying ? "" : "Reset") : level === 1 ? "Reset All Blades" : "";
+  const cur2 = level === 2 ? ord(BLADES[bladeIdx])[sel[2]] : null;
+  const xlab = level === 2 ? (carrying ? "Put Down" : movable(cur2) ? "Move" : "") : "";
+  if (xlab) { const lx = el("div", "legend", { left: "200px", bottom: "84px" }); lx.appendChild(el("span", "btn", { background: "#2f62c9" }, "X")); lx.append(" " + xlab); st.appendChild(lx); }
+  document.getElementById("xLbl").textContent = xlab || "(fixed here)";
+  if (ylab) { const ly = el("div", "legend", { left: "200px" }); ly.appendChild(el("span", "btn", { background: "#e3b912" }, "Y")); ly.append(" " + ylab); st.appendChild(ly); }
+  const lb = el("div", "legend", { right: "160px", bottom: "84px" }); lb.append("Back "); lb.appendChild(el("span", "btn", { background: "#d8322b" }, "B")); st.appendChild(lb);
+  const alab = level === 2 ? (carrying ? "Put Down" : cur2.lock ? "" : hidden[BLADES[bladeIdx].key].has(cur2.id) ? "Show" : "Hide") : "Select";
+  if (alab) { const la = el("div", "legend", { right: "160px", bottom: "52px" }); la.append(alab + " "); la.appendChild(el("span", "btn", { background: "#3fa535" }, "A")); st.appendChild(la); }
+  if (status) st.appendChild(el("div", "status", null, status));
+  document.getElementById("aLbl").textContent = alab || "(locked)";
+  document.getElementById("yLbl").textContent = ylab || "(none here)";
+}
+
+function draw() {
+  drawSettings();
+  const b = level === 2 ? BLADES[bladeIdx] : level === 1 ? BLADES[sel[1]] : BLADES[2];
+  const focus = level === 2 ? ord(b)[sel[2]].id : null;
+  drawBlade(document.getElementById("stBlade"), b, { focus });
+  fit();
+}
+
+function press(k) {
+  status = "";
+  const n = items().length;
+  if ((k === "up" || k === "down") && carrying) {
+    const b = BLADES[bladeIdx], o = order[b.key], rows = ord(b), i = sel[2];
+    let j = i;
+    do { j += k === "up" ? -1 : 1; } while (j >= 0 && j < rows.length && !movable(rows[j]));
+    if (j >= 0 && j < rows.length) { [o[i], o[j]] = [o[j], o[i]]; sel[2] = j; }
+  }
+  else if (k === "up") sel[level] = (sel[level] + n - 1) % n;
+  else if (k === "down") sel[level] = (sel[level] + 1) % n;
+  else if (k === "X") {
+    if (level === 2) { const r = ord(BLADES[bladeIdx])[sel[2]];
+      if (carrying) { carrying = false; status = r.name + ": moved."; }
+      else if (movable(r)) carrying = true;
+      else status = r.name + " stays in its place."; }
+  }
+  else if (k === "A" && carrying) { carrying = false; status = ord(BLADES[bladeIdx])[sel[2]].name + ": moved."; }
+  else if (k === "A") {
+    if (level === 0) { if (sel[0] === 4) level = 1; else status = "(that's the existing screen)"; }
+    else if (level === 1) { bladeIdx = sel[1]; sel[2] = 0; level = 2; }
+    else { const b = BLADES[bladeIdx], r = ord(b)[sel[2]];
+      if (r.lock) status = "Themes stays: it's the way back here.";
+      else { const h = hidden[b.key]; h.has(r.id) ? h.delete(r.id) : h.add(r.id); status = `${r.name}: ${h.has(r.id) ? "Hidden" : "Shown"}.`; } }
+  } else if (k === "B") { if (carrying) carrying = false; else if (level > 0) level--; }
+  else if (k === "Y") {
+    if (level === 2 && !carrying) { const b = BLADES[bladeIdx]; hidden[b.key].clear(); order[b.key] = b.rows.map(r => r.id); status = "All shown, original order."; }
+    else if (level === 1) { BLADES.forEach(b => { hidden[b.key].clear(); order[b.key] = b.rows.map(r => r.id); }); status = "Every blade: all shown, original order."; }
+  }
+  draw();
+}
+
+function fit() {
+  document.querySelectorAll(".tv").forEach(tv => { const s = tv.querySelector(":scope > .stage"); s.style.transform = `scale(${tv.clientWidth / 1280})`; });
+}
+new ResizeObserver(fit).observe(document.body);
+document.getElementById("bUp").onclick = () => press("up");
+document.getElementById("bDown").onclick = () => press("down");
+document.getElementById("bA").onclick = () => press("A");
+document.getElementById("bB").onclick = () => press("B");
+document.getElementById("bY").onclick = () => press("Y");
+document.getElementById("bX").onclick = () => press("X");
+document.addEventListener("keydown", e => {
+  const map = { ArrowUp: "up", ArrowDown: "down", Enter: "A", " ": "A", Escape: "B", Backspace: "B", y: "Y", Y: "Y", x: "X", X: "X" };
+  if (map[e.key] && !e.target.closest("button")) { e.preventDefault(); press(map[e.key]); }
+});
+draw();
+</script>

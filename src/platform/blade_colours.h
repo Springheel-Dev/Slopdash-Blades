@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 // The parts that can be coloured, in the order the Themes screen lists them.
 int BladeColourParts();
@@ -49,3 +50,39 @@ void LoadTrim();
 // A trim chosen or a profile signed in: true when the trim to show differs
 // from the one loaded (it shows after SlopDash restarts).
 bool TrimChanged();
+
+// Each blade's background picture (Customize > Backgrounds): a PNG, JPG, BMP
+// or DDS in game:\Backgrounds (Hdd:\SlopDash\Backgrounds), drawn in the
+// blade's own picture slot (1888's Wallpaper, Picture_blade0..4: 1888's
+// themes had one per blade). Blades 0 Marketplace .. 4 System; "" none.
+int BladeBackgroundBlades();
+const wchar_t* BladeBackgroundBladeName(int blade);
+std::vector<std::wstring> BladeBackgroundFiles();
+std::wstring BladeBackground(int blade);
+bool SetBladeBackground(int blade, const std::wstring& file);
+// The picture's path for XUI ("file://game:/Backgrounds/<file>"), "" none.
+std::wstring BladeBackgroundPath(int blade);
+
+// Each blade's rows (Customize > Blade Rows): which show, and the list rows'
+// order. Rows are the blade's parts, in the blade's own order: list rows
+// (BladeRowGroup 1) can move among themselves; the others keep their places
+// (2: a column that closes up when one is hidden, the Marketplace's tiles;
+// 0: fixed, the gamer card, Open Tray, the banners). Blades 0 Marketplace ..
+// 4 System. Kept in SlopDash.ini, blades1888.rows.<blade>.
+int BladeRowCount(int blade);
+const wchar_t* BladeRowName(int blade, int row);
+const wchar_t* BladeRowId(int blade, int row);       // the element's id
+const wchar_t* BladeRowAltId(int blade, int row);    // another id it can have, or NULL
+int BladeRowGroup(int blade, int row);
+bool BladeRowLocked(int blade, int row);             // can't be hidden (System's Themes)
+bool BladeRowHidden(int blade, int row);
+void SetBladeRowHidden(int blade, int row, bool hidden);
+// The list rows' order: a smaller rank comes first.
+int BladeRowRank(int blade, int row);
+// Every row, as the settings list shows them: the blade's order with the
+// list rows in theirs.
+std::vector<int> BladeRowsListed(int blade);
+// List row `row` takes list row `onto`'s place (the rows between move along).
+bool MoveBladeRow(int blade, int row, int onto);
+// All shown, the blade's own order.
+void ResetBladeRows(int blade);
