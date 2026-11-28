@@ -16,6 +16,7 @@
 #include "platform/log.h"
 #include "platform/resources.h"
 #include "platform/stand_ins.h"
+#include "theme/nxe/nxe_surface.h"
 
 namespace {
 
@@ -131,7 +132,8 @@ const StandInInfo kShader = { L"XuiShader", L"XuiElement", 14,
                               { XUI_EPT_STRING, XUI_EPT_STRING, XUI_EPT_STRING, XUI_EPT_STRING, XUI_EPT_UNSIGNED,
                                 XUI_EPT_UNSIGNED, XUI_EPT_UNSIGNED, XUI_EPT_FLOAT, XUI_EPT_BOOL, XUI_EPT_VECTOR,
                                 XUI_EPT_VECTOR, XUI_EPT_VECTOR, XUI_EPT_VECTOR, XUI_EPT_VECTOR } };
-enum { kShaderFile = 1, kShaderTexture = 2, kShaderSurface = 3, kShaderForceComposite = 8, kShaderParams1 = 9 };
+enum { kShaderFile = 1, kShaderTexture = 2, kShaderSurface = 3, kShaderWrapX = 4, kShaderWrapY = 5, kShaderBrushFlags = 6,
+       kShaderCompositeEdge = 7, kShaderForceComposite = 8, kShaderParams1 = 9 };
 
 // The shader draws nothing of its own. Its object proc (921798B0 -> 921A05D0)
 // on XM_RENDER only (re)loads its effect and texture when flagged and marks
@@ -156,15 +158,12 @@ unsigned Be32(const unsigned char* p)
     return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3];
 }
 
-IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
+// A file named by a shader, found as 9199 finds it: beside the scene
+// (9219B328 joins a base path and the name). The XDK's XUI keeps a base path
+// on the scene, not on every element (test 2: the shader's own gave nothing),
+// so the nearest ancestor's is used.
+std::wstring ShaderLocator(HXUIOBJ shader, LPCWSTR name, LPCWSTR* basePathOut)
 {
-    const XUIElementPropVal* file = StandInProperty(shader, L"XuiShader", kShaderFile);
-    if (!file || file->type != XUI_EPT_STRING || !file->szVal || !*file->szVal)
-        return NULL;
-    // The file is found as 9199 finds it: beside the scene (9219B328 joins a
-    // base path and the name). The XDK's XUI keeps a base path on the scene,
-    // not on every element (test 2: the shader's own gave nothing), so the
-    // nearest ancestor's is used.
     LPCWSTR basePath = NULL;
     for (HXUIOBJ o = shader; o && !(basePath && *basePath);)
     {
@@ -173,7 +172,18 @@ IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
         XuiElementGetParent(o, &parent);
         o = parent;
     }
-    std::wstring locator = std::wstring(basePath ? basePath : L"") + file->szVal;
+    if (basePathOut)
+        *basePathOut = basePath;
+    return std::wstring(basePath ? basePath : L"") + name;
+}
+
+IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
+{
+    const XUIElementPropVal* file = StandInProperty(shader, L"XuiShader", kShaderFile);
+    if (!file || file->type != XUI_EPT_STRING || !file->szVal || !*file->szVal)
+        return NULL;
+    LPCWSTR basePath = NULL;
+    std::wstring locator = ShaderLocator(shader, file->szVal, &basePath);
     std::map<std::wstring, IDirect3DPixelShader9*>::iterator it = g_effects.find(locator);
     if (it != g_effects.end())
         return it->second;
@@ -222,6 +232,39 @@ IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
     return ps;
 }
 
+// The shader's own texture: TextureFileName, loaded beside the scene as the
+// effect is (921A0560: 9219B328 joins the base path and the name, 921C2850
+// makes a texture brush of it, kept at +148h). The XDK's
+// XuiCreateTextureBrush is that call. Kept here per file, for the run.
+std::map<std::wstring, HXUIBRUSH> g_textures;
+
+HXUIBRUSH ShaderTexture(HXUIOBJ shader)
+{
+    const XUIElementPropVal* file = StandInProperty(shader, L"XuiShader", kShaderTexture);
+    if (!file || file->type != XUI_EPT_STRING || !file->szVal || !*file->szVal)
+        return NULL;
+    std::wstring locator = ShaderLocator(shader, file->szVal, NULL);
+    std::map<std::wstring, HXUIBRUSH>::iterator it = g_textures.find(locator);
+    if (it != g_textures.end())
+        return it->second;
+    std::wstring resolved;
+    if (!ResolveLocator(locator.c_str(), resolved))
+        resolved = locator;
+    HXUIBRUSH brush = NULL;
+    HRESULT hr = XuiCreateTextureBrush(resolved.c_str(), &brush);
+    Log("nxe: shader texture %S (%S): %08X", file->szVal, resolved.c_str(), (unsigned)hr);
+    if (FAILED(hr))
+        brush = NULL;
+    g_textures[locator] = brush;
+    return brush;
+}
+
+unsigned UnsignedProp(HXUIOBJ shader, int index)
+{
+    const XUIElementPropVal* v = StandInProperty(shader, L"XuiShader", index);
+    return v && v->type == XUI_EPT_UNSIGNED ? v->uVal : 0;
+}
+
 // --- Drawing an element through a shader ------------------------------------------
 // 9199's element drawing (921A6A68, from every element's render start,
 // 921A7188, with its 4th argument set by 9218B1D0) walks the element's
@@ -231,15 +274,17 @@ IDirect3DPixelShader9* ShaderEffect(HXUIOBJ shader, HXUIDC dc)
 //   - the effect becomes the renderer's current one (921CB400 -> 92809D88),
 //     which its pixel shader choice (921BDBA8) then uses in place of its own
 //     (the device's slot 40h, IXuiDevice::SetPixelShader);
-//   - the shader's texture goes on sampler 1 (921CB430; 4000h in r6) with
+//   - the shader's texture goes on sampler 1 (921CB430, below) with
 //     ((WrapY << 2) | WrapX) & 0Fh | BrushFlags;
 //   - eight constants go to the pixel shader from register 10 (921CB5D8 ->
-//     92167938 with 10): the element's Position (+2C), (Width, Height, 0, 0)
-//     (+C, +10), its Scale (+38), then EffectParams1-5, each with w 0.
+//     92167938 with 10): the element's Position (+2C), (Width, Height, a, b)
+//     (+C, +10), its Scale (+38), then EffectParams1-5, each with w 0. a and
+//     b are 92197360's last two arguments: 0 here, the render context's
+//     texture size on the compositing path (92197520).
 // The element then draws as it would; at its render end (921A0928) the
 // effect is cleared (921CB400(0), 921CB430(0, 0)).
 // More than one shader, or ForceComposite, takes the compositing path
-// (921A09E8), not rebuilt yet: those elements draw as they are.
+// (921A09E8, nxe_surface.cpp).
 //
 // The XDK's XUI has no current-effect slot. Here its device's
 // SetPixelShader (XuiRenderGetXuiDevice; the same IXuiDevice slot) is
@@ -286,14 +331,41 @@ void HookDevice(HXUIDC dc)
     Log("nxe: XUI's device: SetPixelShader wrapped for 9199's shaders");
 }
 
-void SetEffect(IDirect3DPixelShader9* effect, HXUIOBJ element, HXUIOBJ shader)
+// 921CB430 (dc, the shader's brush, flags): the brush's D3D texture on
+// sampler 1 (921B1100 is XuiBrushGetTexture, then IXuiTexture::
+// GetD3D9Texture; 9215CFA8 is the device's SetTexture), then sampler 1's
+// MINFILTER (14h) linear unless flags & 10h (921BE6A0), MAGFILTER (10h)
+// linear unless flags & 20h (921BE6B0), ADDRESSU (0) and ADDRESSV (4) from
+// flags & 3 and (flags >> 2) & 3 through the table at 920103E8 (0, 1, 2, 3:
+// D3DTADDRESS_WRAP, MIRROR, CLAMP, MIRRORONCE; 921BE670, 921BE688). These are
+// XUI's brush flags (xuirender.h: XUI_TEXTURE_U_*, V_*, MIN_POINT 16,
+// MAG_POINT 32). With no brush, only the texture is cleared.
+void ShaderSampler(HXUIBRUSH brush, DWORD flags)
+{
+    IXuiTexture* texture = NULL;
+    if (brush && SUCCEEDED(XuiBrushGetTexture(brush, &texture)) && texture)
+    {
+        g_xuiDevice->SetTexture(1, texture->GetD3D9Texture());
+        texture->Release();
+        static const DWORD kAddress[4] = { D3DTADDRESS_WRAP, D3DTADDRESS_MIRROR, D3DTADDRESS_CLAMP,
+                                           D3DTADDRESS_MIRRORONCE };
+        g_xuiDevice->SetSamplerState(1, D3DSAMP_MINFILTER, (flags & 16) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+        g_xuiDevice->SetSamplerState(1, D3DSAMP_MAGFILTER, (flags & 32) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+        g_xuiDevice->SetSamplerState(1, D3DSAMP_ADDRESSU, kAddress[flags & 3]);
+        g_xuiDevice->SetSamplerState(1, D3DSAMP_ADDRESSV, kAddress[(flags >> 2) & 3]);
+    }
+    else
+        g_xuiDevice->SetTexture(1, NULL);
+}
+
+void SetEffect(IDirect3DPixelShader9* effect, HXUIOBJ element, HXUIOBJ shader, int texW, int texH)
 {
     D3DXVECTOR3 position(0, 0, 0), scale(1, 1, 1);
     float width = 0, height = 0;
     XuiElementGetPosition(element, &position);
     XuiElementGetScale(element, &scale);
     XuiElementGetBounds(element, &width, &height);
-    float c[8][4] = { { position.x, position.y, position.z, 0 }, { width, height, 0, 0 },
+    float c[8][4] = { { position.x, position.y, position.z, 0 }, { width, height, (float)texW, (float)texH },
                       { scale.x, scale.y, scale.z, 0 } };
     for (int i = 0; i < 5; i++)
     {
@@ -305,7 +377,9 @@ void SetEffect(IDirect3DPixelShader9* effect, HXUIOBJ element, HXUIOBJ shader)
         c[3 + i][3] = 0;
     }
     g_xuiDevice->SetPixelShaderConstantF(10, &c[0][0], 8);
-    g_xuiDevice->SetTexture(1, NULL);           // (TextureFileName: not loaded yet)
+    DWORD flags = (((UnsignedProp(shader, kShaderWrapY) << 2) | UnsignedProp(shader, kShaderWrapX)) & 0xF) |
+                  UnsignedProp(shader, kShaderBrushFlags);
+    ShaderSampler(ShaderTexture(shader), flags);
     g_effect = effect;
     g_setPixelShader(g_xuiDevice, effect);
 }
@@ -313,56 +387,84 @@ void SetEffect(IDirect3DPixelShader9* effect, HXUIOBJ element, HXUIOBJ shader)
 void ClearEffect()
 {
     g_effect = NULL;
-    g_setPixelShader(g_xuiDevice, g_xuiShader);
+    if (g_xuiDevice)
+    {
+        g_xuiDevice->SetTexture(1, NULL);
+        g_setPixelShader(g_xuiDevice, g_xuiShader);
+    }
 }
 
-// The shader before an element, if 9199 would draw it through one (see above).
-HXUIOBJ ShaderBefore(HXUIOBJ element, bool* composite)
+// The shaders before an element, if any (see above): the one farthest back,
+// how many, and whether that one has ForceComposite set (921A713C reads the
+// farthest one's +30h).
+HXUIOBJ ShaderBefore(HXUIOBJ element, int* count, bool* force)
 {
-    *composite = false;
+    *count = 0;
+    *force = false;
     if (!g_shaderClass)
         return NULL;
     HXUIOBJ prev = NULL, last = NULL;
-    int count = 0;
     XuiElementGetPrev(element, &prev);
     while (prev && XuiDynamicCast(prev, g_shaderClass))
     {
         last = prev;
-        count++;
+        (*count)++;
         HXUIOBJ p = NULL;
         XuiElementGetPrev(prev, &p);
         prev = p;
     }
     if (!last)
         return NULL;
-    const XUIElementPropVal* force = StandInProperty(last, L"XuiShader", kShaderForceComposite);
-    *composite = count > 1 || (force && force->type == XUI_EPT_BOOL && force->bVal);
+    const XUIElementPropVal* v = StandInProperty(last, L"XuiShader", kShaderForceComposite);
+    *force = v && v->type == XUI_EPT_BOOL && v->bVal;
     return last;
 }
 
 HRESULT APIENTRY ShaderFilter(HXUIOBJ obj, XUIMessage* msg)
 {
-    if (msg->dwMessage == XM_RENDER && obj != g_shaded && !g_effect)
+    if (msg->dwMessage == XM_DESTROY)
+        NxeImageSurface(obj, msg);
+    if (msg->dwMessage == XM_RENDER && obj != g_shaded)
     {
-        bool composite = false;
-        HXUIOBJ shader = ShaderBefore(obj, &composite);
-        if (shader && !composite)
+        NxeImageSurface(obj, msg);
+        if (!g_effect)
         {
-            XUIMessageRender* render = (XUIMessageRender*)msg->pvData;
-            HookDevice(render->hDC);
-            IDirect3DPixelShader9* effect = g_xuiDevice ? ShaderEffect(shader, render->hDC) : NULL;
-            if (effect)
+            int count = 0;
+            bool force = false;
+            HXUIOBJ shader = ShaderBefore(obj, &count, &force);
+            if (shader)
             {
-                SetEffect(effect, obj, shader);
-                if (++g_effectDraws == 1 || g_effectDraws == 500)
-                    Log("nxe: %u elements drawn through a shader (XUI's SetPixelShader: %u calls, %u during one)",
-                        g_effectDraws, g_wrappedCalls, g_substituted);
-                g_shaded = obj;
-                XuiSendMessage(obj, msg);
-                g_shaded = NULL;
-                ClearEffect();
-                msg->bHandled = TRUE;
-                return S_OK;
+                XUIMessageRender* render = (XUIMessageRender*)msg->pvData;
+                HookDevice(render->hDC);
+                if (g_xuiDevice && (count > 1 || force))
+                {
+                    // 921A7164: the compositing path.
+                    g_shaded = obj;
+                    bool drawn = NxeCompositeRender(obj, msg, shader, count);
+                    g_shaded = NULL;
+                    if (drawn)
+                    {
+                        msg->bHandled = TRUE;
+                        return S_OK;
+                    }
+                }
+                else if (g_xuiDevice)
+                {
+                    IDirect3DPixelShader9* effect = ShaderEffect(shader, render->hDC);
+                    if (effect)
+                    {
+                        SetEffect(effect, obj, shader, 0, 0);
+                        if (++g_effectDraws == 1 || g_effectDraws == 500)
+                            Log("nxe: %u elements drawn through a shader (XUI's SetPixelShader: %u calls, %u during one)",
+                                g_effectDraws, g_wrappedCalls, g_substituted);
+                        g_shaded = obj;
+                        XuiSendMessage(obj, msg);
+                        g_shaded = NULL;
+                        ClearEffect();
+                        msg->bHandled = TRUE;
+                        return S_OK;
+                    }
+                }
             }
         }
     }
@@ -381,4 +483,58 @@ void RegisterNxeXuiClasses()
     g_shaderClass = XuiFindClass(L"XuiShader");
     g_prevFilter = XuiSetMessageFilter(ShaderFilter);
     Log("nxe: XuiShader %s", ok ? "registered" : "NOT registered");
+    RegisterNxeSurfaceClasses();
+}
+
+// --- For nxe_surface.cpp (see nxe_surface.h) ------------------------------------------
+HXUIOBJ NxeShaderBefore(HXUIOBJ element, int* count, bool* force)
+{
+    return ShaderBefore(element, count, force);
+}
+
+float NxeShaderCompositeEdge(HXUIOBJ shader)
+{
+    // CompositeEdge [2C], 0 unless set (the constructor, 9217BC98).
+    const XUIElementPropVal* v = StandInProperty(shader, L"XuiShader", kShaderCompositeEdge);
+    return v && v->type == XUI_EPT_FLOAT ? v->fVal : 0.0f;
+}
+
+// 92197360 (element, dc, shader, texW, texH): nothing if the shader isn't an
+// XuiShader; else its effect, texture and constants (above).
+bool NxeApplyShader(HXUIOBJ element, HXUIDC dc, HXUIOBJ shader, int texW, int texH)
+{
+    if (!shader || !g_shaderClass || !XuiDynamicCast(shader, g_shaderClass))
+        return false;
+    HookDevice(dc);
+    IDirect3DPixelShader9* effect = g_xuiDevice ? ShaderEffect(shader, dc) : NULL;
+    if (!effect)
+        return false;
+    SetEffect(effect, element, shader, texW, texH);
+    g_effectDraws++;
+    return true;
+}
+
+void NxeClearShader()
+{
+    ClearEffect();
+}
+
+IDirect3DPixelShader9* NxeSuspendShader()
+{
+    IDirect3DPixelShader9* effect = g_effect;
+    if (effect)
+    {
+        g_effect = NULL;
+        g_setPixelShader(g_xuiDevice, g_xuiShader);
+    }
+    return effect;
+}
+
+void NxeResumeShader(IDirect3DPixelShader9* effect)
+{
+    if (effect && g_xuiDevice)
+    {
+        g_effect = effect;
+        g_setPixelShader(g_xuiDevice, effect);
+    }
 }

@@ -6,10 +6,13 @@ from the user's own 2.0.9199 files (docs/NXE_PLAN.md):
 It holds:
   dash/<resource>        each of 9199 dash.xex's resource packages, unchanged
                          (their scenes are the XDK runtime's own XUIB version)
+                         but for the scenes image_surfaces() writes again
   huduiskin/<resource>   huduiskin.xex's (skin, xam, gamercrd, shrdres)
   classes                the classes SlopDash needs stand-ins for, one a line:
                          "<name>\\t<base>\\t<type>,<type>..." (XUI_EPT numbers),
                          bases first
+  imagesurfaces          the XuiImages linked to an XuiTextureSurface
+                         (image_surfaces())
 
 The class table is made here, on the user's PC, from their dash.xex: 9199's
 own XUI classes the XDK's runtime lacks, by name and type, from the
@@ -33,13 +36,15 @@ import themepak  # noqa: E402
 import xexres  # noqa: E402
 import xuicode  # noqa: E402
 import xur  # noqa: E402
+import xur5w  # noqa: E402
+import xzp  # noqa: E402
 
 DASH_LOAD = 0x92000000          # 9199 dash.xex's load address (its security info)
 
 
-def class_table(dash_image, packages):
-    """The "classes" entry's text."""
-    xdk = xur.Schema(os.path.join(HERE, "xui_schema.txt"))
+def learn(dash_image, packages):
+    """9199's own schema (tools/xuicode.py) and the scene classes learned from
+    its packages (tools/xurlearn.py)."""
     with tempfile.TemporaryDirectory() as tmp:
         schema_path = os.path.join(tmp, "nxe_schema.txt")
         with open(schema_path, "w", encoding="latin-1", newline="\n") as f:
@@ -54,6 +59,46 @@ def class_table(dash_image, packages):
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "xurlearn.py"), schema_path, learned_path] + paths,
                        check=True, stdout=subprocess.DEVNULL)
         learned = json.load(open(learned_path))
+    return own, learned
+
+
+def image_surfaces(own, learned, packages):
+    """9199's XuiImage has a 4th property the XDK's lacks, TextureSurfaceElement
+    (docs/nxe/fx_notes.md). The XDK's loader reads a class's properties by its
+    own count (xuirun.lib's LoadPropertiesFromBinary), so a scene that sets it
+    would be misread. Each such scene is written again without it
+    (tools/xur5w.py) and the link goes in the "imagesurfaces" entry instead,
+    one a line: "<package>#<scene>\\t<the image's Id>\\t<the surface's Id>".
+    Returns (packages, the entry's text)."""
+    extra = {n: (v["base"], [xur.Prop(i, "p%d" % i, t, 0) for i, t in enumerate(v["types"])])
+             for n, v in learned.items() if n not in own.bases}
+    out, lines = [], []
+    for name, data in packages:
+        changes = {}
+        for scene, off, size in xzp.entries(data) or []:
+            body = data[off:off + size]
+            if body[:4] != b"XUIB":
+                continue
+            r = xur.Reader(body, own, extra)
+            root = r.obj()
+            found = []
+
+            def strip(node):
+                for k in node["children"]:
+                    if k["class"] == "XuiImage" and "TextureSurfaceElement" in k["props"]:
+                        found.append((k["props"].get("Id", ""), k["props"].pop("TextureSurfaceElement")))
+                    strip(k)
+            strip(root)
+            if found:
+                changes[scene] = xur5w.Writer(r).write(root)
+                lines += ["%s#%s\t%s\t%s\n" % (name, scene, i, s) for i, s in found]
+        out.append((name, xzp.replace(data, changes) if changes else data))
+    return out, "".join(lines)
+
+
+def class_table(own, learned):
+    """The "classes" entry's text."""
+    xdk = xur.Schema(os.path.join(HERE, "xui_schema.txt"))
     classes = {}
     # 9199's XUI's own classes the XDK's runtime doesn't have.
     for c, base in own.bases.items():
@@ -86,12 +131,15 @@ def main(args):
         image, _, res = xexres.xex_image(dash_bytes)
     dash = [(name, bytes(image[off:off + size])) for name, off, size in res if image[off:off + 4] == b"XUIZ"]
     skin = [(name, data) for name, data in themepak.resources(open(args[1], "rb").read()) if data[:4] == b"XUIZ"]
-    table = class_table(bytes(image), dash)
+    own, learned = learn(bytes(image), dash)
+    table = class_table(own, learned)
+    dash, links = image_surfaces(own, learned, dash)
     entries = [("dash/" + n, d) for n, d in dash] + [("huduiskin/" + n, d) for n, d in skin]
     entries.append(("classes", table.encode("ascii")))
+    entries.append(("imagesurfaces", links.encode("utf-8")))
     open(args[2], "wb").write(themepak.write(entries))
-    print("%s: %d dash packages, %d huduiskin packages, %d classes" % (
-        args[2], len(dash), len(skin), table.count("\n")))
+    print("%s: %d dash packages, %d huduiskin packages, %d classes, %d image surface links" % (
+        args[2], len(dash), len(skin), table.count("\n"), links.count("\n")))
     return 0
 
 
